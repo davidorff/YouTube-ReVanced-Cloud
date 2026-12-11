@@ -467,7 +467,7 @@ if ($verifiedCli) {
 $applyScript = Join-Path $RepositoryRoot 'tools/apply_and_build_vertical_video_swipe_source.ps1'
 if (-not (Test-Path -LiteralPath $applyScript -PathType Leaf)) { throw "Guarded source build script missing: $applyScript" }
 $applyArguments = @(
-    '-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$applyScript,
+    '-NoLogo','-NoProfile','-File',$applyScript,
     '-PortRoot',$PortRoot,
     '-WorkRoot',$WorkRoot,
     '-LogRoot',$LogRoot,
