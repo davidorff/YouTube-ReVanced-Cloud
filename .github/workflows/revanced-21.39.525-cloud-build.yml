@@ -32,6 +32,7 @@ jobs:
             /tools/apply_and_build_vertical_video_swipe_source.ps1
             /tools/build_independent_package_test.ps1
             /migration-inputs/official-revanced-extension-gradle-environment.txt
+            /migration-inputs/vertical-swipe-source-overlay.zip
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@v4
@@ -58,6 +59,56 @@ jobs:
           if ($archiveHash -ne $expectedArchiveHash) {
             throw "Current-build source baseline SHA-256 mismatch: $archiveHash. No Gradle build was started."
           }
+
+          # The swipe feature source must be migrated as three explicit files.
+          # Validate the ZIP contents before extracting anything into the workspace.
+          $overlayArchive = Join-Path $env:GITHUB_WORKSPACE "migration-inputs\vertical-swipe-source-overlay.zip"
+          if (!(Test-Path -LiteralPath $overlayArchive -PathType Leaf)) {
+            throw "Required vertical swipe source overlay is missing: $overlayArchive. Upload the three-file migration ZIP; no Gradle build was started."
+          }
+          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $expectedOverlayFiles = @(
+            "patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java",
+            "patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt",
+            "patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml"
+          )
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($overlayArchive)
+          try {
+            $overlayEntries = @($zip.Entries | Where-Object { $_.Length -gt 0 } | ForEach-Object { $_.FullName.Replace("\\","/") })
+            if ($overlayEntries.Count -ne $expectedOverlayFiles.Count) {
+              throw "Vertical swipe overlay ZIP must contain exactly three source files; found $($overlayEntries.Count)."
+            }
+            foreach ($expectedFile in $expectedOverlayFiles) {
+              if ($overlayEntries -notcontains $expectedFile) {
+                throw "Vertical swipe overlay ZIP is missing the required entry: $expectedFile"
+              }
+            }
+            foreach ($entry in $overlayEntries) {
+              if ($entry.StartsWith("/") -or $entry -match '(^|/)\.\.(\/|$)' -or $entry -match '^[A-Za-z]:') {
+                throw "Unsafe path in vertical swipe overlay ZIP: $entry"
+              }
+            }
+          } finally {
+            $zip.Dispose()
+          }
+          $overlayRoot = Join-Path $env:GITHUB_WORKSPACE "patch-source-port-overlay"
+          if (Test-Path -LiteralPath $overlayRoot) {
+            throw "Refusing to overwrite an existing source overlay directory: $overlayRoot"
+          }
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($overlayArchive,$env:GITHUB_WORKSPACE)
+          foreach ($expectedFile in $expectedOverlayFiles) {
+            $relative = $expectedFile.Replace("/",[IO.Path]::DirectorySeparatorChar)
+            $overlayFile = Join-Path $env:GITHUB_WORKSPACE $relative
+            if (!(Test-Path -LiteralPath $overlayFile -PathType Leaf)) {
+              throw "Extracted vertical swipe overlay file is missing: $expectedFile"
+            }
+            Write-Host "VERTICAL_SWIPE_OVERLAY_FILE=$expectedFile SHA256=$((Get-FileHash -LiteralPath $overlayFile -Algorithm SHA256).Hash.ToLowerInvariant())"
+          }
+          $overlayZipHash = (Get-FileHash -LiteralPath $overlayArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "VERTICAL_SWIPE_OVERLAY_ARCHIVE_SHA256=$overlayZipHash"
+          Write-Host "VERTICAL_SWIPE_OVERLAY_PREFLIGHT=PASS"
+
           if ([string]::IsNullOrWhiteSpace($env:REVANCED_SIGNING_KEY_B64)) {
             throw "Required GitHub Actions secret REVANCED_SIGNING_KEY_B64 is missing. No Gradle build was started."
           }
