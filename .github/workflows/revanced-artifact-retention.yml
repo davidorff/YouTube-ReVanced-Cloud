@@ -1,0 +1,41 @@
+name: ReVanced report artifact retention
+
+on:
+  push:
+    branches:
+      - cloud/revanced-ubuntu24-port-20261211
+    paths:
+      - .github/workflows/revanced-artifact-retention.yml
+  workflow_dispatch:
+  schedule:
+    - cron: "15 3 * * *"
+
+permissions:
+  actions: write
+
+jobs:
+  remove-oversized-build-artifacts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Remove duplicated APK/RVP Actions artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rows="$(gh api --paginate "repos/$GH_REPO/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name | startswith("YouTube-ReVanced-21.39.525-")) | [.id,.name,.size_in_bytes] | @tsv')"
+          deleted=0
+          while IFS=$'\t' read -r artifact_id artifact_name artifact_bytes; do
+            [[ -z "$artifact_id" ]] && continue
+            if [[ "$artifact_bytes" =~ ^[0-9]+$ ]] && (( artifact_bytes > 2097152 )); then
+              gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact_id" >/dev/null
+              echo "DELETED_OVERSIZED_ARTIFACT_ID=$artifact_id NAME=$artifact_name BYTES=$artifact_bytes"
+              ((deleted+=1))
+            else
+              echo "PRESERVED_REPORT_ARTIFACT_ID=$artifact_id NAME=$artifact_name BYTES=$artifact_bytes"
+            fi
+          done <<< "$rows"
+          echo "OVERSIZED_ARTIFACTS_DELETED=$deleted"
