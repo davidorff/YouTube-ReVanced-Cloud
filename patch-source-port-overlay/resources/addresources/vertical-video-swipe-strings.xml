@@ -1,0 +1,7 @@
+<app id="youtube">
+    <patch id="interaction.verticalswipe.verticalVideoSwipeResourcePatch">
+        <string name="revanced_swipe_change_video_vertical_title">Enable vertical video navigation</string>
+        <string name="revanced_swipe_change_video_vertical_summary_on">Swipe up for the next video or down for the previous video in the center of the player.</string>
+        <string name="revanced_swipe_change_video_vertical_summary_off">Vertical next and previous video swipes are disabled.</string>
+    </patch>
+</app>
