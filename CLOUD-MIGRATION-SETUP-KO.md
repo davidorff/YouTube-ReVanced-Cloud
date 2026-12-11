@@ -78,10 +78,10 @@
 - 별도 브랜치 `cloud/revanced-ubuntu24-port-20261211`에서 이식합니다. 기존 `main`과 Windows workflow는 아직 변경하지 않았습니다.
 - 실제 빌드 workflow `.github/workflows/revanced-21.39.525-cloud-build.yml`는 이 브랜치에서 `ubuntu-24.04`를 사용하도록 변경했습니다.
 - 세 PowerShell 스크립트를 Linux 실행 파일명, Android SDK 경로, PATH 구분자, Git 명령, Gradle Wrapper 및 Unix 실행 권한에 맞게 변경했습니다.
-- `.github/workflows/revanced-ubuntu24-migration-preflight.yml`은 PowerShell 구문 분석, Java 17, Android SDK 36.0.0 Linux 도구, migration archive SHA-256 및 세 overlay의 원본 Git blob SHA-1을 검사합니다. 이 검증은 소스 컴파일이나 APK 생성을 수행하지 않습니다.
-- 사전검증 workflow는 브랜치 push를 통해 자동 실행되도록 설정했습니다. 실제 GitHub-hosted 실행 결과가 확인되기 전까지 Ubuntu 이식 완료로 간주하지 않습니다.
-- 과거 Windows Run #2에서는 JDK/Android SDK 준비, 서명키 검사, migration archive SHA-256 및 순정 APK SHA-256 검사가 통과했습니다. 당시 세로 스와이프 overlay 누락으로 RVP 컴파일 전에 중단됐으나, 이후 세 파일을 새 저장소에 직접 이관하고 원본 Git blob SHA-1 일치를 확인했습니다.
-- GmsCore 패치의 호환성, 앱 시작, Google 로그인 및 세로 스와이프 실기기 동작은 별도 검증 대상입니다. CI 빌드 성공만으로 완료 처리하지 않습니다.
+- `.github/workflows/revanced-ubuntu24-migration-preflight.yml`은 PowerShell 구문 분석, Java 17, Android SDK 36.0.0 Linux 도구, migration archive SHA-256 및 세 overlay의 원본 Git blob SHA-1을 검사합니다. 추가로 AutoCaptions CRLF 복원 SHA-256과 고정 ReVanced source의 Linux Gradle Wrapper 실행을 확인합니다.
+- 2026-12-11 실행 #48698517842가 포팅 HEAD `63caa2290da4e2799646237f0bcccebb06492e92`에서 성공했습니다. 세 PowerShell 스크립트 파서, JDK 17, migration archive SHA-256, AutoCaptions 복원 SHA-256, 세 overlay blob SHA-1, Android platform 36 / aapt / apksigner / adb 실행이 모두 통과했습니다.
+- 고정 ReVanced source HEAD `5590017e457db37e5eddd69c8f8efc465da87155`의 Linux Gradle Wrapper가 Gradle 9.3.1을 내려받아 `--version` smoke test를 통과했습니다. 이 단계는 Gradle 프로젝트 컴파일이나 APK 생성을 수행하지 않습니다.
+- 실제 APK/RVP 빌드 및 Draft Release 생성 workflow는 아직 수동 실행하지 않았습니다. 따라서 GmsCore 패치의 실제 컴파일 호환성, 앱 시작, Google 로그인 및 세로 스와이프 실기기 동작은 미검증입니다. 사전검증 성공만으로 APK 빌드/앱 검증 완료 처리하지 않습니다.
 - 클라우드 전환과 Release 확인 전에는 기존 self-hosted Runner와 `D:\BuildFarm` 자료를 삭제하거나 중지하지 않습니다.
 
 ## 실행 및 사용자 작업
