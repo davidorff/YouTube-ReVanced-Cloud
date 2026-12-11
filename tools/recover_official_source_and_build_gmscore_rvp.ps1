@@ -36,6 +36,8 @@ $logPath = Join-Path $LogRoot "GMSCORE-SOURCE-RECOVERY-BUILD-$stamp.log"
 $reportLines = [System.Collections.Generic.List[string]]::new()
 New-Item -ItemType Directory -Force -Path $recoveryParent,(Split-Path -Parent $reportPath),(Split-Path -Parent $logPath),$OutputRoot | Out-Null
 
+$script:Git = (Get-Command git -ErrorAction Stop).Source
+
 function Add-Report([string]$Value) {
     $reportLines.Add($Value)
     Write-Host $Value
@@ -69,15 +71,16 @@ function Get-Hash([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 function Read-Git([string]$Root,[string[]]$GitArguments) {
-    $gitOutput = @(& git.exe -C $Root @GitArguments 2>&1)
+    $gitOutput = @(& $script:Git -C $Root @GitArguments 2>&1)
     if ($LASTEXITCODE -ne 0) { throw "git $($GitArguments -join ' ') failed: $($gitOutput -join ' ')" }
     return (($gitOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine).Trim()
 }
 function Get-ArchiveSource([string[]]$ArchiveLines,[string]$RelativePath) {
-    $marker = '--- ' + $RelativePath + ' ---'
+    $normalizedRelativePath = $RelativePath.Replace('','/')
+    $marker = '--- ' + $normalizedRelativePath + ' ---'
     $startLine = -1
     for ($i=0; $i -lt $ArchiveLines.Count; $i++) {
-        if ($ArchiveLines[$i].Trim() -eq $marker) { $startLine = $i; break }
+        if ($ArchiveLines[$i].Trim().Replace('','/') -eq $marker) { $startLine = $i; break }
     }
     if ($startLine -lt 0) { throw "Preserved source marker missing from archive: $RelativePath" }
     $endLine = $ArchiveLines.Count
@@ -119,10 +122,10 @@ Add-Report 'INSTALLED_APK_OR_DEVICE_DATA_MODIFIED=False'
 # Create the isolated recovery tree once; subsequent runs resume only this exact root.
 if (-not (Test-Path -LiteralPath $PortRoot -PathType Container)) {
     New-Item -ItemType Directory -Force -Path $PortRoot | Out-Null
-    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'init') -Label 'INITIALIZE ISOLATED SOURCE REPOSITORY' | Out-Null
-    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'remote','add','origin',$SourceRepo) -Label 'SET OFFICIAL SOURCE MIRROR' | Out-Null
-    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'fetch','--depth','1','origin',$ExpectedHead) -Label 'FETCH PINNED OFFICIAL SOURCE COMMIT' | Out-Null
-    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'checkout','-b',$ExpectedBranch,'FETCH_HEAD') -Label 'CHECK OUT EXACT PORT BRANCH' | Out-Null
+    Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'init') -Label 'INITIALIZE ISOLATED SOURCE REPOSITORY' | Out-Null
+    Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'remote','add','origin',$SourceRepo) -Label 'SET OFFICIAL SOURCE MIRROR' | Out-Null
+    Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'fetch','--depth','1','origin',$ExpectedHead) -Label 'FETCH PINNED OFFICIAL SOURCE COMMIT' | Out-Null
+    Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'checkout','-b',$ExpectedBranch,'FETCH_HEAD') -Label 'CHECK OUT EXACT PORT BRANCH' | Out-Null
 } else {
     $existingOrigin = Read-Git $PortRoot @('remote','get-url','origin')
     $existingBranch = Read-Git $PortRoot @('branch','--show-current')
@@ -132,7 +135,7 @@ if (-not (Test-Path -LiteralPath $PortRoot -PathType Container)) {
     }
     Add-Report 'RESUMED_EXISTING_ISOLATED_RECOVERY_TREE=True'
 }
-Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'config','core.longpaths','true') -Label 'ENABLE GIT LONG PATH SUPPORT' | Out-Null
+Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'config','core.longpaths','true') -Label 'SET GIT LONG PATH COMPATIBILITY OPTION' | Out-Null
 
 # Restore two unrelated upstream source files omitted during the first checkout
 # before enabling Git's Windows long-path mode. These paths were deleted only
@@ -142,7 +145,7 @@ $longPathFiles = @(
     'extensions/all/misc/screencapture/remove-screen-capture-restriction/src/main/java/app/revanced/extension/all/misc/screencapture/removerestriction/RemoveScreenCaptureRestrictionPatch.java'
 )
 foreach ($relative in $longPathFiles) {
-    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESTORE LONG PATH SOURCE $relative" | Out-Null
+    Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESTORE LONG PATH SOURCE $relative" | Out-Null
 }
 $branch = Read-Git $PortRoot @('branch','--show-current')
 $head = Read-Git $PortRoot @('rev-parse','HEAD')
@@ -195,7 +198,7 @@ $portManagedTargets = @(
     'patches\src\main\kotlin\app\revanced\patches\shared\misc\spoof\SpoofVideoStreamsPatch.kt'
 )
 foreach ($relative in $portManagedTargets) {
-    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESET PORT-MANAGED SOURCE TO PINNED BASELINE $relative" | Out-Null
+    Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESET PORT-MANAGED SOURCE TO PINNED BASELINE $relative" | Out-Null
 }
 Add-Report 'GMSCORE_PORTED_SOURCE_FILES_RESET_TO_PINNED_BASELINE=True'
 
@@ -474,7 +477,7 @@ $applyArguments = @(
     '-AndroidSdkRoot',$AndroidSdkRoot,
     '-SigningKeyPath',$SigningKeyPath
 )
-$childPowerShell = (Get-Command pwsh.exe -ErrorAction Stop).Source
+$childPowerShell = (Get-Command pwsh -ErrorAction Stop).Source
 Invoke-Native -Executable $childPowerShell -NativeArguments $applyArguments -Label 'BUILD OFFICIAL PATCH MODULES AND TARGET RVP' | Out-Null
 
 $rvpFiles = @(Get-ChildItem -LiteralPath $SourceOutput -File -Filter '*.rvp' -ErrorAction SilentlyContinue)
