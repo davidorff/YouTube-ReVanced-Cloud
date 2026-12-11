@@ -154,4 +154,51 @@ jobs:
               if emitted >= 160:
                   break
           print(f"MEDIA_DATA_SOURCE_REFERENCE_LINES_EMITTED={emitted}")
+          
+          print("\\n=== URI BUILDER / PLAYER REQUEST CANDIDATE METHODS ===")
+          emitted_methods = 0
+          for path in smali_files:
+              try:
+                  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError:
+                  continue
+              class_line = next((x for x in lines if x.startswith(".class ")), "")
+              owner_match = re.search(r"(L[^ ]+;)$", class_line)
+              owner = owner_match.group(1) if owner_match else "UNKNOWN"
+              for start, declaration in enumerate(lines):
+                  if not declaration.startswith(".method "):
+                      continue
+                  end = next((j for j in range(start + 1, len(lines)) if lines[j] == ".end method"), min(len(lines), start + 120))
+                  body = lines[start:end + 1]
+                  block = "\\n".join(body)
+                  returns_builder = ")Landroid/net/Uri$Builder;" in declaration
+                  uses_builder_api = any(token in block for token in (
+                      "Landroid/net/Uri$Builder;->appendEncodedPath",
+                      "Landroid/net/Uri$Builder;->appendPath",
+                      "Landroid/net/Uri$Builder;->appendQueryParameter",
+                      "Landroid/net/Uri$Builder;->build()Landroid/net/Uri;",
+                      "Landroid/net/Uri;->buildUpon()Landroid/net/Uri$Builder;"
+                  ))
+                  has_inner_tube_path = "youtubei/v1" in block
+                  has_key_asig = '"key"' in block and '"asig"' in block
+                  if not (returns_builder or (uses_builder_api and (has_inner_tube_path or has_key_asig))):
+                      continue
+                  print(f"\\n=== URI_BUILDER_CANDIDATE_{emitted_methods + 1} ===")
+                  print(f"SMALI_FILE={path.relative_to(root)}")
+                  print(f"OWNER={owner}")
+                  print(f"DECLARATION={declaration}")
+                  print(f"RETURNS_URI_BUILDER={returns_builder}")
+                  print(f"USES_URI_BUILDER_API={uses_builder_api}")
+                  print(f"HAS_YOUTUBEI_V1={has_inner_tube_path}")
+                  print(f"HAS_KEY_AND_ASIG={has_key_asig}")
+                  for line in body:
+                      if line.strip():
+                          print(line)
+                  emitted_methods += 1
+                  if emitted_methods >= 100:
+                      break
+              if emitted_methods >= 100:
+                  break
+          print(f"URI_BUILDER_CANDIDATE_METHODS_EMITTED={emitted_methods}")
+
           PY
