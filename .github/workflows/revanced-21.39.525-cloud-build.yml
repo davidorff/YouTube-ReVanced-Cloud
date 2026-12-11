@@ -1,0 +1,244 @@
+name: YouTube ReVanced 21.39.525 - Cloud Windows build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: read
+
+concurrency:
+  group: revanced-21-39-525-cloud-build
+  cancel-in-progress: false
+
+jobs:
+  build-and-verify:
+    # Standard GitHub-hosted Windows VM. No self-hosted runner, cache, or Actions artifact.
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ github.actor }}
+      ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Sparse checkout current 21.39.525 build inputs only
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/revanced-21.39.525-cloud-build.yml
+            /tools/recover_official_source_and_build_gmscore_rvp.ps1
+            /tools/apply_and_build_vertical_video_swipe_source.ps1
+            /tools/build_independent_package_test.ps1
+            /migration-inputs/official-revanced-extension-gradle-environment.txt
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          architecture: x64
+
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@v4
+
+      - name: Preflight migration inputs and create isolated RUNNER_TEMP directories
+        shell: pwsh
+        env:
+          REVANCED_SIGNING_KEY_B64: ${{ secrets.REVANCED_SIGNING_KEY_B64 }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archive = Join-Path $env:GITHUB_WORKSPACE "migration-inputs\official-revanced-extension-gradle-environment.txt"
+          if (!(Test-Path -LiteralPath $archive -PathType Leaf)) {
+            throw "Required current-build source baseline is missing: $archive. No Gradle build was started."
+          }
+          $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expectedArchiveHash = "4236d7cc6c0987f4fb70fbafdf411bfb3b9f5698d73794ca7898779299530cd0"
+          if ($archiveHash -ne $expectedArchiveHash) {
+            throw "Current-build source baseline SHA-256 mismatch: $archiveHash. No Gradle build was started."
+          }
+          if ([string]::IsNullOrWhiteSpace($env:REVANCED_SIGNING_KEY_B64)) {
+            throw "Required GitHub Actions secret REVANCED_SIGNING_KEY_B64 is missing. No Gradle build was started."
+          }
+          $cloud = Join-Path $env:RUNNER_TEMP "ReVanced-21.39.525"
+          $work = Join-Path $cloud "work"
+          $logs = Join-Path $cloud "logs"
+          $backup = Join-Path $cloud "backup"
+          $output = Join-Path $cloud "output"
+          $downloads = Join-Path $cloud "downloads"
+          $delivery = Join-Path $output "delivery"
+          $baseline = Join-Path $work "vertical-video-swipe-source-test"
+          foreach ($folder in @($cloud,$work,$logs,$backup,$output,$downloads,$delivery,$baseline)) {
+            New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          }
+          $encoded = ($env:REVANCED_SIGNING_KEY_B64 -replace "\s","")
+          $keyBytes = [Convert]::FromBase64String($encoded)
+          $keyPath = Join-Path $baseline "youtube-21.39.525-revanced-vertical-swipe.keystore"
+          [IO.File]::WriteAllBytes($keyPath,$keyBytes)
+          $keyHash = (Get-FileHash -LiteralPath $keyPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expectedKeyHash = "e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa518bdfa03e3f"
+          if ($keyHash -ne $expectedKeyHash) {
+            throw "Pinned signing keystore SHA-256 mismatch: $keyHash. The key was not used for signing."
+          }
+          if (!(Test-Path -LiteralPath (Join-Path $env:JAVA_HOME "bin\java.exe") -PathType Leaf)) {
+            throw "JDK 17 java.exe is not available under JAVA_HOME=$env:JAVA_HOME"
+          }
+          $androidSdk = $env:ANDROID_HOME
+          if ([string]::IsNullOrWhiteSpace($androidSdk)) { $androidSdk = $env:ANDROID_SDK_ROOT }
+          if ([string]::IsNullOrWhiteSpace($androidSdk)) { throw "Android SDK root was not set by setup-android." }
+          "REVANCED_CLOUD_ROOT=$cloud" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "REVANCED_WORK_ROOT=$work" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "REVANCED_LOG_ROOT=$logs" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "REVANCED_BACKUP_ROOT=$backup" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "REVANCED_OUTPUT_ROOT=$output" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "REVANCED_DOWNLOADS_ROOT=$downloads" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "REVANCED_DELIVERY_ROOT=$delivery" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "REVANCED_BASELINE_ROOT=$baseline" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "REVANCED_SIGNING_KEY_PATH=$keyPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "REVANCED_ANDROID_SDK_ROOT=$androidSdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "SOURCE_ARCHIVE_SHA256=$((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant())"
+          Write-Host "SIGNING_KEY_SHA256=$keyHash"
+          Write-Host "RUNNER_TEMP=$env:RUNNER_TEMP"
+          Write-Host "REVANCED_CLOUD_PREFLIGHT=PASS"
+
+      - name: Install Android platform 36 and build-tools 36.0.0
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sdkmanager = Get-Command sdkmanager.bat -ErrorAction Stop
+          & $sdkmanager.Source "--sdk_root=$env:REVANCED_ANDROID_SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed: $LASTEXITCODE" }
+          $required = @(
+            "platforms\android-36\android.jar",
+            "build-tools\36.0.0\aapt.exe",
+            "build-tools\36.0.0\apksigner.bat",
+            "platform-tools\adb.exe"
+          )
+          foreach ($relative in $required) {
+            if (!(Test-Path -LiteralPath (Join-Path $env:REVANCED_ANDROID_SDK_ROOT $relative) -PathType Leaf)) {
+              throw "Required Android SDK file is missing after install: $relative"
+            }
+          }
+          "ANDROID_SDK_36_0_0=PASS"
+
+      - name: Download and verify pinned stock APK and Apktool
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+          REVANCED_SOURCE_REPOSITORY: ${{ vars.REVANCED_SOURCE_REPOSITORY || github.repository }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $sourceRepository = $env:REVANCED_SOURCE_REPOSITORY
+          if ([string]::IsNullOrWhiteSpace($sourceRepository)) { $sourceRepository = $env:GITHUB_REPOSITORY }
+          $stock = Join-Path $env:REVANCED_DOWNLOADS_ROOT "youtube-21.39.525-original.apk"
+          $apktool = Join-Path $env:REVANCED_DOWNLOADS_ROOT "apktool_2.11.1.jar"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/octet-stream"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          Invoke-WebRequest -Uri "https://api.github.com/repos/$sourceRepository/releases/assets/781462510" -Headers $headers -OutFile $stock
+          $stockHash = (Get-FileHash -LiteralPath $stock -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expectedStockHash = "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807"
+          if ($stockHash -ne $expectedStockHash) { throw "Pinned YouTube 21.39.525 APK SHA-256 mismatch: $stockHash" }
+          Invoke-WebRequest -Uri "https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar" -OutFile $apktool
+          if ((Get-Item -LiteralPath $apktool).Length -lt 1000000) { throw "Downloaded Apktool JAR is unexpectedly small." }
+          Write-Host "STOCK_APK_SHA256=$stockHash"
+          Write-Host "APKTOOL_BYTES=$((Get-Item -LiteralPath $apktool).Length)"
+
+      - name: Restore only current 21.39.525 source baseline and build RVP
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $script = Join-Path $env:GITHUB_WORKSPACE "tools\recover_official_source_and_build_gmscore_rvp.ps1"
+          $recoveryArguments = @(
+            "-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",$script,
+            "-WorkRoot",$env:REVANCED_WORK_ROOT,
+            "-LogRoot",$env:REVANCED_LOG_ROOT,
+            "-BackupRoot",$env:REVANCED_BACKUP_ROOT,
+            "-OutputRoot",$env:REVANCED_OUTPUT_ROOT,
+            "-RepositoryRoot",$env:GITHUB_WORKSPACE,
+            "-BaselineArchivePath",(Join-Path $env:GITHUB_WORKSPACE "migration-inputs\official-revanced-extension-gradle-environment.txt"),
+            "-SigningKeyPath",$env:REVANCED_SIGNING_KEY_PATH,
+            "-DownloadsRoot",$env:REVANCED_DOWNLOADS_ROOT,
+            "-JdkRoot",$env:JAVA_HOME,
+            "-AndroidSdkRoot",$env:REVANCED_ANDROID_SDK_ROOT
+          )
+          & pwsh.exe @recoveryArguments
+          if ($LASTEXITCODE -ne 0) { throw "Official source recovery/RVP build failed: $LASTEXITCODE" }
+
+      - name: Build independent package and same-signer update candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $baseline = $env:REVANCED_BASELINE_ROOT
+          $rvp = Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File |
+            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          if (!$rvp) { throw "Fresh GmsCore-enabled RVP is missing from $baseline" }
+          $rvpHash = (Get-FileHash -LiteralPath $rvp.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $script = Join-Path $env:GITHUB_WORKSPACE "tools\build_independent_package_test.ps1"
+          $buildArguments = @(
+            "-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",$script,
+            "-PortRoot",(Join-Path $env:REVANCED_WORK_ROOT "patch-source-recovery\src"),
+            "-WorkRoot",$env:REVANCED_WORK_ROOT,
+            "-DownloadsRoot",$env:REVANCED_DOWNLOADS_ROOT,
+            "-JdkRoot",$env:JAVA_HOME,
+            "-AndroidSdkRoot",$env:REVANCED_ANDROID_SDK_ROOT,
+            "-OutputRoot",$env:REVANCED_OUTPUT_ROOT,
+            "-BackupRoot",$env:REVANCED_BACKUP_ROOT,
+            "-DesktopRoot",$env:REVANCED_DELIVERY_ROOT,
+            "-LogRoot",$env:REVANCED_LOG_ROOT,
+            "-OriginalApkDirectory",$baseline,
+            "-ExpectedRvpHash",$rvpHash
+          )
+          & pwsh.exe @buildArguments
+          if ($LASTEXITCODE -ne 0) { throw "Independent package/update build failed: $LASTEXITCODE" }
+
+      - name: Create SHA-256 manifest and draft GitHub Release
+        if: success()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $delivery = $env:REVANCED_DELIVERY_ROOT
+          $apks = @(Get-ChildItem -LiteralPath $delivery -Filter "*.apk" -File | Sort-Object Name)
+          if ($apks.Count -ne 2) { throw "Expected base and update APKs in delivery folder; found $($apks.Count)." }
+          $assets = @($apks.FullName)
+          $reportFiles = @(
+            Get-ChildItem -LiteralPath $env:REVANCED_OUTPUT_ROOT -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File
+            Get-ChildItem -LiteralPath $env:REVANCED_OUTPUT_ROOT -Filter "GMSCORE-SOURCE-RECOVERY-BUILD-*.txt" -File
+          )
+          if ($reportFiles.Count -lt 2) { throw "Both cloud build reports are required before Release." }
+          $assets += @($reportFiles | ForEach-Object { $_.FullName })
+          $rvp = Get-ChildItem -LiteralPath $env:REVANCED_BASELINE_ROOT -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File |
+            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          if (!$rvp) { throw "Fresh RVP output is missing." }
+          $assets += $rvp.FullName
+          $sumPath = Join-Path $env:REVANCED_OUTPUT_ROOT "SHA256SUMS.txt"
+          $hashLines = @($assets | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $([IO.Path]::GetFileName($_))"
+          })
+          [IO.File]::WriteAllLines($sumPath,$hashLines,(New-Object System.Text.UTF8Encoding($false)))
+          $assets += $sumPath
+          $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
+          $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
+          $notes = @"
+          YouTube 21.39.525 independent package build on standard GitHub-hosted Windows 2022.
+          Source ref: $env:GITHUB_REF_NAME
+          Source commit: $env:GITHUB_SHA
+          Package ID: app.revanced.android.youtube
+          Signing certificate SHA-256: 3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595
+          Existing signing identity was restored from the private GitHub Actions secret and verified by SHA-256. The key is not included in this Release.
+          The source RVP and both APKs are SHA-256 manifested.
+          This draft Release is for user review. Real-device launch, GmsCore service binding, Google sign-in, vertical swipe behavior and update installation are not certified by CI.
+          No Actions artifact or cache was used.
+          "@
+          gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
+          if ($LASTEXITCODE -ne 0) { throw "Could not create draft ReVanced Release." }
+          gh release view $tag --json url,assets,isDraft
+          if ($LASTEXITCODE -ne 0) { throw "Could not verify draft ReVanced Release." }
