@@ -575,6 +575,46 @@ Add-Report "GMSCORE_URI_BUILDER_HOOK=$relativeSpoofPatch"
 Add-Report "GMSCORE_URI_BUILDER_HOOK_SHA256=$(Get-Hash $spoofPatchPath)"
 Add-Report 'GMSCORE_URI_BUILDER_HOOK_SOURCE_VERIFIED=True'
 
+# The playback-start descriptor flag is an optional workaround. Newer YouTube
+# targets may no longer contain the historical 45665455L method fingerprint.
+# Catch only the known no-match IllegalArgumentException; other patch failures
+# must remain fatal.
+$oldPlaybackStartFeatureFlagHook = @'
+        if (fixParsePlaybackResponseFeatureFlag()) {
+            playbackStartDescriptorFeatureFlagMethodMatch.method.insertLiteralOverride(
+                playbackStartDescriptorFeatureFlagMethodMatch[0],
+                "$EXTENSION_CLASS_DESCRIPTOR->usePlaybackStartFeatureFlag(Z)Z",
+            )
+        }
+'@
+$newPlaybackStartFeatureFlagHook = @'
+        if (fixParsePlaybackResponseFeatureFlag()) {
+            val playbackStartDescriptorFeatureFlagMethod = try {
+                playbackStartDescriptorFeatureFlagMethodMatch.method
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+            if (playbackStartDescriptorFeatureFlagMethod != null) {
+                playbackStartDescriptorFeatureFlagMethod.insertLiteralOverride(
+                    playbackStartDescriptorFeatureFlagMethodMatch[0],
+                    "$EXTENSION_CLASS_DESCRIPTOR->usePlaybackStartFeatureFlag(Z)Z",
+                )
+                println("PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=APPLIED")
+            } else {
+                println("PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH")
+            }
+        }
+'@
+if (-not $spoofPatchText.Contains('PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH')) {
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldPlaybackStartFeatureFlagHook $newPlaybackStartFeatureFlagHook 'Optional playback-start descriptor feature flag hook'
+}
+if (-not $spoofPatchText.Contains('catch (_: IllegalArgumentException)') -or
+    -not $spoofPatchText.Contains('PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH')) {
+    throw 'Optional playback-start descriptor feature flag guard did not pass source verification.'
+}
+Write-Utf8NoBom $spoofPatchPath $spoofPatchText
+Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_OPTIONAL_GUARD_SOURCE_VERIFIED=True'
+
 # GitHub Packages can return HTTP 404 instead of an authentication challenge.
 # Force Gradle to send the existing PasswordCredentials using preemptive Basic auth.
 $gradleSettingsPath = Join-Path $PortRoot 'settings.gradle.kts'
@@ -661,6 +701,11 @@ if ($ValidateOnly) {
         -not $validatedSpoofPatchText.Contains('removeVideoPlaybackPostBody(Landroid/net/Uri;I[B)[B')) {
         throw 'ValidateOnly: dynamic MediaDataSource field selection or POST-body hook is incomplete.'
     }
+    if (-not $validatedSpoofPatchText.Contains('catch (_: IllegalArgumentException)') -or
+        -not $validatedSpoofPatchText.Contains('PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH')) {
+        throw 'ValidateOnly: optional playback-start descriptor flag hook is not guarded against an absent target fingerprint.'
+    }
+
     if ($validatedSpoofPatchText.Contains('$definingClass->c:I') -or
         $validatedSpoofPatchText.Contains('$definingClass->d:[B')) {
         throw 'ValidateOnly: stale hard-coded MediaDataSource fields remain in the active patch source.'
@@ -669,6 +714,7 @@ if ($ValidateOnly) {
     Add-Report 'GITHUB_PACKAGES_PREEMPTIVE_BASIC_AUTH_SOURCE_CHECK=PASS'
     Add-Report 'MEDIA_DATA_SOURCE_DUAL_SIGNATURE_SOURCE_CHECK=PASS'
     Add-Report 'MEDIA_DATA_SOURCE_DYNAMIC_FIELD_MAPPING_SOURCE_CHECK=PASS'
+    Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_OPTIONAL_GUARD_SOURCE_CHECK=PASS'
     Add-Report 'SOURCE_PATCH_COMPATIBILITY_VALIDATION=PASS'
     Add-Report 'SOURCE_PATCH_BUILD_SKIPPED=True'
     [IO.File]::WriteAllLines($reportPath,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
