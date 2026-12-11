@@ -527,7 +527,7 @@ try {
 
     $outApk = Join-Path $OutputRoot 'youtube-21.39.525-revanced-vertical-swipe.apk'
     if (Test-Path -LiteralPath $outApk -PathType Leaf) { Remove-Item -LiteralPath $outApk -Force }
-    Write-Log '=== APPLY ONLY OFFICIAL VERTICAL VIDEO SWIPE PATCH ==='
+    Write-Log '=== APPLY REQUIRED VERTICAL SWIPE, GMSCORE, SPOOF, AND PACKAGE PATCHES ==='
     $patchResult = Invoke-Native $javaPath @(
         '-jar', $cliPath, 'patch', '-b', '-p', $selectedRvp.FullName,
         '--exclusive',
@@ -740,7 +740,7 @@ try {
         "- Patched APK: $outApk",
         "- Patched APK SHA-256: $apkHash",
         "- Patched APK size: $($apkInfo.Length)",
-        '- Target APK patched: Yes (official Vertical video swipe patch only)',
+        '- Target APK patched: Yes (Vertical video swipe + GmsCore support + Spoof video streams + Change package name)',
         '- APK signature: Verified by apksigner',
         '- APK bytecode: Decoded and hook markers verified',
         '- Device install/runtime test: Not performed',
