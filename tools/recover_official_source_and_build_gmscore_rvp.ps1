@@ -313,11 +313,14 @@ internal val BytecodePatchContext.buildPlayerRequestURIMethodMatch by composingF
 }
 '@
 $newBuilderFingerprint = @'
-internal val BytecodePatchContext.buildPlayerRequestURIBuilderMethodMatch by composingFirstMethod("key", "asig") {
+internal val BytecodePatchContext.buildPlayerRequestURIBuilderMethodMatch by gettingFirstMethodDeclaratively {
+    // Exact method identity observed in the official YouTube 21.39.525 DEX:
+    // classes6/akqq.smali, private final l()Landroid/net/Uri$Builder;.
+    definingClass("Lakqq;")
+    name("l")
+    accessFlags(AccessFlags.PRIVATE, AccessFlags.FINAL)
     returnType("Landroid/net/Uri\$Builder;")
-    // The 21.39.525 method appends the base path and a second encoded path
-    // before conditionally appending key/asig query parameters. Match the
-    // stable InnerTube path marker; the ordered call chain is not contiguous.
+    parameterTypes()
     instructions("youtubei/v1"())
 }
 '@
@@ -325,7 +328,11 @@ $fingerprintsText = Replace-ExactlyOnce $fingerprintsText $oldStringFingerprint 
     $oldStringFingerprint + [Environment]::NewLine + $newBuilderFingerprint
 ) 'YouTube 21.39.525 URI builder fingerprint'
 Write-Utf8NoBom $fingerprintsPath $fingerprintsText
-if (-not $fingerprintsText.Contains('returnType("Landroid/net/Uri\$Builder;")') -or
+if (-not $fingerprintsText.Contains('definingClass("Lakqq;")') -or
+    -not $fingerprintsText.Contains('name("l")') -or
+    -not $fingerprintsText.Contains('accessFlags(AccessFlags.PRIVATE, AccessFlags.FINAL)') -or
+    -not $fingerprintsText.Contains('returnType("Landroid/net/Uri\$Builder;")') -or
+    -not $fingerprintsText.Contains('parameterTypes()') -or
     -not $fingerprintsText.Contains('"youtubei/v1"()') -or
     -not $fingerprintsText.Contains('buildPlayerRequestURIBuilderMethodMatch')) {
     throw 'URI builder fingerprint did not pass source verification.'
@@ -535,7 +542,12 @@ $newPlayerUriInjection = @'
                 )
             }
         } else {
-            buildPlayerRequestURIMethodMatch.method.apply {
+            val legacyUriMethod = runCatching { buildPlayerRequestURIMethodMatch.method }.getOrNull()
+                ?: throw IllegalStateException(
+                    "Neither the YouTube 21.39.525 Uri.Builder method nor the legacy String URI method matched."
+                )
+            println("Spoof video streams: using legacy String URI hook.")
+            legacyUriMethod.apply {
                 val invokeToStringIndex = buildPlayerRequestURIMethodMatch[0]
                 val uriRegister = getInstruction<FiveRegisterInstruction>(invokeToStringIndex).registerC
 
@@ -628,11 +640,15 @@ if ($ValidateOnly) {
         throw 'ValidateOnly: YouTube 21.39.525 URI.Builder fingerprint is missing.'
     }
     $builderFingerprintText = $validatedFingerprintsText.Substring($builderFingerprintStart, $builderFingerprintEnd - $builderFingerprintStart)
-    if (-not $builderFingerprintText.Contains('composingFirstMethod("key", "asig")') -or
+    if (-not $builderFingerprintText.Contains('gettingFirstMethodDeclaratively') -or
+        -not $builderFingerprintText.Contains('definingClass("Lakqq;")') -or
+        -not $builderFingerprintText.Contains('name("l")') -or
+        -not $builderFingerprintText.Contains('accessFlags(AccessFlags.PRIVATE, AccessFlags.FINAL)') -or
         -not $builderFingerprintText.Contains('returnType("Landroid/net/Uri\$Builder;")') -or
+        -not $builderFingerprintText.Contains('parameterTypes()') -or
         -not $builderFingerprintText.Contains('instructions("youtubei/v1"())') -or
         $builderFingerprintText.Contains('method("appendEncodedPath")')) {
-        throw 'ValidateOnly: URI.Builder fingerprint must use the observed 21.39.525 method identity rather than a contiguous call-chain pattern.'
+        throw 'ValidateOnly: URI.Builder fingerprint does not match the observed YouTube 21.39.525 method identity.'
     }
     if (-not $validatedSpoofPatchText.Contains('fieldReference?.type == "Landroid/net/Uri;"') -or
         -not $validatedSpoofPatchText.Contains('fieldReference?.type == "I"') -or
