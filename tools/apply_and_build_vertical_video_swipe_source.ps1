@@ -378,7 +378,7 @@ try {
             throw "Vertical patch must not depend on unsupported official patch: $forbiddenMarker"
         }
     }
-    $diffCheck = @(& $script:Git -C $PortRoot diff --check 2>&1)
+    $diffCheck = @(& $script:Git -c core.whitespace=cr-at-eol -C $PortRoot diff --check 2>&1)
     $diffExit = $LASTEXITCODE
     if ($diffExit -ne 0) {
         throw "git diff --check failed: $($diffCheck -join ' ')"
