@@ -9,7 +9,8 @@ param(
     [Parameter(Mandatory=$true)][string]$SigningKeyPath,
     [Parameter(Mandatory=$true)][string]$DownloadsRoot,
     [Parameter(Mandatory=$true)][string]$JdkRoot,
-    [Parameter(Mandatory=$true)][string]$AndroidSdkRoot
+    [Parameter(Mandatory=$true)][string]$AndroidSdkRoot,
+    [Parameter()][switch]$ValidateOnly
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -582,6 +583,36 @@ foreach ($relative in $longPathFiles) {
 }
 Add-Report 'ISOLATED_SOURCE_OVERLAY_STATUS_VERIFIED=True'
 Add-Report 'RESTORED_LONG_PATH_BASELINE_FILES_VERIFIED=True'
+
+if ($ValidateOnly) {
+    $validatedFingerprintsText = [IO.File]::ReadAllText($fingerprintsPath)
+    $validatedSpoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
+
+    if (-not $validatedFingerprintsText.Contains('actualParameterTypes == listOf(') -or
+        -not $validatedFingerprintsText.Contains('"Ljava/lang/String;",' + [Environment]::NewLine + '            "I",')) {
+        throw 'ValidateOnly: dual legacy/21.39.525 MediaDataSource fingerprint is incomplete.'
+    }
+    if (-not $validatedSpoofPatchText.Contains('fieldReference?.type == "Landroid/net/Uri;"') -or
+        -not $validatedSpoofPatchText.Contains('fieldReference?.type == "I"') -or
+        -not $validatedSpoofPatchText.Contains('fieldReference?.type == "[B"') -or
+        -not $validatedSpoofPatchText.Contains('removeVideoPlaybackPostBody(Landroid/net/Uri;I[B)[B')) {
+        throw 'ValidateOnly: dynamic MediaDataSource field selection or POST-body hook is incomplete.'
+    }
+    if ($validatedSpoofPatchText.Contains('$definingClass->c:I') -or
+        $validatedSpoofPatchText.Contains('$definingClass->d:[B')) {
+        throw 'ValidateOnly: stale hard-coded MediaDataSource fields remain in the active patch source.'
+    }
+
+    Add-Report 'MEDIA_DATA_SOURCE_DUAL_SIGNATURE_SOURCE_CHECK=PASS'
+    Add-Report 'MEDIA_DATA_SOURCE_DYNAMIC_FIELD_MAPPING_SOURCE_CHECK=PASS'
+    Add-Report 'SOURCE_PATCH_COMPATIBILITY_VALIDATION=PASS'
+    Add-Report 'SOURCE_PATCH_BUILD_SKIPPED=True'
+    [IO.File]::WriteAllLines($reportPath,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "VALIDATION_REPORT=$reportPath"
+    Write-Host 'GMSCORE_SOURCE_RECOVERY_VALIDATE_ONLY_RESULT=PASS'
+    return
+}
+
 
 # Restore the pinned official ReVanced CLI only from its official 6.0.0 release
 # if the existing local copy cannot be found by the already-pinned SHA-256.
