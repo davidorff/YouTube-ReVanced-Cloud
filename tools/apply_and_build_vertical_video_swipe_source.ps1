@@ -433,7 +433,12 @@ try {
         $oldPreference = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
         try {
-            $gradleOutput = @(& $gradlew ':patches:buildAndroid' '--no-daemon' '--console=plain' '--stacktrace' 2>&1)
+            $gradleArguments = @(':patches:buildAndroid', '--no-daemon', '--console=plain', '--stacktrace')
+            if ($env:REVANCED_GRADLE_INFO -eq '1') {
+                $gradleArguments += '--info'
+                Write-Log 'GRADLE_DIAGNOSTIC_INFO=ENABLED'
+            }
+            $gradleOutput = @(& $gradlew @gradleArguments 2>&1)
             $buildExit = $LASTEXITCODE
         } finally {
             $ErrorActionPreference = $oldPreference
