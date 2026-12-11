@@ -521,7 +521,7 @@ $oldPlayerUriInjection = @'
         }
 '@
 $newPlayerUriInjection = @'
-        val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch.method }.getOrNull()
+        val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch }.getOrNull()
         if (uriBuilderMethod != null) {
             uriBuilderMethod.apply {
                 val returnIndex = indexOfFirstInstructionOrThrow(Opcode.RETURN_OBJECT)
@@ -561,11 +561,11 @@ $newPlayerUriInjection = @'
             }
         }
 '@
-if (-not $spoofPatchText.Contains('val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch.method }.getOrNull()')) {
+if (-not $spoofPatchText.Contains('val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch }.getOrNull()')) {
     $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldPlayerUriInjection $newPlayerUriInjection 'YouTube 21.39.525 URI builder hook'
 }
 Write-Utf8NoBom $spoofPatchPath $spoofPatchText
-$uriBuilderHookCount = ([regex]::Matches($spoofPatchText,[regex]::Escape('val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch.method }.getOrNull()'))).Count
+$uriBuilderHookCount = ([regex]::Matches($spoofPatchText,[regex]::Escape('val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch }.getOrNull()'))).Count
 if ($uriBuilderHookCount -ne 1 -or
     $spoofPatchText -notmatch 'blockGetWatchRequest\(Landroid/net/Uri;\)Landroid/net/Uri;' -or
     $spoofPatchText -match 'buildUpon\(\)\$uriBuilderType;') {
@@ -650,7 +650,9 @@ if ($ValidateOnly) {
         $builderFingerprintText.Contains('method("appendEncodedPath")')) {
         throw 'ValidateOnly: URI.Builder fingerprint does not match the observed YouTube 21.39.525 method identity.'
     }
-    if (-not $validatedSpoofPatchText.Contains('fieldReference?.type == "Landroid/net/Uri;"') -or
+    if (-not $validatedSpoofPatchText.Contains('runCatching { buildPlayerRequestURIBuilderMethodMatch }.getOrNull()') -or
+        $validatedSpoofPatchText.Contains('buildPlayerRequestURIBuilderMethodMatch.method') -or
+        -not $validatedSpoofPatchText.Contains('fieldReference?.type == "Landroid/net/Uri;"') -or
         -not $validatedSpoofPatchText.Contains('fieldReference?.type == "I"') -or
         -not $validatedSpoofPatchText.Contains('fieldReference?.type == "[B"') -or
         $validatedSpoofPatchText.Contains('v0, $uriField;') -or
