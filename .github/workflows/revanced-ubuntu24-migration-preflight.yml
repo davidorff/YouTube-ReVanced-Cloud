@@ -20,12 +20,12 @@ permissions:
 jobs:
   ubuntu-migration-check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - name: Checkout only current migration inputs
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref }}
+          ref: \${{ github.ref }}
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -48,7 +48,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
 
-      - name: Parse PowerShell and verify pinned source inputs
+      - name: Parse PowerShell and verify preserved source inputs
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -87,30 +87,53 @@ jobs:
           }
           Write-Host "MIGRATION_ARCHIVE_SHA256=$archiveHash"
 
-          # Recreate the Windows-origin source block with its original CRLF bytes;
-          # the AutoCaptions SHA is an explicit user-edit preservation gate.
+          # Restore one archived user edit as bytes exactly as the Windows source expected it (CRLF).
           $archiveLines = [IO.File]::ReadAllLines($archive,[Text.Encoding]::UTF8)
           $sourceMarker = '--- patches/src/main/kotlin/app/revanced/patches/youtube/layout/autocaptions/AutoCaptionsPatch.kt ---'
           $startIndex = -1
           for ($i = 0; $i -lt $archiveLines.Count; $i++) {
-            if ($archiveLines[$i].Trim().Replace('\','/') -eq $sourceMarker) { $startIndex = $i; break }
+            if ($archiveLines[$i].Trim().Replace('\','/') -eq $sourceMarker) {
+              $startIndex = $i
+              break
+            }
           }
           if ($startIndex -lt 0) { throw 'AutoCaptionsPatch archive section marker is missing.' }
+
           $endIndex = $archiveLines.Count
           for ($i = $startIndex + 1; $i -lt $archiveLines.Count; $i++) {
-            if ($archiveLines[$i] -match '^--- [A-Za-z0-9_.\\/-]+ ---
+            $candidate = $archiveLines[$i].Trim()
+            if ($candidate.StartsWith('--- ') -and $candidate.EndsWith(' ---')) {
+              $endIndex = $i
+              break
+            }
+          }
+          if ($endIndex -le $startIndex + 1) { throw 'AutoCaptionsPatch archive section is empty.' }
+
+          $sourceLines = @($archiveLines[($startIndex + 1)..($endIndex - 1)])
+          $crlf = [string][char]13 + [string][char]10
+          $sourceText = ($sourceLines -join $crlf) + $crlf
+          $restoredProbe = Join-Path $env:RUNNER_TEMP 'AutoCaptionsPatch.recovered.kt'
+          [IO.File]::WriteAllText($restoredProbe,$sourceText,(New-Object System.Text.UTF8Encoding($false)))
+          $restoredHash = (Get-FileHash -LiteralPath $restoredProbe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($restoredHash -ne '7997df5f4750283f1726b329d337b71ad38001444b0b313c3336c13cd4600722') {
+            throw "Restored AutoCaptionsPatch.kt SHA-256 mismatch: $restoredHash"
+          }
+          Remove-Item -LiteralPath $restoredProbe -Force
+          Write-Host "AUTOCAPTIONS_RESTORED_CRLF_SHA256=$restoredHash"
+
+          $overlays = @(
             @{ Path='patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java'; Blob='37b622b46b63764f0a61cecf1635f84a2a8b27de' },
             @{ Path='patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt'; Blob='0de80d9ba3e171067c35cd91e6f3918cd47fcacc' },
             @{ Path='patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml'; Blob='cb29d578c8a2138fb04f21894741c87551a2c3c6' }
           )
           foreach ($overlay in $overlays) {
-            $path = Join-Path $env:GITHUB_WORKSPACE $overlay.Path
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing feature overlay: $($overlay.Path)" }
-            $actualBlob = ([string](& git hash-object -- $path)).Trim()
+            $overlayPath = Join-Path $env:GITHUB_WORKSPACE $overlay.Path
+            if (-not (Test-Path -LiteralPath $overlayPath -PathType Leaf)) { throw "Missing feature overlay: $($overlay.Path)" }
+            $actualBlob = ([string](& git hash-object -- $overlayPath)).Trim()
             if ($LASTEXITCODE -ne 0 -or $actualBlob -ne $overlay.Blob) {
               throw "Feature overlay Git blob mismatch: $($overlay.Path) => $actualBlob"
             }
-            $sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            $sha256 = (Get-FileHash -LiteralPath $overlayPath -Algorithm SHA256).Hash.ToLowerInvariant()
             Write-Host "OVERLAY_PASS=$($overlay.Path) GIT_BLOB=$actualBlob SHA256=$sha256"
           }
 
@@ -124,7 +147,9 @@ jobs:
             foreach ($marker in @('git.exe','pwsh.exe','gradlew.bat','java.exe','aapt.exe','apksigner.bat','adb.exe','sdkmanager.bat','WindowsIdentity')) {
               if ($sourceText.Contains($marker)) { throw "Windows-specific dependency remains in $relative : $marker" }
             }
-            if ($sourceText -match "\$env:PATH\\s+-split\\s+';'") { throw "Windows PATH separator remains in $relative" }
+            if ($sourceText.Contains('$env:PATH -split') -and $sourceText.Contains("';'")) {
+              throw "Windows PATH separator remains in $relative"
+            }
           }
           Write-Host 'WORKFLOW_AND_SCRIPT_WINDOWS_DEPENDENCY_SCAN=PASS'
 
@@ -146,84 +171,56 @@ jobs:
             @{ Path='platform-tools/adb'; Name='adb'; Args=@('version') }
           )
           foreach ($tool in $tools) {
-            $path = Join-Path $sdkRoot $tool.Path
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Android SDK component missing: $($tool.Path)" }
+            $toolPath = Join-Path $sdkRoot $tool.Path
+            if (-not (Test-Path -LiteralPath $toolPath -PathType Leaf)) { throw "Android SDK component missing: $($tool.Path)" }
             if ($tool.Args.Count -gt 0) {
               $toolArgs = [string[]]$tool.Args
-              $output = @(& $path @toolArgs 2>&1)
-              if ($LASTEXITCODE -ne 0) { throw "$($tool.Name) failed to execute: $($output -join ' ')" }
+              $toolOutput = @(& $toolPath @toolArgs 2>&1)
+              if ($LASTEXITCODE -ne 0) { throw "$($tool.Name) failed to execute: $($toolOutput -join ' ')" }
             }
             Write-Host "ANDROID_SDK_TOOL_PASS=$($tool.Name)"
           }
 
-          $workflow = [IO.File]::ReadAllText((Join-Path $env:GITHUB_WORKSPACE '.github/workflows/revanced-21.39.525-cloud-build.yml'))
-          if ($workflow -notmatch 'runs-on:\s*ubuntu-24\.04') { throw 'Build workflow is not pinned to ubuntu-24.04.' }
-          Write-Host 'UBUNTU_24_04_MIGRATION_PREFLIGHT=PASS'
-) { $endIndex = $i; break }
-          }
-          if ($endIndex -le $startIndex + 1) { throw 'AutoCaptionsPatch archive section is empty.' }
-          $sourceLines = @($archiveLines[($startIndex + 1)..($endIndex - 1)])
-          $sourceText = ($sourceLines -join ([string][char]13 + [string][char]10)) + ([string][char]13 + [string][char]10)
-          $restoredProbe = Join-Path $env:RUNNER_TEMP 'AutoCaptionsPatch.recovered.kt'
-          [IO.File]::WriteAllText($restoredProbe,$sourceText,(New-Object System.Text.UTF8Encoding($false)))
-          $restoredHash = (Get-FileHash -LiteralPath $restoredProbe -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($restoredHash -ne '7997df5f4750283f1726b329d337b71ad38001444b0b313c3336c13cd4600722') {
-            throw "Restored AutoCaptionsPatch.kt SHA-256 mismatch: $restoredHash"
-          }
-          Remove-Item -LiteralPath $restoredProbe -Force
-          Write-Host "AUTOCAPTIONS_RESTORED_CRLF_SHA256=$restoredHash"
-
-          $overlays = @(
-            @{ Path='patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java'; Blob='37b622b46b63764f0a61cecf1635f84a2a8b27de' },
-            @{ Path='patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt'; Blob='0de80d9ba3e171067c35cd91e6f3918cd47fcacc' },
-            @{ Path='patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml'; Blob='cb29d578c8a2138fb04f21894741c87551a2c3c6' }
-          )
-          foreach ($overlay in $overlays) {
-            $path = Join-Path $env:GITHUB_WORKSPACE $overlay.Path
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing feature overlay: $($overlay.Path)" }
-            $actualBlob = ([string](& git hash-object -- $path)).Trim()
-            if ($LASTEXITCODE -ne 0 -or $actualBlob -ne $overlay.Blob) {
-              throw "Feature overlay Git blob mismatch: $($overlay.Path) => $actualBlob"
-            }
-            $sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-            Write-Host "OVERLAY_PASS=$($overlay.Path) GIT_BLOB=$actualBlob SHA256=$sha256"
-          }
-
-          $workflowText = [IO.File]::ReadAllText((Join-Path $env:GITHUB_WORKSPACE '.github/workflows/revanced-21.39.525-cloud-build.yml'))
-          $windowsOnly = @('windows-2022','git.exe','pwsh.exe','gradlew.bat','java.exe','aapt.exe','apksigner.bat','adb.exe','sdkmanager.bat','WindowsIdentity')
-          foreach ($marker in $windowsOnly) {
-            if ($workflowText.Contains($marker)) { throw "Windows-specific workflow dependency remains: $marker" }
-          }
-          Write-Host 'WORKFLOW_WINDOWS_DEPENDENCY_SCAN=PASS'
-
-      - name: Install and execute Linux Android SDK tools
+      - name: Clone pinned ReVanced source and run Gradle wrapper smoke test
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $sdkRoot = $env:ANDROID_HOME
-          if ([string]::IsNullOrWhiteSpace($sdkRoot)) { $sdkRoot = $env:ANDROID_SDK_ROOT }
-          if ([string]::IsNullOrWhiteSpace($sdkRoot)) { throw 'Android SDK root was not provided by setup-android.' }
-          $sdkmanager = (Get-Command sdkmanager -ErrorAction Stop).Source
-          & $sdkmanager "--sdk_root=$sdkRoot" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
-          if ($LASTEXITCODE -ne 0) { throw "Android SDK installation failed: $LASTEXITCODE" }
+          $sourceRepo = 'https://github.com/jleider/revanced-patches.git'
+          $sourceBranch = 'port/youtube-21.39.525'
+          $sourceHead = '5590017e457db37e5eddd69c8f8efc465da87155'
+          $sourceRoot = Join-Path $env:RUNNER_TEMP 'revanced-gradle-wrapper-smoke'
+          New-Item -ItemType Directory -Path $sourceRoot -Force | Out-Null
 
-          $tools = @(
-            @{ Path='platforms/android-36/android.jar'; Name='Android platform 36'; Args=@() },
-            @{ Path='build-tools/36.0.0/aapt'; Name='aapt'; Args=@('version') },
-            @{ Path='build-tools/36.0.0/apksigner'; Name='apksigner'; Args=@('version') },
-            @{ Path='platform-tools/adb'; Name='adb'; Args=@('version') }
-          )
-          foreach ($tool in $tools) {
-            $path = Join-Path $sdkRoot $tool.Path
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Android SDK component missing: $($tool.Path)" }
-            if ($tool.Args.Count -gt 0) {
-              $toolArgs = [string[]]$tool.Args
-              $output = @(& $path @toolArgs 2>&1)
-              if ($LASTEXITCODE -ne 0) { throw "$($tool.Name) failed to execute: $($output -join ' ')" }
-            }
-            Write-Host "ANDROID_SDK_TOOL_PASS=$($tool.Name)"
+          & git init $sourceRoot
+          if ($LASTEXITCODE -ne 0) { throw 'Could not initialize isolated source smoke-test repository.' }
+          & git -C $sourceRoot remote add origin $sourceRepo
+          if ($LASTEXITCODE -ne 0) { throw 'Could not add pinned official source remote.' }
+          & git -C $sourceRoot fetch --depth 1 origin $sourceHead
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch pinned official ReVanced source commit.' }
+          & git -C $sourceRoot checkout -b $sourceBranch FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check out pinned official ReVanced source commit.' }
+
+          $actualHead = ([string](& git -C $sourceRoot rev-parse HEAD)).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actualHead -ne $sourceHead) { throw "Pinned source HEAD mismatch: $actualHead" }
+          $gradlew = Join-Path $sourceRoot 'gradlew'
+          if (-not (Test-Path -LiteralPath $gradlew -PathType Leaf)) { throw 'Linux Gradle wrapper is missing in pinned source.' }
+          & chmod +x -- $gradlew
+          if ($LASTEXITCODE -ne 0) { throw 'Could not set Linux Gradle wrapper executable permission.' }
+
+          Push-Location $sourceRoot
+          try {
+            $gradleOutput = @(& $gradlew --version 2>&1)
+            $gradleExit = $LASTEXITCODE
+          } finally {
+            Pop-Location
           }
+          foreach ($line in $gradleOutput) { Write-Host ([string]$line) }
+          if ($gradleExit -ne 0) { throw "Linux Gradle wrapper smoke test failed: $gradleExit" }
+          if (($gradleOutput -join [Environment]::NewLine) -notmatch 'Gradle [0-9]+') {
+            throw 'Gradle wrapper output did not report a Gradle version.'
+          }
+          Write-Host "GRADLE_WRAPPER_SMOKE_PASS=$actualHead"
 
-          $workflow = [IO.File]::ReadAllText((Join-Path $env:GITHUB_WORKSPACE '.github/workflows/revanced-21.39.525-cloud-build.yml'))
-          if ($workflow -notmatch 'runs-on:\s*ubuntu-24\.04') { throw 'Build workflow is not pinned to ubuntu-24.04.' }
+          $buildWorkflow = [IO.File]::ReadAllText((Join-Path $env:GITHUB_WORKSPACE '.github/workflows/revanced-21.39.525-cloud-build.yml'))
+          if ($buildWorkflow -notmatch 'runs-on:\s*ubuntu-24\.04') { throw 'Build workflow is not pinned to ubuntu-24.04.' }
           Write-Host 'UBUNTU_24_04_MIGRATION_PREFLIGHT=PASS'
