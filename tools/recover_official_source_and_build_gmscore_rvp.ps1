@@ -315,14 +315,10 @@ internal val BytecodePatchContext.buildPlayerRequestURIMethodMatch by composingF
 $newBuilderFingerprint = @'
 internal val BytecodePatchContext.buildPlayerRequestURIBuilderMethodMatch by composingFirstMethod("key", "asig") {
     returnType("Landroid/net/Uri\$Builder;")
-    instructions(
-        "youtubei/v1"(),
-        method("appendEncodedPath"),
-        "key"(),
-        method("appendQueryParameter"),
-        "asig"(),
-        method("appendQueryParameter"),
-    )
+    // The 21.39.525 method appends the base path and a second encoded path
+    // before conditionally appending key/asig query parameters. Match the
+    // stable InnerTube path marker; the ordered call chain is not contiguous.
+    instructions("youtubei/v1"())
 }
 '@
 $fingerprintsText = Replace-ExactlyOnce $fingerprintsText $oldStringFingerprint (
@@ -591,6 +587,21 @@ if ($ValidateOnly) {
     if (-not $validatedFingerprintsText.Contains('actualParameterTypes == listOf(') -or
         -not $validatedFingerprintsText.Contains('"Ljava/lang/String;",' + [Environment]::NewLine + '            "I",')) {
         throw 'ValidateOnly: dual legacy/21.39.525 MediaDataSource fingerprint is incomplete.'
+    }
+
+    $builderFingerprintStart = $validatedFingerprintsText.IndexOf('internal val BytecodePatchContext.buildPlayerRequestURIBuilderMethodMatch')
+    $builderFingerprintEnd = if ($builderFingerprintStart -ge 0) {
+        $validatedFingerprintsText.IndexOf([Environment]::NewLine + '}', $builderFingerprintStart)
+    } else { -1 }
+    if ($builderFingerprintStart -lt 0 -or $builderFingerprintEnd -lt 0) {
+        throw 'ValidateOnly: YouTube 21.39.525 URI.Builder fingerprint is missing.'
+    }
+    $builderFingerprintText = $validatedFingerprintsText.Substring($builderFingerprintStart, $builderFingerprintEnd - $builderFingerprintStart)
+    if (-not $builderFingerprintText.Contains('composingFirstMethod("key", "asig")') -or
+        -not $builderFingerprintText.Contains('returnType("Landroid/net/Uri\$Builder;")') -or
+        -not $builderFingerprintText.Contains('instructions("youtubei/v1"())') -or
+        $builderFingerprintText.Contains('method("appendEncodedPath")')) {
+        throw 'ValidateOnly: URI.Builder fingerprint must use the observed 21.39.525 method identity rather than a contiguous call-chain pattern.'
     }
     if (-not $validatedSpoofPatchText.Contains('fieldReference?.type == "Landroid/net/Uri;"') -or
         -not $validatedSpoofPatchText.Contains('fieldReference?.type == "I"') -or
