@@ -1,6 +1,16 @@
 name: YouTube ReVanced 21.39.525 - Cloud Ubuntu 24.04 build
 
 on:
+  push:
+    branches:
+      - cloud/revanced-ubuntu24-port-20261211
+    paths:
+      - .github/workflows/revanced-21.39.525-cloud-build.yml
+      - tools/recover_official_source_and_build_gmscore_rvp.ps1
+      - tools/apply_and_build_vertical_video_swipe_source.ps1
+      - tools/build_independent_package_test.ps1
+      - migration-inputs/**
+      - patch-source-port-overlay/**
   workflow_dispatch:
 
 permissions:
