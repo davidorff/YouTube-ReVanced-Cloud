@@ -16,19 +16,19 @@ $ProgressPreference = 'SilentlyContinue'
 $ExpectedBranch = 'port/youtube-21.39.525'
 $ExpectedHead = '5590017e457db37e5eddd69c8f8efc465da87155'
 $ExpectedAutoCaptionsHash = '7997df5f4750283f1726b329d337b71ad38001444b0b313c3336c13cd4600722'
-$RelativeAutoCaptions = 'patches\src\main\kotlin\app\revanced\patches\youtube\layout\autocaptions\AutoCaptionsPatch.kt'
-$RelativeFingerprints = 'patches\src\main\kotlin\app\revanced\patches\youtube\misc\settings\Fingerprints.kt'
-$RelativeSettingsPatch = 'patches\src\main\kotlin\app\revanced\patches\youtube\misc\settings\SettingsPatch.kt'
-$RelativeLegacyVideoInformation = 'extensions\youtube\src\main\java\app\revanced\extension\youtube\patches\VideoInformation.java'
-$RelativeSettings = 'extensions\youtube\src\main\java\app\revanced\extension\youtube\settings\Settings.java'
-$RelativeAddResources = 'patches\src\main\resources\addresources\values\strings.xml'
-$RelativeController = 'extensions\youtube\src\main\java\app\revanced\extension\youtube\swipecontrols\VerticalVideoSwipeController.java'
-$RelativePatch = 'patches\src\main\kotlin\app\revanced\patches\youtube\interaction\verticalswipe\VerticalVideoSwipePatch.kt'
-$RelativeGmsCoreSupport = 'patches\src\main\kotlin\app\revanced\patches\youtube\misc\gms\GmsCoreSupportPatch.kt'
-$RelativeAccountCredentials = 'patches\src\main\kotlin\app\revanced\patches\youtube\misc\gms\AccountCredentialsInvalidTextPatch.kt'
-$RelativeSharedSpoofFingerprints = 'patches\src\main\kotlin\app\revanced\patches\shared\misc\spoof\Fingerprints.kt'
-$RelativeSharedSpoofPatch = 'patches\src\main\kotlin\app\revanced\patches\shared\misc\spoof\SpoofVideoStreamsPatch.kt'
-$RelativeYoutubeSpoof = 'patches\src\main\kotlin\app\revanced\patches\youtube\misc\spoof\SpoofVideoStreamsPatch.kt'
+$RelativeAutoCaptions = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/autocaptions/AutoCaptionsPatch.kt'
+$RelativeFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/Fingerprints.kt'
+$RelativeSettingsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsPatch.kt'
+$RelativeLegacyVideoInformation = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java'
+$RelativeSettings = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'
+$RelativeAddResources = 'patches/src/main/resources/addresources/values/strings.xml'
+$RelativeController = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java'
+$RelativePatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt'
+$RelativeGmsCoreSupport = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt'
+$RelativeAccountCredentials = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt'
+$RelativeSharedSpoofFingerprints = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/Fingerprints.kt'
+$RelativeSharedSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
+$RelativeYoutubeSpoof = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt'
 $RelativeReport = 'VERTICAL-VIDEO-SWIPE-SOURCE-BUILD.md'
 
 foreach ($required in @($PortRoot, $WorkRoot, $JdkRoot, $AndroidSdkRoot, $DownloadsRoot)) {
@@ -157,13 +157,15 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
     Write-Log "SOURCE_COPIED=$DestinationRelative SHA256=$sourceHash"
 }
 
-$script:Git = (Get-Command git.exe -ErrorAction Stop).Source
+$script:Git = (Get-Command git -ErrorAction Stop).Source
 $started = Get-Date
 $buildExit = $null
 $selectedRvp = $null
 try {
     Write-Log '=== OFFICIAL TARGET-SPECIFIC VERTICAL VIDEO SWIPE SOURCE APPLY + BUILD ==='
-    Write-Log "HOST=$env:COMPUTERNAME IDENTITY=$([Security.Principal.WindowsIdentity]::GetCurrent().Name)"
+    $hostName = if ($env:COMPUTERNAME) { $env:COMPUTERNAME } else { $env:HOSTNAME }
+    $identity = if ($env:GITHUB_ACTOR) { $env:GITHUB_ACTOR } elseif ($env:USERNAME) { $env:USERNAME } else { $env:USER }
+    Write-Log "HOST=$hostName IDENTITY=$identity"
     Write-Log "PORT_ROOT=$PortRoot"
     Write-Log "OUTPUT_ROOT=$OutputRoot"
     Write-Log "GITHUB_COMMIT=$env:GITHUB_SHA"
@@ -184,7 +186,7 @@ try {
     $statusPaths = @()
     foreach ($entry in $statusLines) {
         if ($entry.Length -lt 4) { throw "Unexpected git status entry: $entry" }
-        $statusPaths += $entry.Substring(3).Trim('"').Replace('/','\')
+        $statusPaths += $entry.Substring(3).Trim('"')
     }
 
     # Remove only the two exact temporary VideoInformation hooks injected by the
@@ -232,8 +234,8 @@ try {
     Write-Log "USER_SETTINGS_PATCH_SOURCE_PRESERVED=True"
 
     # Copy only the two new, target-specific source files. No existing official source file is replaced.
-    Copy-NewSource 'patch-source-port-overlay\extensions\youtube\src\main\java\app\revanced\extension\youtube\swipecontrols\VerticalVideoSwipeController.java' $RelativeController
-    Copy-NewSource 'patch-source-port-overlay\patches\src\main\kotlin\app\revanced\patches\youtube\interaction\verticalswipe\VerticalVideoSwipePatch.kt' $RelativePatch
+    Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java' $RelativeController
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt' $RelativePatch
 
     # Add a separate setting. The legacy SWIPE_CHANGE_VIDEO remains untouched and disabled.
     $settingsPath = Join-Path $PortRoot $RelativeSettings
@@ -253,7 +255,7 @@ try {
     # Replace any stale direct <patch> child left by earlier versions of this script.
     $resourcePath = Join-Path $PortRoot $RelativeAddResources
     $resourceText = [IO.File]::ReadAllText($resourcePath)
-    $resourceBlockPath = Join-Path $workspace 'patch-source-port-overlay\resources\addresources\vertical-video-swipe-strings.xml'
+    $resourceBlockPath = Join-Path $workspace 'patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml'
     if (-not (Test-Path -LiteralPath $resourceBlockPath -PathType Leaf)) {
         throw "Vertical swipe resource block is missing: $resourceBlockPath"
     }
@@ -394,28 +396,30 @@ try {
     Write-Log 'SETTINGS_PATCH_USER_CHANGE_TOUCHED=False'
 
     # Configure the existing JDK 17 and Android SDK.
-    $javaPath = Join-Path $JdkRoot 'bin\java.exe'
-    if (-not (Test-Path -LiteralPath $javaPath -PathType Leaf)) { throw "JDK 17 java.exe not found: $javaPath" }
+    $javaPath = Join-Path $JdkRoot 'bin/java'
+    if (-not (Test-Path -LiteralPath $javaPath -PathType Leaf)) { throw "JDK 17 java not found: $javaPath" }
     $javaVersion = @(& $javaPath -version 2>&1 | ForEach-Object { [string]$_ }) -join ' '
     if ($javaVersion -notmatch 'version "17\.') { throw "Expected Java 17 under $JdkRoot; got $javaVersion" }
     $javaBin = Split-Path -Parent $javaPath
     $env:JAVA_HOME = Split-Path -Parent $javaBin
-    $env:PATH = $javaBin + ';' + $env:PATH
+    $env:PATH = $javaBin + [IO.Path]::PathSeparator + $env:PATH
     $env:ANDROID_HOME = $AndroidSdkRoot
     $env:ANDROID_SDK_ROOT = $AndroidSdkRoot
     Write-Log "JAVA_EXECUTABLE=$javaPath"
     Write-Log "JAVA_HOME=$env:JAVA_HOME"
     Write-Log "ANDROID_HOME=$env:ANDROID_HOME"
-    if (-not (Test-Path -LiteralPath (Join-Path $AndroidSdkRoot 'platforms\android-36') -PathType Container)) {
+    if (-not (Test-Path -LiteralPath (Join-Path $AndroidSdkRoot 'platforms/android-36') -PathType Container)) {
         throw "Android SDK platform android-36 is missing under $AndroidSdkRoot"
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $AndroidSdkRoot 'build-tools\36.0.0') -PathType Container)) {
+    if (-not (Test-Path -LiteralPath (Join-Path $AndroidSdkRoot 'build-tools/36.0.0') -PathType Container)) {
         throw "Android build-tools 36.0.0 are missing under $AndroidSdkRoot"
     }
-    $gradlew = Join-Path $PortRoot 'gradlew.bat'
+    $gradlew = Join-Path $PortRoot 'gradlew'
     if (-not (Test-Path -LiteralPath $gradlew -PathType Leaf)) { throw "Gradle wrapper missing: $gradlew" }
+    & chmod +x -- $gradlew
+    if ($LASTEXITCODE -ne 0) { throw "Could not mark the Linux Gradle wrapper executable: $gradlew" }
 
-    $libs = Join-Path $PortRoot 'patches\build\libs'
+    $libs = Join-Path $PortRoot 'patches/build/libs'
     $rvpBefore = @{}
     if (Test-Path -LiteralPath $libs -PathType Container) {
         foreach ($file in @(Get-ChildItem -LiteralPath $libs -Filter '*.rvp' -File)) {
@@ -509,8 +513,8 @@ try {
     Write-Log 'RVP_GMSCORE_SUPPORT_21_39_525_CATALOG=VERIFIED'
     Write-Log 'RVP_SPOOF_VIDEO_STREAMS_21_39_525_CATALOG=VERIFIED'
 
-    $aapt = Join-Path $AndroidSdkRoot 'build-tools\36.0.0\aapt.exe'
-    $apksigner = Join-Path $AndroidSdkRoot 'build-tools\36.0.0\apksigner.bat'
+    $aapt = Join-Path $AndroidSdkRoot 'build-tools/36.0.0\aapt'
+    $apksigner = Join-Path $AndroidSdkRoot 'build-tools/36.0.0\apksigner'
     if (-not (Test-Path -LiteralPath $aapt -PathType Leaf)) { throw "AAPT missing: $aapt" }
     if (-not (Test-Path -LiteralPath $apksigner -PathType Leaf)) { throw "apksigner missing: $apksigner" }
     $stockInfo = Invoke-Native $aapt @('dump', 'badging', $stockPath)
