@@ -337,12 +337,171 @@ Add-Report "GMSCORE_URI_BUILDER_FINGERPRINT=$relativeFingerprints"
 Add-Report "GMSCORE_URI_BUILDER_FINGERPRINT_SHA256=$(Get-Hash $fingerprintsPath)"
 Add-Report 'GMSCORE_URI_BUILDER_FINGERPRINT_SOURCE_VERIFIED=True'
 
+# YouTube 21.39.525 adds a String parameter after Uri + long in the
+# MediaDataSource constructor. Accept both the legacy and the target signature.
+$oldMediaDataSourceFingerprint = @'
+internal val BytecodePatchContext.buildMediaDataSourceMethod by gettingFirstMethodDeclaratively {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR)
+    parameterTypes(
+        "Landroid/net/Uri;",
+        "J",
+        "I",
+        "[B",
+        "Ljava/util/Map;",
+        "J",
+        "J",
+        "Ljava/lang/String;",
+        "I",
+        "Ljava/lang/Object;",
+    )
+}
+'@
+$newMediaDataSourceFingerprint = @'
+internal val BytecodePatchContext.buildMediaDataSourceMethod by gettingFirstMethodDeclaratively {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR)
+    custom {
+        val actualParameterTypes = parameterTypes
+        actualParameterTypes == listOf(
+            "Landroid/net/Uri;",
+            "J",
+            "I",
+            "[B",
+            "Ljava/util/Map;",
+            "J",
+            "J",
+            "Ljava/lang/String;",
+            "I",
+            "Ljava/lang/Object;",
+        ) || actualParameterTypes == listOf(
+            "Landroid/net/Uri;",
+            "J",
+            "Ljava/lang/String;",
+            "I",
+            "[B",
+            "Ljava/util/Map;",
+            "J",
+            "J",
+            "Ljava/lang/String;",
+            "I",
+            "Ljava/lang/Object;",
+        )
+    }
+}
+'@
+if (-not $fingerprintsText.Contains($newMediaDataSourceFingerprint)) {
+    $fingerprintsText = Replace-ExactlyOnce $fingerprintsText $oldMediaDataSourceFingerprint $newMediaDataSourceFingerprint '21.39.525 MediaDataSource constructor fingerprint'
+}
+Write-Utf8NoBom $fingerprintsPath $fingerprintsText
+if (-not $fingerprintsText.Contains('actualParameterTypes == listOf(') -or
+    -not $fingerprintsText.Contains('"Ljava/lang/String;",' + [Environment]::NewLine + '            "I",')) {
+    throw 'MediaDataSource dual-signature fingerprint did not pass source verification.'
+}
+Add-Report "GMSCORE_MEDIA_DATA_SOURCE_FINGERPRINT=$relativeFingerprints"
+Add-Report "GMSCORE_MEDIA_DATA_SOURCE_FINGERPRINT_SHA256=$(Get-Hash $fingerprintsPath)"
+Add-Report 'GMSCORE_MEDIA_DATA_SOURCE_LEGACY_AND_21_39_525_SIGNATURES_VERIFIED=True'
+
+
 # Preserve the String-returning hook for earlier targets. In 21.39.525, build
 # the completed Uri.Builder, pass the final Uri through blockGetWatchRequest,
 # then rebuild the Uri.Builder for the original return register.
 $relativeSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
 $spoofPatchPath = Join-Path $PortRoot $relativeSpoofPatch
 $spoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
+
+$oldMediaDataSourceHook = @'
+        buildMediaDataSourceMethod.apply {
+            // Find return-void, not the last instruction, which may be a throw in an error branch
+            // where p0 is overwritten by new-instance IllegalArgumentException.
+            val targetIndex = indexOfFirstInstructionOrThrow(Opcode.RETURN_VOID)
+
+            addInstructions(
+                targetIndex,
+                """
+                        # Field a: Stream uri.
+                        # Field c: Http method.
+                        # Field d: Post data.
+                        move-object v0, p0  # method has over 15 registers and must copy p0 to a lower register.
+                        iget-object v1, v0, $definingClass->a:Landroid/net/Uri;
+                        iget v2, v0, $definingClass->c:I
+                        iget-object v3, v0, $definingClass->d:[B
+                        invoke-static { v1, v2, v3 }, $EXTENSION_CLASS_DESCRIPTOR->removeVideoPlaybackPostBody(Landroid/net/Uri;I[B)[B
+                        move-result-object v1
+                        iput-object v1, v0, $definingClass->d:[B
+                    """,
+            )
+        }
+'@
+$newMediaDataSourceHook = @'
+        buildMediaDataSourceMethod.apply {
+            // Resolve request fields from this constructor's own assignments.
+            // In YouTube 21.39.525, c changed to String, d is the HTTP method,
+            // and e is the POST body. Deriving the fields by type also preserves
+            // the previous constructor layout without hard-coded obfuscated names.
+            val uriFieldIndex = indexOfFirstInstructionOrThrow {
+                opcode == Opcode.IPUT_OBJECT &&
+                    fieldReference?.definingClass == definingClass &&
+                    fieldReference?.type == "Landroid/net/Uri;"
+            }
+            val httpMethodFieldIndex = indexOfFirstInstructionOrThrow {
+                opcode == Opcode.IPUT &&
+                    fieldReference?.definingClass == definingClass &&
+                    fieldReference?.type == "I"
+            }
+            val postDataFieldIndex = indexOfFirstInstructionOrThrow {
+                opcode == Opcode.IPUT_OBJECT &&
+                    fieldReference?.definingClass == definingClass &&
+                    fieldReference?.type == "[B"
+            }
+
+            val uriField = getInstruction(uriFieldIndex).fieldReference
+                ?: throw IllegalStateException("Media data source URI field reference is missing.")
+            val httpMethodField = getInstruction(httpMethodFieldIndex).fieldReference
+                ?: throw IllegalStateException("Media data source HTTP method field reference is missing.")
+            val postDataField = getInstruction(postDataFieldIndex).fieldReference
+                ?: throw IllegalStateException("Media data source POST data field reference is missing.")
+
+            if (uriField.type != "Landroid/net/Uri;" ||
+                httpMethodField.type != "I" ||
+                postDataField.type != "[B" ||
+                uriField.definingClass != definingClass ||
+                httpMethodField.definingClass != definingClass ||
+                postDataField.definingClass != definingClass) {
+                throw IllegalStateException("Media data source field type/owner verification failed.")
+            }
+
+            println(
+                "Spoof video streams MediaDataSource fields: " +
+                    "URI=$uriField HTTP_METHOD=$httpMethodField POST_BODY=$postDataField"
+            )
+
+            // Find return-void, not the last instruction, which may be a throw in an error branch.
+            val targetIndex = indexOfFirstInstructionOrThrow(Opcode.RETURN_VOID)
+
+            addInstructions(
+                targetIndex,
+                """
+                        move-object v0, p0  # method has over 15 registers and must copy p0 to a lower register.
+                        iget-object v1, v0, $uriField;
+                        iget v2, v0, $httpMethodField;
+                        iget-object v3, v0, $postDataField;
+                        invoke-static { v1, v2, v3 }, $EXTENSION_CLASS_DESCRIPTOR->removeVideoPlaybackPostBody(Landroid/net/Uri;I[B)[B
+                        move-result-object v1
+                        iput-object v1, v0, $postDataField;
+                    """,
+            )
+        }
+'@
+if (-not $spoofPatchText.Contains($newMediaDataSourceHook)) {
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldMediaDataSourceHook $newMediaDataSourceHook '21.39.525 MediaDataSource field mapping'
+}
+if (-not $spoofPatchText.Contains('fieldReference?.type == "[B"') -or
+    -not $spoofPatchText.Contains('fieldReference?.type == "Landroid/net/Uri;"') -or
+    -not $spoofPatchText.Contains('HTTP_METHOD=$httpMethodField')) {
+    throw 'MediaDataSource dynamic field mapping did not pass source verification.'
+}
+Add-Report 'GMSCORE_MEDIA_DATA_SOURCE_FIELDS_DERIVED_FROM_CONSTRUCTOR_ASSIGNMENTS=True'
+Add-Report "GMSCORE_MEDIA_DATA_SOURCE_HOOK_SHA256=$(Get-Hash $spoofPatchPath)"
+
 $oldPlayerUriInjection = @'
         buildPlayerRequestURIMethodMatch.method.apply {
             val invokeToStringIndex = buildPlayerRequestURIMethodMatch[0]
