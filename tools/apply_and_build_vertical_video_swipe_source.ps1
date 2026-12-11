@@ -613,6 +613,8 @@ try {
     Write-Log 'APP_OWNED_C2D_PERMISSION_REWRITE=VERIFIED'
     $manifestInfo = Invoke-Native $aapt @('dump', 'xmltree', $outApk, 'AndroidManifest.xml')
     if ($manifestInfo.ExitCode -ne 0) { throw 'AAPT could not inspect independent APK manifest authorities.' }
+    $manifestText = (@($manifestInfo.Output | ForEach-Object { [string]$_ }) -join [Environment]::NewLine)
+    if ([string]::IsNullOrWhiteSpace($manifestText)) { throw 'AAPT returned an empty independent APK manifest dump.' }
     $authorityLines = @($manifestInfo.Output | Where-Object { ([string]$_) -match 'android:authorities' })
     if (@($authorityLines | Where-Object { ([string]$_) -match 'com\.google\.android\.youtube' }).Count -gt 0) {
         throw "Stock YouTube provider authority remains in independent APK: $($authorityLines -join '; ')"
