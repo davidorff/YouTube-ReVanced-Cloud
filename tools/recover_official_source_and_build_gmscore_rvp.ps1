@@ -89,7 +89,7 @@ function Get-ArchiveSource([string[]]$ArchiveLines,[string]$RelativePath) {
     }
     if ($endLine -le $startLine+1) { throw "Preserved source block is empty: $RelativePath" }
     $contentLines = @($ArchiveLines[($startLine+1)..($endLine-1)])
-    $lineEnding = [string][char]13 + [string][char]10
+    $lineEnding = [Environment]::NewLine
     $sourceText = ($contentLines -join $lineEnding) + $lineEnding
     return [PSCustomObject]@{Text=$sourceText;StartLine=$startLine+1;EndLine=$endLine;LineCount=$contentLines.Count}
 }
@@ -159,11 +159,11 @@ Add-Report 'BASELINE_COMMIT_VERIFIED=True'
 # Restore the five pre-existing user-edited source files from the audit archive.
 $archiveLines = [IO.File]::ReadAllLines($archive,[Text.Encoding]::UTF8)
 $restoreTargets = @(
-    'patches\src\main\kotlin\app\revanced\patches\youtube\layout\autocaptions\AutoCaptionsPatch.kt',
-    'patches\src\main\kotlin\app\revanced\patches\youtube\misc\settings\Fingerprints.kt',
-    'patches\src\main\kotlin\app\revanced\patches\youtube\misc\settings\SettingsPatch.kt',
-    'extensions\youtube\src\main\java\app\revanced\extension\youtube\settings\Settings.java',
-    'patches\src\main\resources\addresources\values\strings.xml'
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/autocaptions/AutoCaptionsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/Fingerprints.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsPatch.kt',
+    'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java',
+    'patches/src/main/resources/addresources/values/strings.xml'
 )
 foreach ($relative in $restoreTargets) {
     $source = Get-ArchiveSource $archiveLines $relative
@@ -191,11 +191,11 @@ Add-Report 'USER_RESOURCE_STRINGS_SNAPSHOT_RESTORED=True'
 # before applying transformations. This removes residues from interrupted
 # attempts; the user's original checkout remains untouched.
 $portManagedTargets = @(
-    'patches\src\main\kotlin\app\revanced\patches\youtube\misc\gms\AccountCredentialsInvalidTextPatch.kt',
-    'patches\src\main\kotlin\app\revanced\patches\youtube\misc\gms\GmsCoreSupportPatch.kt',
-    'patches\src\main\kotlin\app\revanced\patches\youtube\misc\spoof\SpoofVideoStreamsPatch.kt',
-    'patches\src\main\kotlin\app\revanced\patches\shared\misc\spoof\Fingerprints.kt',
-    'patches\src\main\kotlin\app\revanced\patches\shared\misc\spoof\SpoofVideoStreamsPatch.kt'
+    'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/Fingerprints.kt',
+    'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
 )
 foreach ($relative in $portManagedTargets) {
     Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESET PORT-MANAGED SOURCE TO PINNED BASELINE $relative" | Out-Null
@@ -205,7 +205,7 @@ Add-Report 'GMSCORE_PORTED_SOURCE_FILES_RESET_TO_PINNED_BASELINE=True'
 # Account-credentials offline text replacement is an optional UI enhancement.
 # On target versions where the view-controller method was removed, skip only this
 # enhancement so it cannot block the core GmsCore integration patch.
-$relativeAccount = 'patches\src\main\kotlin\app\revanced\patches\youtube\misc\gms\AccountCredentialsInvalidTextPatch.kt'
+$relativeAccount = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt'
 $accountPath = Join-Path $PortRoot $relativeAccount
 $accountText = [IO.File]::ReadAllText($accountPath)
 $optionalAccountMarker = 'val matchAndIndex = runCatching {'
@@ -251,7 +251,7 @@ Add-Report 'ACCOUNT_LOADING_FRAME_LAYOUT_UNMATCHED_VARIANT_SKIPPED=True'
 Add-Report 'ACCOUNT_ERROR_TEXT_MISSING_TARGET_WILL_NOT_BLOCK_GMSCORE=True'
 
 # Extend only the official GmsCore support target version list.
-$relativeGms = 'patches\src\main\kotlin\app\revanced\patches\youtube\misc\gms\GmsCoreSupportPatch.kt'
+$relativeGms = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt'
 $gmsPath = Join-Path $PortRoot $relativeGms
 $gmsText = [IO.File]::ReadAllText($gmsPath)
 if ($gmsText -notmatch '"21\.39\.525"') {
@@ -269,7 +269,7 @@ Add-Report 'OFFICIAL_GMSCORE_COMPATIBILITY_21_39_525_ADDED=True'
 
 # GmsCore support depends on the YouTube Spoof video streams patch. Its own
 # package-version allowlist must include 21.39.525 as well as GmsCoreSupportPatch.
-$relativeYoutubeSpoof = 'patches\src\main\kotlin\app\revanced\patches\youtube\misc\spoof\SpoofVideoStreamsPatch.kt'
+$relativeYoutubeSpoof = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt'
 $youtubeSpoofPath = Join-Path $PortRoot $relativeYoutubeSpoof
 $youtubeSpoofText = [IO.File]::ReadAllText($youtubeSpoofPath)
 if ($youtubeSpoofText -notmatch '"21\.39\.525"') {
@@ -288,7 +288,7 @@ Add-Report 'YOUTUBE_SPOOF_VIDEO_STREAMS_COMPATIBILITY_21_39_525_ADDED=True'
 # YouTube 21.39.525 now returns android.net.Uri.Builder from the player request
 # URL factory. Retain the legacy String fingerprint and add a precise Builder
 # fingerprint anchored to the ordered InnerTube path and key/asig query calls.
-$relativeFingerprints = 'patches\src\main\kotlin\app\revanced\patches\shared\misc\spoof\Fingerprints.kt'
+$relativeFingerprints = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/Fingerprints.kt'
 $fingerprintsPath = Join-Path $PortRoot $relativeFingerprints
 $fingerprintsText = [IO.File]::ReadAllText($fingerprintsPath)
 # Normalize any earlier partial URI-builder insertion before applying the port.
@@ -340,7 +340,7 @@ Add-Report 'GMSCORE_URI_BUILDER_FINGERPRINT_SOURCE_VERIFIED=True'
 # Preserve the String-returning hook for earlier targets. In 21.39.525, build
 # the completed Uri.Builder, pass the final Uri through blockGetWatchRequest,
 # then rebuild the Uri.Builder for the original return register.
-$relativeSpoofPatch = 'patches\src\main\kotlin\app\revanced\patches\shared\misc\spoof\SpoofVideoStreamsPatch.kt'
+$relativeSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
 $spoofPatchPath = Join-Path $PortRoot $relativeSpoofPatch
 $spoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
 $oldPlayerUriInjection = @'
@@ -464,7 +464,7 @@ if ($verifiedCli) {
 }
 
 # Build the source RVP and vertical-swipe source APK in a separate output directory.
-$applyScript = Join-Path $RepositoryRoot 'tools\apply_and_build_vertical_video_swipe_source.ps1'
+$applyScript = Join-Path $RepositoryRoot 'tools/apply_and_build_vertical_video_swipe_source.ps1'
 if (-not (Test-Path -LiteralPath $applyScript -PathType Leaf)) { throw "Guarded source build script missing: $applyScript" }
 $applyArguments = @(
     '-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$applyScript,
