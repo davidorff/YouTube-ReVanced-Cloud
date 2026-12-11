@@ -1,0 +1,92 @@
+name: YouTube 21.39.525 - GmsCore source compatibility preflight
+
+on:
+  push:
+    branches:
+      - cloud/revanced-ubuntu24-port-20261211
+    paths:
+      - .github/workflows/revanced-21.39.525-source-compatibility-preflight.yml
+      - tools/recover_official_source_and_build_gmscore_rvp.ps1
+      - tools/apply_and_build_vertical_video_swipe_source.ps1
+      - migration-inputs/official-revanced-extension-gradle-environment.txt
+      - patch-source-port-overlay/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: revanced-21-39-525-source-compatibility-preflight
+  cancel-in-progress: false
+
+jobs:
+  validate-source-transformations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout pinned cloud branch source inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          architecture: x64
+
+      - name: Restore isolated source tree and validate GmsCore compatibility edits only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $cloud = Join-Path $env:RUNNER_TEMP "ReVanced-21.39.525-source-preflight"
+          $work = Join-Path $cloud "work"
+          $logs = Join-Path $cloud "logs"
+          $backup = Join-Path $cloud "backup"
+          $output = Join-Path $cloud "output"
+          $downloads = Join-Path $cloud "downloads"
+          $androidSdkPlaceholder = Join-Path $cloud "android-sdk-not-used"
+          foreach ($folder in @($cloud,$work,$logs,$backup,$output,$downloads,$androidSdkPlaceholder)) {
+            New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          }
+
+          $script = Join-Path $env:GITHUB_WORKSPACE "tools/recover_official_source_and_build_gmscore_rvp.ps1"
+          $arguments = @(
+            "-NoLogo","-NoProfile","-File",$script,
+            "-WorkRoot",$work,
+            "-LogRoot",$logs,
+            "-BackupRoot",$backup,
+            "-OutputRoot",$output,
+            "-RepositoryRoot",$env:GITHUB_WORKSPACE,
+            "-BaselineArchivePath",(Join-Path $env:GITHUB_WORKSPACE "migration-inputs/official-revanced-extension-gradle-environment.txt"),
+            "-SigningKeyPath",(Join-Path $cloud "NOT_USED_VALIDATE_ONLY.keystore"),
+            "-DownloadsRoot",$downloads,
+            "-JdkRoot",$env:JAVA_HOME,
+            "-AndroidSdkRoot",$androidSdkPlaceholder,
+            "-ValidateOnly"
+          )
+          & pwsh @arguments
+          if ($LASTEXITCODE -ne 0) {
+            throw "Source-only GmsCore compatibility validation failed: $LASTEXITCODE"
+          }
+
+          $reports = @(Get-ChildItem -LiteralPath $output -Filter "GMSCORE-SOURCE-RECOVERY-BUILD-*.txt" -File)
+          if ($reports.Count -ne 1) {
+            throw "Expected exactly one source validation report; found $($reports.Count)."
+          }
+          $reportText = Get-Content -LiteralPath $reports[0].FullName -Raw
+          foreach ($marker in @(
+            "MEDIA_DATA_SOURCE_DUAL_SIGNATURE_SOURCE_CHECK=PASS",
+            "MEDIA_DATA_SOURCE_DYNAMIC_FIELD_MAPPING_SOURCE_CHECK=PASS",
+            "SOURCE_PATCH_COMPATIBILITY_VALIDATION=PASS",
+            "SOURCE_PATCH_BUILD_SKIPPED=True"
+          )) {
+            if (-not $reportText.Contains($marker)) {
+              throw "Source validation report is missing required marker: $marker"
+            }
+            Write-Host $marker
+          }
+          Write-Host "SOURCE_VALIDATION_REPORT=$($reports[0].FullName)"
+          Write-Host "SOURCE_VALIDATION_RESULT=PASS"
