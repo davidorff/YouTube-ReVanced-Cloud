@@ -1,0 +1,528 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory=$true)][string]$WorkRoot,
+    [Parameter(Mandatory=$true)][string]$LogRoot,
+    [Parameter(Mandatory=$true)][string]$BackupRoot,
+    [Parameter(Mandatory=$true)][string]$OutputRoot,
+    [Parameter(Mandatory=$true)][string]$RepositoryRoot,
+    [Parameter(Mandatory=$true)][string]$BaselineArchivePath,
+    [Parameter(Mandatory=$true)][string]$SigningKeyPath,
+    [Parameter(Mandatory=$true)][string]$DownloadsRoot,
+    [Parameter(Mandatory=$true)][string]$JdkRoot,
+    [Parameter(Mandatory=$true)][string]$AndroidSdkRoot
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+$ExpectedBranch = 'port/youtube-21.39.525'
+$ExpectedHead = '5590017e457db37e5eddd69c8f8efc465da87155'
+$ExpectedAutoHash = '7997df5f4750283f1726b329d337b71ad38001444b0b313c3336c13cd4600722'
+$SourceRepo = 'https://github.com/jleider/revanced-patches.git'
+
+foreach ($root in @($WorkRoot,$LogRoot,$BackupRoot,$OutputRoot,$RepositoryRoot,$DownloadsRoot,$JdkRoot,$AndroidSdkRoot)) {
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw "Required directory missing: $root" }
+}
+
+$archive = [IO.Path]::GetFullPath($BaselineArchivePath)
+if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) { throw "Preserved source archive missing: $archive" }
+
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$recoveryParent = Join-Path $WorkRoot 'patch-source-recovery'
+$PortRoot = Join-Path $recoveryParent 'src'
+$SourceOutput = Join-Path $WorkRoot "vertical-video-swipe-gmscore-source-recovery-$stamp"
+$reportPath = Join-Path $OutputRoot "GMSCORE-SOURCE-RECOVERY-BUILD-$stamp.txt"
+$logPath = Join-Path $LogRoot "GMSCORE-SOURCE-RECOVERY-BUILD-$stamp.log"
+$reportLines = [System.Collections.Generic.List[string]]::new()
+New-Item -ItemType Directory -Force -Path $recoveryParent,(Split-Path -Parent $reportPath),(Split-Path -Parent $logPath),$OutputRoot | Out-Null
+
+function Add-Report([string]$Value) {
+    $reportLines.Add($Value)
+    Write-Host $Value
+}
+function Write-Log([string]$Value) {
+    $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Value
+    Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8
+    Write-Host $line
+}
+function Invoke-Native {
+    param(
+        [string]$Executable,
+        [string[]]$NativeArguments,
+        [string]$Label
+    )
+    Write-Log "===== $Label ====="
+    $oldPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $nativeOutput = @(& $Executable @NativeArguments 2>&1)
+        $nativeExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $oldPreference
+    }
+    foreach ($line in $nativeOutput) { Write-Log ([string]$line) }
+    Write-Log "$Label EXIT=$nativeExit"
+    if ($nativeExit -ne 0) { throw "$Label failed with exit code $nativeExit." }
+    return @($nativeOutput | ForEach-Object { [string]$_ })
+}
+function Get-Hash([string]$Path) {
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+function Read-Git([string]$Root,[string[]]$GitArguments) {
+    $gitOutput = @(& git.exe -C $Root @GitArguments 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "git $($GitArguments -join ' ') failed: $($gitOutput -join ' ')" }
+    return (($gitOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine).Trim()
+}
+function Get-ArchiveSource([string[]]$ArchiveLines,[string]$RelativePath) {
+    $marker = '--- ' + $RelativePath + ' ---'
+    $startLine = -1
+    for ($i=0; $i -lt $ArchiveLines.Count; $i++) {
+        if ($ArchiveLines[$i].Trim() -eq $marker) { $startLine = $i; break }
+    }
+    if ($startLine -lt 0) { throw "Preserved source marker missing from archive: $RelativePath" }
+    $endLine = $ArchiveLines.Count
+    for ($i=$startLine+1; $i -lt $ArchiveLines.Count; $i++) {
+        if ($ArchiveLines[$i] -match '^--- [A-Za-z0-9_.\\/-]+ ---$') { $endLine = $i; break }
+    }
+    if ($endLine -le $startLine+1) { throw "Preserved source block is empty: $RelativePath" }
+    $contentLines = @($ArchiveLines[($startLine+1)..($endLine-1)])
+    $lineEnding = [string][char]13 + [string][char]10
+    $sourceText = ($contentLines -join $lineEnding) + $lineEnding
+    return [PSCustomObject]@{Text=$sourceText;StartLine=$startLine+1;EndLine=$endLine;LineCount=$contentLines.Count}
+}
+function Write-Utf8NoBom([string]$Path,[string]$Text) {
+    [IO.File]::WriteAllText($Path,$Text,(New-Object System.Text.UTF8Encoding($false)))
+}
+function Replace-ExactlyOnce([string]$Text,[string]$Old,[string]$New,[string]$Label) {
+    $anchorCount = ([regex]::Matches($Text,[regex]::Escape($Old))).Count
+    if ($anchorCount -ne 1) { throw "$Label expected exactly one source anchor; found $anchorCount." }
+    return $Text.Replace($Old,$New)
+}
+
+if (Test-Path -LiteralPath $SourceOutput) {
+    throw "Source output path already exists. Refusing to overwrite it: $SourceOutput"
+}
+
+Add-Report '=== OFFICIAL REVANCED SOURCE RECOVERY + GMSCORE PATCH COMPATIBILITY BUILD ==='
+Add-Report "TIMESTAMP=$stamp"
+Add-Report "SOURCE_REPOSITORY=$SourceRepo"
+Add-Report "SOURCE_COMMIT=$ExpectedHead"
+Add-Report "SOURCE_BRANCH=$ExpectedBranch"
+Add-Report "ARCHIVE=$archive"
+Add-Report "ARCHIVE_SHA256=$(Get-Hash $archive)"
+Add-Report "RECOVERY_ROOT=$PortRoot"
+Add-Report "SOURCE_OUTPUT=$SourceOutput"
+Add-Report 'ORIGINAL_SOURCE_TREE_OVERWRITTEN=False'
+Add-Report 'ORIGINAL_SIGNING_KEY_MODIFIED=False'
+Add-Report 'INSTALLED_APK_OR_DEVICE_DATA_MODIFIED=False'
+
+# Create the isolated recovery tree once; subsequent runs resume only this exact root.
+if (-not (Test-Path -LiteralPath $PortRoot -PathType Container)) {
+    New-Item -ItemType Directory -Force -Path $PortRoot | Out-Null
+    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'init') -Label 'INITIALIZE ISOLATED SOURCE REPOSITORY' | Out-Null
+    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'remote','add','origin',$SourceRepo) -Label 'SET OFFICIAL SOURCE MIRROR' | Out-Null
+    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'fetch','--depth','1','origin',$ExpectedHead) -Label 'FETCH PINNED OFFICIAL SOURCE COMMIT' | Out-Null
+    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'checkout','-b',$ExpectedBranch,'FETCH_HEAD') -Label 'CHECK OUT EXACT PORT BRANCH' | Out-Null
+} else {
+    $existingOrigin = Read-Git $PortRoot @('remote','get-url','origin')
+    $existingBranch = Read-Git $PortRoot @('branch','--show-current')
+    $existingHead = Read-Git $PortRoot @('rev-parse','HEAD')
+    if ($existingOrigin -ne $SourceRepo -or $existingBranch -ne $ExpectedBranch -or $existingHead -ne $ExpectedHead) {
+        throw "Existing recovery tree identity mismatch; refusing reuse: origin=$existingOrigin branch=$existingBranch head=$existingHead"
+    }
+    Add-Report 'RESUMED_EXISTING_ISOLATED_RECOVERY_TREE=True'
+}
+Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'config','core.longpaths','true') -Label 'ENABLE GIT LONG PATH SUPPORT' | Out-Null
+
+# Restore two unrelated upstream source files omitted during the first checkout
+# before enabling Git's Windows long-path mode. These paths were deleted only
+# in the isolated recovery clone, not in the original source tree.
+$longPathFiles = @(
+    'extensions/all/misc/directory/documentsprovider/export-internal-data-documents-provider/src/main/java/app/revanced/extension/all/misc/directory/documentsprovider/InternalDataDocumentsProvider.java',
+    'extensions/all/misc/screencapture/remove-screen-capture-restriction/src/main/java/app/revanced/extension/all/misc/screencapture/removerestriction/RemoveScreenCaptureRestrictionPatch.java'
+)
+foreach ($relative in $longPathFiles) {
+    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESTORE LONG PATH SOURCE $relative" | Out-Null
+}
+$branch = Read-Git $PortRoot @('branch','--show-current')
+$head = Read-Git $PortRoot @('rev-parse','HEAD')
+if ($branch -ne $ExpectedBranch -or $head -ne $ExpectedHead) {
+    throw "Recovered source baseline mismatch: expected $ExpectedBranch/$ExpectedHead, found $branch/$head."
+}
+Add-Report "RECOVERED_BRANCH=$branch"
+Add-Report "RECOVERED_HEAD=$head"
+Add-Report 'BASELINE_COMMIT_VERIFIED=True'
+
+# Restore the five pre-existing user-edited source files from the audit archive.
+$archiveLines = [IO.File]::ReadAllLines($archive,[Text.Encoding]::UTF8)
+$restoreTargets = @(
+    'patches\src\main\kotlin\app\revanced\patches\youtube\layout\autocaptions\AutoCaptionsPatch.kt',
+    'patches\src\main\kotlin\app\revanced\patches\youtube\misc\settings\Fingerprints.kt',
+    'patches\src\main\kotlin\app\revanced\patches\youtube\misc\settings\SettingsPatch.kt',
+    'extensions\youtube\src\main\java\app\revanced\extension\youtube\settings\Settings.java',
+    'patches\src\main\resources\addresources\values\strings.xml'
+)
+foreach ($relative in $restoreTargets) {
+    $source = Get-ArchiveSource $archiveLines $relative
+    $destination = Join-Path $PortRoot $relative
+    if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) {
+        throw "Official baseline source file missing from recovered tree: $destination"
+    }
+    Write-Utf8NoBom $destination $source.Text
+    $hash = Get-Hash $destination
+    Add-Report "RESTORED_SOURCE=$relative"
+    Add-Report "RESTORED_SOURCE_SHA256=$hash"
+    Add-Report "RESTORED_SOURCE_LINES=$($source.LineCount)"
+    if ($relative -eq $restoreTargets[0] -and $hash -ne $ExpectedAutoHash) {
+        throw "AutoCaptionsPatch.kt recovery hash mismatch. Expected $ExpectedAutoHash; found $hash."
+    }
+}
+Add-Report 'AUTOCAPTIONS_USER_HASH_VERIFIED=True'
+Add-Report 'USER_FINGERPRINTS_PATCH_RESTORED=True'
+Add-Report 'USER_SETTINGS_PATCH_RESTORED=True'
+Add-Report 'USER_SETTINGS_CLASS_SNAPSHOT_RESTORED=True'
+Add-Report 'USER_RESOURCE_STRINGS_SNAPSHOT_RESTORED=True'
+
+# These five files are the port targets owned by this recovery script. Reset
+# only these paths in the isolated official-source clone to the pinned commit
+# before applying transformations. This removes residues from interrupted
+# attempts; the user's original checkout remains untouched.
+$portManagedTargets = @(
+    'patches\src\main\kotlin\app\revanced\patches\youtube\misc\gms\AccountCredentialsInvalidTextPatch.kt',
+    'patches\src\main\kotlin\app\revanced\patches\youtube\misc\gms\GmsCoreSupportPatch.kt',
+    'patches\src\main\kotlin\app\revanced\patches\youtube\misc\spoof\SpoofVideoStreamsPatch.kt',
+    'patches\src\main\kotlin\app\revanced\patches\shared\misc\spoof\Fingerprints.kt',
+    'patches\src\main\kotlin\app\revanced\patches\shared\misc\spoof\SpoofVideoStreamsPatch.kt'
+)
+foreach ($relative in $portManagedTargets) {
+    Invoke-Native -Executable 'git.exe' -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESET PORT-MANAGED SOURCE TO PINNED BASELINE $relative" | Out-Null
+}
+Add-Report 'GMSCORE_PORTED_SOURCE_FILES_RESET_TO_PINNED_BASELINE=True'
+
+# Account-credentials offline text replacement is an optional UI enhancement.
+# On target versions where the view-controller method was removed, skip only this
+# enhancement so it cannot block the core GmsCore integration patch.
+$relativeAccount = 'patches\src\main\kotlin\app\revanced\patches\youtube\misc\gms\AccountCredentialsInvalidTextPatch.kt'
+$accountPath = Join-Path $PortRoot $relativeAccount
+$accountText = [IO.File]::ReadAllText($accountPath)
+$optionalAccountMarker = 'val matchAndIndex = runCatching {'
+if (-not $accountText.Contains($optionalAccountMarker)) {
+    $accountBlockPattern = '(?ms)^        arrayOf\(\s*specificNetworkErrorViewControllerMethodMatch,\s*(?:loadingFrameLayoutControllerMethodMatch,\s*)?\s*\)\.forEach \{ match ->.*?^        \}'
+    $accountBlockRegex = [regex]$accountBlockPattern
+    $accountBlockMatches = $accountBlockRegex.Matches($accountText)
+    if ($accountBlockMatches.Count -ne 1) {
+        throw "Account error optional-match block expected exactly once; found $($accountBlockMatches.Count)."
+    }
+    $optionalAccountBlock = @'
+        val matchAndIndex = runCatching {
+            val match = specificNetworkErrorViewControllerMethodMatch
+            match to match[-1]
+        }.getOrNull()
+
+        if (matchAndIndex != null) {
+            val (match, index) = matchAndIndex
+            val register = match.method.getInstruction<OneRegisterInstruction>(index).registerA
+
+            match.method.addInstructions(
+                index + 1,
+                """
+                    invoke-static { v$register }, $EXTENSION_CLASS_DESCRIPTOR->getOfflineNetworkErrorString(Ljava/lang/String;)Ljava/lang/String;
+                    move-result-object v$register
+                """,
+            )
+        } else {
+            println("Skipping optional account offline-error text enhancement: no matching view-controller method.")
+        }
+'@
+    $accountText = $accountBlockRegex.Replace($accountText,$optionalAccountBlock,1)
+}
+if (-not $accountText.Contains($optionalAccountMarker) -or
+    $accountText -notmatch 'getOfflineNetworkErrorString\(Ljava/lang/String;\)Ljava/lang/String;') {
+    throw 'Optional account offline-error text enhancement did not pass source verification.'
+}
+Write-Utf8NoBom $accountPath $accountText
+Add-Report "GMSCORE_ACCOUNT_CREDENTIAL_PATCH=$relativeAccount"
+Add-Report "GMSCORE_ACCOUNT_CREDENTIAL_PATCH_SHA256=$(Get-Hash $accountPath)"
+Add-Report 'ACCOUNT_ERROR_TEXT_PATCH_OPTIONAL_MATCH_GUARD=True'
+Add-Report 'ACCOUNT_LOADING_FRAME_LAYOUT_UNMATCHED_VARIANT_SKIPPED=True'
+Add-Report 'ACCOUNT_ERROR_TEXT_MISSING_TARGET_WILL_NOT_BLOCK_GMSCORE=True'
+
+# Extend only the official GmsCore support target version list.
+$relativeGms = 'patches\src\main\kotlin\app\revanced\patches\youtube\misc\gms\GmsCoreSupportPatch.kt'
+$gmsPath = Join-Path $PortRoot $relativeGms
+$gmsText = [IO.File]::ReadAllText($gmsPath)
+if ($gmsText -notmatch '"21\.39\.525"') {
+    $gmsText = Replace-ExactlyOnce $gmsText '            "20.40.45"' (
+        '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+    ) 'GmsCore target compatibility version'
+} else {
+    Add-Report 'GMSCORE_COMPATIBILITY_ALREADY_PORTED=True'
+}
+Write-Utf8NoBom $gmsPath $gmsText
+if ($gmsText -notmatch '"21\.39\.525"') { throw 'GmsCore target compatibility declaration missing after edit.' }
+Add-Report "GMSCORE_PATCH_SOURCE=$relativeGms"
+Add-Report "GMSCORE_PATCH_SOURCE_SHA256=$(Get-Hash $gmsPath)"
+Add-Report 'OFFICIAL_GMSCORE_COMPATIBILITY_21_39_525_ADDED=True'
+
+# GmsCore support depends on the YouTube Spoof video streams patch. Its own
+# package-version allowlist must include 21.39.525 as well as GmsCoreSupportPatch.
+$relativeYoutubeSpoof = 'patches\src\main\kotlin\app\revanced\patches\youtube\misc\spoof\SpoofVideoStreamsPatch.kt'
+$youtubeSpoofPath = Join-Path $PortRoot $relativeYoutubeSpoof
+$youtubeSpoofText = [IO.File]::ReadAllText($youtubeSpoofPath)
+if ($youtubeSpoofText -notmatch '"21\.39\.525"') {
+    $youtubeSpoofText = Replace-ExactlyOnce $youtubeSpoofText '                "20.40.45"' (
+        '                "20.40.45",' + [Environment]::NewLine + '                "21.39.525"'
+    ) 'YouTube Spoof video streams target compatibility version'
+}
+Write-Utf8NoBom $youtubeSpoofPath $youtubeSpoofText
+if ($youtubeSpoofText -notmatch '"21\.39\.525"') {
+    throw 'YouTube Spoof video streams target compatibility version missing after edit.'
+}
+Add-Report "YOUTUBE_SPOOF_VIDEO_STREAMS_PATCH_SOURCE=$relativeYoutubeSpoof"
+Add-Report "YOUTUBE_SPOOF_VIDEO_STREAMS_PATCH_SOURCE_SHA256=$(Get-Hash $youtubeSpoofPath)"
+Add-Report 'YOUTUBE_SPOOF_VIDEO_STREAMS_COMPATIBILITY_21_39_525_ADDED=True'
+
+# YouTube 21.39.525 now returns android.net.Uri.Builder from the player request
+# URL factory. Retain the legacy String fingerprint and add a precise Builder
+# fingerprint anchored to the ordered InnerTube path and key/asig query calls.
+$relativeFingerprints = 'patches\src\main\kotlin\app\revanced\patches\shared\misc\spoof\Fingerprints.kt'
+$fingerprintsPath = Join-Path $PortRoot $relativeFingerprints
+$fingerprintsText = [IO.File]::ReadAllText($fingerprintsPath)
+# Normalize any earlier partial URI-builder insertion before applying the port.
+# The isolated worktree is intentionally reusable, so this operation must be idempotent.
+$builderFingerprintPattern = '(?ms)^internal val BytecodePatchContext\.buildPlayerRequestURIBuilderMethodMatch by composingFirstMethod\("key", "asig"\) \{.*?^\}\r?\n?'
+$existingBuilderFingerprintCount = [regex]::Matches($fingerprintsText, $builderFingerprintPattern).Count
+if ($existingBuilderFingerprintCount -gt 0) {
+    $fingerprintsText = [regex]::Replace($fingerprintsText, $builderFingerprintPattern, '')
+}
+$oldStringFingerprint = @'
+internal val BytecodePatchContext.buildPlayerRequestURIMethodMatch by composingFirstMethod("key", "asig") {
+    returnType("Ljava/lang/String;")
+    opcodes(
+        Opcode.INVOKE_VIRTUAL, // Register holds player request URI.
+        Opcode.MOVE_RESULT_OBJECT,
+        Opcode.IPUT_OBJECT,
+        Opcode.IGET_OBJECT,
+        Opcode.MONITOR_EXIT,
+        Opcode.RETURN_OBJECT,
+    )
+}
+'@
+$newBuilderFingerprint = @'
+internal val BytecodePatchContext.buildPlayerRequestURIBuilderMethodMatch by composingFirstMethod("key", "asig") {
+    returnType("Landroid/net/Uri\$Builder;")
+    instructions(
+        "youtubei/v1"(),
+        method("appendEncodedPath"),
+        "key"(),
+        method("appendQueryParameter"),
+        "asig"(),
+        method("appendQueryParameter"),
+    )
+}
+'@
+$fingerprintsText = Replace-ExactlyOnce $fingerprintsText $oldStringFingerprint (
+    $oldStringFingerprint + [Environment]::NewLine + $newBuilderFingerprint
+) 'YouTube 21.39.525 URI builder fingerprint'
+Write-Utf8NoBom $fingerprintsPath $fingerprintsText
+if (-not $fingerprintsText.Contains('returnType("Landroid/net/Uri\$Builder;")') -or
+    -not $fingerprintsText.Contains('"youtubei/v1"()') -or
+    -not $fingerprintsText.Contains('buildPlayerRequestURIBuilderMethodMatch')) {
+    throw 'URI builder fingerprint did not pass source verification.'
+}
+Add-Report "GMSCORE_URI_BUILDER_FINGERPRINT=$relativeFingerprints"
+Add-Report "GMSCORE_URI_BUILDER_FINGERPRINT_SHA256=$(Get-Hash $fingerprintsPath)"
+Add-Report 'GMSCORE_URI_BUILDER_FINGERPRINT_SOURCE_VERIFIED=True'
+
+# Preserve the String-returning hook for earlier targets. In 21.39.525, build
+# the completed Uri.Builder, pass the final Uri through blockGetWatchRequest,
+# then rebuild the Uri.Builder for the original return register.
+$relativeSpoofPatch = 'patches\src\main\kotlin\app\revanced\patches\shared\misc\spoof\SpoofVideoStreamsPatch.kt'
+$spoofPatchPath = Join-Path $PortRoot $relativeSpoofPatch
+$spoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
+$oldPlayerUriInjection = @'
+        buildPlayerRequestURIMethodMatch.method.apply {
+            val invokeToStringIndex = buildPlayerRequestURIMethodMatch[0]
+            val uriRegister = getInstruction<FiveRegisterInstruction>(invokeToStringIndex).registerC
+
+            addInstructions(
+                invokeToStringIndex,
+                """
+                    invoke-static { v$uriRegister }, $EXTENSION_CLASS_DESCRIPTOR->blockGetWatchRequest(Landroid/net/Uri;)Landroid/net/Uri;
+                    move-result-object v$uriRegister
+                """,
+            )
+        }
+'@
+$newPlayerUriInjection = @'
+        val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch.method }.getOrNull()
+        if (uriBuilderMethod != null) {
+            uriBuilderMethod.apply {
+                val returnIndex = indexOfFirstInstructionOrThrow(Opcode.RETURN_OBJECT)
+                val uriBuilderRegister = getInstruction<OneRegisterInstruction>(returnIndex).registerA
+                val temporaryRegister = findFreeRegister(returnIndex, uriBuilderRegister)
+                val uriBuilderType = "Landroid/net/Uri" + '$' + "Builder;"
+
+                addInstructions(
+                    returnIndex,
+                    """
+                        invoke-virtual { v$uriBuilderRegister }, $uriBuilderType->build()Landroid/net/Uri;
+                        move-result-object v$temporaryRegister
+                        invoke-static { v$temporaryRegister }, $EXTENSION_CLASS_DESCRIPTOR->blockGetWatchRequest(Landroid/net/Uri;)Landroid/net/Uri;
+                        move-result-object v$temporaryRegister
+                        invoke-virtual { v$temporaryRegister }, Landroid/net/Uri;->buildUpon()$uriBuilderType
+                        move-result-object v$uriBuilderRegister
+                    """,
+                )
+            }
+        } else {
+            buildPlayerRequestURIMethodMatch.method.apply {
+                val invokeToStringIndex = buildPlayerRequestURIMethodMatch[0]
+                val uriRegister = getInstruction<FiveRegisterInstruction>(invokeToStringIndex).registerC
+
+                addInstructions(
+                    invokeToStringIndex,
+                    """
+                        invoke-static { v$uriRegister }, $EXTENSION_CLASS_DESCRIPTOR->blockGetWatchRequest(Landroid/net/Uri;)Landroid/net/Uri;
+                        move-result-object v$uriRegister
+                    """,
+                )
+            }
+        }
+'@
+if (-not $spoofPatchText.Contains('val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch.method }.getOrNull()')) {
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldPlayerUriInjection $newPlayerUriInjection 'YouTube 21.39.525 URI builder hook'
+}
+Write-Utf8NoBom $spoofPatchPath $spoofPatchText
+$uriBuilderHookCount = ([regex]::Matches($spoofPatchText,[regex]::Escape('val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch.method }.getOrNull()'))).Count
+if ($uriBuilderHookCount -ne 1 -or
+    $spoofPatchText -notmatch 'blockGetWatchRequest\(Landroid/net/Uri;\)Landroid/net/Uri;' -or
+    $spoofPatchText -match 'buildUpon\(\)\$uriBuilderType;') {
+    throw "URI builder hook source verification failed. Hook declarations=$uriBuilderHookCount"
+}
+Add-Report "GMSCORE_URI_BUILDER_HOOK=$relativeSpoofPatch"
+Add-Report "GMSCORE_URI_BUILDER_HOOK_SHA256=$(Get-Hash $spoofPatchPath)"
+Add-Report 'GMSCORE_URI_BUILDER_HOOK_SOURCE_VERIFIED=True'
+
+$sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=all')
+Add-Report 'SOURCE_STATUS_BEFORE_BUILD_BEGIN'
+Add-Report $sourceStatus
+Add-Report 'SOURCE_STATUS_BEFORE_BUILD_END'
+foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch)) {
+    if (-not $sourceStatus.Contains($relative.Replace('\','/'))) {
+        throw "Expected restored/ported source file is not dirty in isolated worktree: $relative"
+    }
+}
+foreach ($relative in $longPathFiles) {
+    if ($sourceStatus -match ('(?m)^ D\s+' + [regex]::Escape($relative) + '$')) {
+        throw "Official source long-path file remains missing after repair: $relative"
+    }
+}
+Add-Report 'ISOLATED_SOURCE_OVERLAY_STATUS_VERIFIED=True'
+Add-Report 'RESTORED_LONG_PATH_BASELINE_FILES_VERIFIED=True'
+
+# Restore the pinned official ReVanced CLI only from its official 6.0.0 release
+# if the existing local copy cannot be found by the already-pinned SHA-256.
+$ExpectedCliHash = 'c25549bc17d59d2eb94fa5f86e60e9b77a02772ca88f7050f8f1276f923a9958'
+$CliReleaseUrl = 'https://github.com/ReVanced/revanced-cli/releases/download/v6.0.0/revanced-cli-6.0.0-all.jar'
+$verifiedCli = $null
+foreach ($root in @($WorkRoot,$DownloadsRoot)) {
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+    foreach ($candidate in (Get-ChildItem -LiteralPath $root -File -Filter 'revanced-cli-6.0.0-all.jar' -Recurse -ErrorAction SilentlyContinue)) {
+        if ((Get-Hash $candidate.FullName) -eq $ExpectedCliHash) {
+            $verifiedCli = $candidate.FullName
+            break
+        }
+    }
+    if ($verifiedCli) { break }
+}
+if ($verifiedCli) {
+    Add-Report "VERIFIED_OFFICIAL_CLI=$verifiedCli"
+    Add-Report 'VERIFIED_OFFICIAL_CLI_RESULT=REUSED_EXISTING_HASH_MATCH'
+} else {
+    $cliCache = Join-Path $WorkRoot ("verified-tool-cache-" + $stamp)
+    New-Item -ItemType Directory -Force -Path $cliCache | Out-Null
+    $cliDownload = Join-Path $cliCache 'revanced-cli-6.0.0-all.jar'
+    if (Test-Path -LiteralPath $cliDownload) {
+        throw "Unique verified CLI download path already exists; refusing overwrite: $cliDownload"
+    }
+    Add-Report "OFFICIAL_CLI_RELEASE_URL=$CliReleaseUrl"
+    Add-Report "OFFICIAL_CLI_DOWNLOAD_PATH=$cliDownload"
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri $CliReleaseUrl -OutFile $cliDownload -UseBasicParsing -ErrorAction Stop
+    $downloadedCliHash = Get-Hash $cliDownload
+    Add-Report "DOWNLOADED_OFFICIAL_CLI_SHA256=$downloadedCliHash"
+    if ($downloadedCliHash -ne $ExpectedCliHash) {
+        throw "Official CLI 6.0.0 SHA-256 mismatch; expected $ExpectedCliHash, found $downloadedCliHash. The downloaded file was preserved for diagnosis."
+    }
+    $verifiedCli = $cliDownload
+    Add-Report "VERIFIED_OFFICIAL_CLI=$verifiedCli"
+    Add-Report 'VERIFIED_OFFICIAL_CLI_RESULT=OFFICIAL_RELEASE_DOWNLOADED_AND_HASH_VERIFIED'
+}
+
+# Build the source RVP and vertical-swipe source APK in a separate output directory.
+$applyScript = Join-Path $RepositoryRoot 'tools\apply_and_build_vertical_video_swipe_source.ps1'
+if (-not (Test-Path -LiteralPath $applyScript -PathType Leaf)) { throw "Guarded source build script missing: $applyScript" }
+$applyArguments = @(
+    '-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$applyScript,
+    '-PortRoot',$PortRoot,
+    '-WorkRoot',$WorkRoot,
+    '-LogRoot',$LogRoot,
+    '-OutputRoot',$SourceOutput,
+    '-DownloadsRoot',$DownloadsRoot,
+    '-JdkRoot',$JdkRoot,
+    '-AndroidSdkRoot',$AndroidSdkRoot,
+    '-SigningKeyPath',$SigningKeyPath
+)
+$childPowerShell = (Get-Command pwsh.exe -ErrorAction Stop).Source
+Invoke-Native -Executable $childPowerShell -NativeArguments $applyArguments -Label 'BUILD OFFICIAL PATCH MODULES AND TARGET RVP' | Out-Null
+
+$rvpFiles = @(Get-ChildItem -LiteralPath $SourceOutput -File -Filter '*.rvp' -ErrorAction SilentlyContinue)
+if ($rvpFiles.Count -eq 0) { throw "Guarded source build produced no RVP under $SourceOutput." }
+$selectedRvp = $rvpFiles | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+$rvpHash = Get-Hash $selectedRvp.FullName
+$priorRvpRoot = Join-Path $WorkRoot 'vertical-video-swipe-source-test'
+New-Item -ItemType Directory -Force -Path $priorRvpRoot | Out-Null
+$rvpCopy = Join-Path $priorRvpRoot ("official-vertical-video-swipe-gmscore-" + $stamp + '.rvp')
+if (Test-Path -LiteralPath $rvpCopy) { throw "RVP destination already exists: $rvpCopy" }
+Copy-Item -LiteralPath $selectedRvp.FullName -Destination $rvpCopy
+if ((Get-Hash $rvpCopy) -ne $rvpHash) { throw 'Recovered GmsCore RVP copy hash mismatch.' }
+
+$sourceApk = Join-Path $SourceOutput 'youtube-21.39.525-revanced-vertical-swipe.apk'
+if (-not (Test-Path -LiteralPath $sourceApk -PathType Leaf)) {
+    throw "Pinned source APK build output is missing: $sourceApk"
+}
+$baselineApkCopy = Join-Path $priorRvpRoot 'youtube-21.39.525-revanced-vertical-swipe.apk'
+Copy-Item -LiteralPath $sourceApk -Destination $baselineApkCopy
+if ((Get-Hash $baselineApkCopy) -ne (Get-Hash $sourceApk)) {
+    throw 'Cloud baseline APK copy hash mismatch.'
+}
+$baselineKeyCopy = Join-Path $priorRvpRoot 'youtube-21.39.525-revanced-vertical-swipe.keystore'
+Copy-Item -LiteralPath $SigningKeyPath -Destination $baselineKeyCopy
+if ((Get-Hash $baselineKeyCopy) -ne (Get-Hash $SigningKeyPath)) {
+    throw 'Cloud baseline signing key copy hash mismatch.'
+}
+Add-Report "SOURCE_BASELINE_APK_SHA256=$(Get-Hash $baselineApkCopy)"
+Add-Report 'SOURCE_BASELINE_KEY_COPY_SHA256_VERIFIED=True'
+
+Add-Report ''
+Add-Report '===== SOURCE BUILD RESULT ====='
+Add-Report 'SOURCE_BUILD_RESULT=SUCCESS'
+Add-Report "SOURCE_BUILD_OUTPUT=$SourceOutput"
+Add-Report "SOURCE_RVP=$($selectedRvp.FullName)"
+Add-Report "SOURCE_RVP_SHA256=$rvpHash"
+Add-Report "SOURCE_RVP_COPIED_TO=$rvpCopy"
+Add-Report "SOURCE_RVP_COPY_SHA256=$(Get-Hash $rvpCopy)"
+Add-Report 'SOURCE_RVP_COPY_VERIFIED=True'
+Add-Report 'OFFICIAL_VERTICAL_SWIPE_SOURCE_PRESERVED=True'
+Add-Report 'OFFICIAL_GMSCORE_SOURCE_PATCH_PORTED=True'
+Add-Report 'ACCOUNT_CREDENTIAL_OPTIONAL_MATCH_PORTED=True'
+Add-Report 'DEVICE_INSTALL_OR_RUNTIME_TEST_PERFORMED=False'
+Add-Report "RECOVERY_SOURCE_FINAL_HEAD=$(Read-Git $PortRoot @('rev-parse','HEAD'))"
+Add-Report "RECOVERY_SOURCE_FINAL_STATUS=$(Read-Git $PortRoot @('status','--porcelain','--untracked-files=all'))"
+[IO.File]::WriteAllLines($reportPath,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
+# Report is written directly into the ephemeral cloud output directory.
+Write-Log "REPORT=$reportPath"
+Write-Log "RVP_COPY=$rvpCopy"
+Write-Log "RVP_SHA256=$rvpHash"
+Write-Host 'GMSCORE_SOURCE_RECOVERY_BUILD_RESULT=SUCCESS'
