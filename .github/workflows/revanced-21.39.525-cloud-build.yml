@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 120
     env:
       ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ github.actor }}
-      ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ secrets.GITHUB_TOKEN }}
+      ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || secrets.GITHUB_TOKEN }}
     steps:
       - name: Sparse checkout current 21.39.525 build inputs only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
