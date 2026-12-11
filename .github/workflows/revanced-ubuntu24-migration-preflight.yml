@@ -147,7 +147,8 @@ jobs:
             foreach ($marker in @('git.exe','pwsh.exe','gradlew.bat','java.exe','aapt.exe','apksigner.bat','adb.exe','sdkmanager.bat','WindowsIdentity')) {
               if ($sourceText.Contains($marker)) { throw "Windows-specific dependency remains in $relative : $marker" }
             }
-            if ($sourceText.Contains('$env:PATH -split') -and $sourceText.Contains("';'")) {
+            $windowsPathSplit = '$' + 'env:PATH -split ' + "'" + ';' + "'"
+            if ($sourceText.Contains($windowsPathSplit)) {
               throw "Windows PATH separator remains in $relative"
             }
           }
