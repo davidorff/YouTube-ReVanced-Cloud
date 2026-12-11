@@ -1,12 +1,12 @@
 # YouTube ReVanced 21.39.525 — 무료 Cloud Runner 설정
 
-이 브랜치는 기존 private 저장소의 대량 분석 자료를 옮기지 않고, YouTube 21.39.525 현재 빌드에 필요한 workflow와 세 개의 PowerShell 빌드 스크립트만 사용하는 전환 기준입니다.
+이 저장소는 기존 private 저장소의 대량 분석 자료를 옮기지 않고, YouTube 21.39.525 현재 빌드에 필요한 최소 workflow·PowerShell 스크립트·세로 스와이프 소스만 유지합니다. Ubuntu 이식 작업 브랜치는 `cloud/revanced-ubuntu24-port-20261211`이며, `main` 브랜치와 구분해 검증합니다.
 
 ## Runner 및 비용 정책
 
-- 표준 GitHub-hosted Windows 2022만 사용합니다.
+- 표준 GitHub-hosted `ubuntu-24.04`만 사용합니다.
 - Larger Runner, self-hosted Runner, Codespaces, Actions cache 및 Actions Artifact는 사용하지 않습니다.
-- Workflow는 `workflow_dispatch` 수동 실행만 허용합니다.
+- Ubuntu 이식 사전검증은 해당 migration branch push 시 실행하며, 실제 APK/RVP 빌드는 `workflow_dispatch` 수동 실행만 허용합니다.
 - 최종 APK/RVP/검증 보고서는 SHA-256 manifest와 함께 Draft GitHub Release에만 게시합니다.
 - 필수 입력이나 검증 단계가 누락되면 fail-closed로 빌드를 중단합니다.
 
@@ -73,21 +73,22 @@
 
 새 저장소에서 세 파일을 다시 읽어 원본 Git blob SHA-1과 모두 일치하는 것을 확인했습니다. Workflow sparse-checkout에도 세 경로를 포함했고, 빌드 전 각 파일의 Git blob SHA-1과 SHA-256을 다시 검사합니다.
 
-## 현재 클라우드 전환 상태 및 최종 목표
+## 현재 Ubuntu 24.04 전환 상태
 
-- 현재 Windows 2022 워크플로는 입력 복원 및 스크립트 이전을 위한 임시 검증 경로입니다. 최종 운영 목표는 표준 GitHub-hosted `ubuntu-24.04`입니다.
-- 현재 PowerShell 빌드 스크립트는 `git.exe`, `pwsh.exe`, `gradlew.bat`, `java.exe`, `aapt.exe`, `apksigner.bat`, Windows 경로 구분자 및 PATH 구분자에 의존합니다. `runs-on`만 Ubuntu로 변경하면 실패하므로, 도구 탐색과 경로 처리 및 Gradle/Android SDK 호출을 Linux 호환으로 바꾼 뒤 별도 Linux 검증을 해야 합니다.
-- GitHub-hosted Windows Run #2에서는 JDK/Android SDK 준비, 서명키 검사, migration archive SHA-256 및 순정 APK SHA-256 검사가 통과했습니다. 당시 세로 스와이프 오버레이가 빠져 RVP 컴파일 전에 중단됐으나, 이후 세 오버레이 파일을 새 저장소로 직접 이관하고 원본 Git blob SHA-1 일치를 확인했습니다.
-- 현재 워크플로는 세 파일을 sparse-checkout하고 빌드 전에 각 파일의 SHA-1/SHA-256을 재검사합니다. 이 변경이 실제 runner에서 통과하는지는 다음 CI 실행으로 확인해야 합니다.
-- GmsCore 패치의 호환성, 앱 시작, Google 로그인 및 세로 스와이프의 실기기 동작은 별도 검증 대상입니다. CI 빌드 성공만으로 완료 처리하지 않습니다.
-- 클라우드 전환 완료 전에는 기존 self-hosted Runner와 `D:\BuildFarm` 자료를 삭제하지 않습니다. 새 클라우드 워크플로 검증과 Release 확인 후 구형 self-hosted 자동 트리거를 비활성화하고 로컬 Runner를 중지합니다.
+- 별도 브랜치 `cloud/revanced-ubuntu24-port-20261211`에서 이식합니다. 기존 `main`과 Windows workflow는 아직 변경하지 않았습니다.
+- 실제 빌드 workflow `.github/workflows/revanced-21.39.525-cloud-build.yml`는 이 브랜치에서 `ubuntu-24.04`를 사용하도록 변경했습니다.
+- 세 PowerShell 스크립트를 Linux 실행 파일명, Android SDK 경로, PATH 구분자, Git 명령, Gradle Wrapper 및 Unix 실행 권한에 맞게 변경했습니다.
+- `.github/workflows/revanced-ubuntu24-migration-preflight.yml`은 PowerShell 구문 분석, Java 17, Android SDK 36.0.0 Linux 도구, migration archive SHA-256 및 세 overlay의 원본 Git blob SHA-1을 검사합니다. 이 검증은 소스 컴파일이나 APK 생성을 수행하지 않습니다.
+- 사전검증 workflow는 브랜치 push를 통해 자동 실행되도록 설정했습니다. 실제 GitHub-hosted 실행 결과가 확인되기 전까지 Ubuntu 이식 완료로 간주하지 않습니다.
+- 과거 Windows Run #2에서는 JDK/Android SDK 준비, 서명키 검사, migration archive SHA-256 및 순정 APK SHA-256 검사가 통과했습니다. 당시 세로 스와이프 overlay 누락으로 RVP 컴파일 전에 중단됐으나, 이후 세 파일을 새 저장소에 직접 이관하고 원본 Git blob SHA-1 일치를 확인했습니다.
+- GmsCore 패치의 호환성, 앱 시작, Google 로그인 및 세로 스와이프 실기기 동작은 별도 검증 대상입니다. CI 빌드 성공만으로 완료 처리하지 않습니다.
+- 클라우드 전환과 Release 확인 전에는 기존 self-hosted Runner와 `D:\BuildFarm` 자료를 삭제하거나 중지하지 않습니다.
 
-## 실행 전 체크
+## 실행 및 사용자 작업
 
-1. 새 public repository 생성 및 이 파일에 적힌 빌드 파일만 복사합니다.
-2. migration input archive를 추가하고 SHA-256을 확인합니다.
-3. `REVANCED_SIGNING_KEY_B64`, `REVANCED_SOURCE_READ_TOKEN`, `REVANCED_SOURCE_REPOSITORY`를 설정합니다.
-4. GitHub Actions에서 `YouTube ReVanced 21.39.525 - Cloud Windows build`를 수동 실행합니다.
+현재 사용자는 PC에서 ZIP 생성·소스 업로드·Runner 조작을 할 필요가 없습니다. migration archive와 세 overlay 파일은 이미 저장소에 있습니다. 필수 secret도 사용자가 등록했다고 확인한 상태입니다.
+
+Ubuntu 사전검증 결과가 나온 뒤 실제 빌드 실행이 필요할 때만 GitHub Actions 수동 실행을 안내합니다. 실제 APK/RVP 빌드는 사전검증과 분리되어 있으며, 사용자의 명시적인 실행 단계 전에는 자동으로 시작하지 않습니다.
 
 ## 현재 기능상 별도 미해결 항목
 
