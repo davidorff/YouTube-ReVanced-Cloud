@@ -131,7 +131,8 @@ jobs:
             $path = Join-Path $sdkRoot $tool.Path
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Android SDK component missing: $($tool.Path)" }
             if ($tool.Args.Count -gt 0) {
-              $output = @(& $path @($tool.Args) 2>&1)
+              $toolArgs = [string[]]$tool.Args
+              $output = @(& $path @toolArgs 2>&1)
               if ($LASTEXITCODE -ne 0) { throw "$($tool.Name) failed to execute: $($output -join ' ')" }
             }
             Write-Host "ANDROID_SDK_TOOL_PASS=$($tool.Name)"
