@@ -52,7 +52,7 @@ jobs:
           REVANCED_SIGNING_KEY_B64: ${{ secrets.REVANCED_SIGNING_KEY_B64 }}
         run: |
           $ErrorActionPreference = "Stop"
-          $archive = Join-Path $env:GITHUB_WORKSPACE "migration-inputs\official-revanced-extension-gradle-environment.txt"
+          $archive = Join-Path $env:GITHUB_WORKSPACE "migration-inputs/official-revanced-extension-gradle-environment.txt"
           if (!(Test-Path -LiteralPath $archive -PathType Leaf)) {
             throw "Required current-build source baseline is missing: $archive. No Gradle build was started."
           }
@@ -65,15 +65,15 @@ jobs:
           # Verify the three feature overlay sources migrated from the exact pinned old-repository commit.
           $overlayFiles = @(
             @{
-              RelativePath = "patch-source-port-overlay\\extensions\\youtube\\src\\main\\java\\app\\revanced\\extension\\youtube\\swipecontrols\\VerticalVideoSwipeController.java"
+              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//swipecontrols//VerticalVideoSwipeController.java"
               GitBlobSha1 = "37b622b46b63764f0a61cecf1635f84a2a8b27de"
             },
             @{
-              RelativePath = "patch-source-port-overlay\\patches\\src\\main\\kotlin\\app\\revanced\\patches\\youtube\\interaction\\verticalswipe\\VerticalVideoSwipePatch.kt"
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//interaction//verticalswipe//VerticalVideoSwipePatch.kt"
               GitBlobSha1 = "0de80d9ba3e171067c35cd91e6f3918cd47fcacc"
             },
             @{
-              RelativePath = "patch-source-port-overlay\\resources\\addresources\\vertical-video-swipe-strings.xml"
+              RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
               GitBlobSha1 = "cb29d578c8a2138fb04f21894741c87551a2c3c6"
             }
           )
@@ -116,7 +116,7 @@ jobs:
           if ($keyHash -ne $expectedKeyHash) {
             throw "Pinned signing keystore SHA-256 mismatch: $keyHash. The key was not used for signing."
           }
-          if (!(Test-Path -LiteralPath (Join-Path $env:JAVA_HOME "bin\java.exe") -PathType Leaf)) {
+          if (!(Test-Path -LiteralPath (Join-Path $env:JAVA_HOME "bin/java.exe") -PathType Leaf)) {
             throw "JDK 17 java is not available under JAVA_HOME=$env:JAVA_HOME"
           }
           $androidSdk = $env:ANDROID_HOME
@@ -145,10 +145,10 @@ jobs:
           & $sdkmanager.Source "--sdk_root=$env:REVANCED_ANDROID_SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
           if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed: $LASTEXITCODE" }
           $required = @(
-            "platforms\android-36\android.jar",
-            "build-tools\36.0.0\aapt.exe",
-            "build-tools\36.0.0\apksigner.bat",
-            "platform-tools\adb.exe"
+            "platforms/android-36/android.jar",
+            "build-tools/36.0.0/aapt.exe",
+            "build-tools/36.0.0/apksigner.bat",
+            "platform-tools/adb.exe"
           )
           foreach ($relative in $required) {
             if (!(Test-Path -LiteralPath (Join-Path $env:REVANCED_ANDROID_SDK_ROOT $relative) -PathType Leaf)) {
@@ -202,7 +202,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
-          $script = Join-Path $env:GITHUB_WORKSPACE "tools\recover_official_source_and_build_gmscore_rvp.ps1"
+          $script = Join-Path $env:GITHUB_WORKSPACE "tools/recover_official_source_and_build_gmscore_rvp.ps1"
           $recoveryArguments = @(
             "-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",$script,
             "-WorkRoot",$env:REVANCED_WORK_ROOT,
@@ -228,7 +228,7 @@ jobs:
             Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
           if (!$rvp) { throw "Fresh GmsCore-enabled RVP is missing from $baseline" }
           $rvpHash = (Get-FileHash -LiteralPath $rvp.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          $script = Join-Path $env:GITHUB_WORKSPACE "tools\build_independent_package_test.ps1"
+          $script = Join-Path $env:GITHUB_WORKSPACE "tools/build_independent_package_test.ps1"
           $buildArguments = @(
             "-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",$script,
             "-PortRoot",(Join-Path $env:REVANCED_WORK_ROOT "patch-source-recovery\src"),
