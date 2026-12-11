@@ -1,6 +1,16 @@
 name: YouTube ReVanced 21.39.525 - Cloud Ubuntu 24.04 build
 
 on:
+  push:
+    branches:
+      - cloud/revanced-ubuntu24-port-20261211
+    paths:
+      - .github/workflows/revanced-21.39.525-cloud-build.yml
+      - tools/recover_official_source_and_build_gmscore_rvp.ps1
+      - tools/apply_and_build_vertical_video_swipe_source.ps1
+      - tools/build_independent_package_test.ps1
+      - migration-inputs/official-revanced-extension-gradle-environment.txt
+      - patch-source-port-overlay/**
   workflow_dispatch:
 
 permissions:
@@ -13,7 +23,7 @@ concurrency:
 
 jobs:
   build-and-verify:
-    # Standard GitHub-hosted Ubuntu 24.04 VM. No self-hosted runner, cache, or Actions artifact.
+    # Standard GitHub-hosted Ubuntu 24.04 VM. No self-hosted runner or cache; verified outputs use a run artifact.
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -246,7 +256,63 @@ jobs:
           & pwsh @buildArguments
           if ($LASTEXITCODE -ne 0) { throw "Independent package/update build failed: $LASTEXITCODE" }
 
-      - name: Create SHA-256 manifest and draft GitHub Release
+      - name: Prepare verified delivery bundle and SHA-256 manifest
+        if: success()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $delivery = $env:REVANCED_DELIVERY_ROOT
+          $output = $env:REVANCED_OUTPUT_ROOT
+          $baseline = $env:REVANCED_BASELINE_ROOT
+          $apks = @(Get-ChildItem -LiteralPath $delivery -Filter "*.apk" -File | Sort-Object Name)
+          if ($apks.Count -ne 2) { throw "Expected exactly two distribution APKs; found $($apks.Count)." }
+
+          $sourceReports = @(Get-ChildItem -LiteralPath $output -Filter "GMSCORE-SOURCE-RECOVERY-BUILD-*.txt" -File)
+          $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
+          if ($sourceReports.Count -ne 1 -or $packageReports.Count -ne 1) {
+            throw "Expected one source build report and one independent package report; found source=$($sourceReports.Count) package=$($packageReports.Count)."
+          }
+          $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
+          if ($rvps.Count -ne 1) { throw "Expected exactly one verified GmsCore RVP; found $($rvps.Count)." }
+
+          $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName)
+          $sumPath = Join-Path $output "SHA256SUMS.txt"
+          $hashLines = @($assets | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $([IO.Path]::GetFileName($_))"
+          })
+          [IO.File]::WriteAllLines($sumPath,$hashLines,(New-Object System.Text.UTF8Encoding($false)))
+
+          # Stage only distributable files. Never copy the signing key or its containing baseline folder.
+          $stage = Join-Path $env:RUNNER_TEMP "YouTube-ReVanced-21.39.525-artifact"
+          if (Test-Path -LiteralPath $stage) { throw "Artifact staging folder already exists; refusing reuse: $stage" }
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          foreach ($source in $assets) {
+            $target = Join-Path $stage ([IO.Path]::GetFileName($source))
+            if (Test-Path -LiteralPath $target) { throw "Duplicate artifact filename: $target" }
+            Copy-Item -LiteralPath $source -Destination $target
+            $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+            $targetHash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($sourceHash -ne $targetHash) { throw "Artifact staging hash mismatch: $source" }
+          }
+          Copy-Item -LiteralPath $sumPath -Destination (Join-Path $stage "SHA256SUMS.txt")
+          Write-Host "ARTIFACT_STAGE=$stage"
+          Write-Host "DISTRIBUTION_APK_COUNT=$($apks.Count)"
+          Write-Host "VERIFIED_RVP_SHA256=$((Get-FileHash -LiteralPath $rvps[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant())"
+          Write-Host "ARTIFACT_SIGNING_KEY_INCLUDED=False"
+          Write-Host "DELIVERY_BUNDLE_PREPARATION=PASS"
+
+      - name: Upload verified YouTube ReVanced distribution artifact
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YouTube-ReVanced-21.39.525-${{ github.run_id }}
+          path: ${{ runner.temp }}/YouTube-ReVanced-21.39.525-artifact/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Create draft GitHub Release
         if: success()
         shell: pwsh
         env:
@@ -254,26 +320,17 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $delivery = $env:REVANCED_DELIVERY_ROOT
+          $output = $env:REVANCED_OUTPUT_ROOT
+          $baseline = $env:REVANCED_BASELINE_ROOT
           $apks = @(Get-ChildItem -LiteralPath $delivery -Filter "*.apk" -File | Sort-Object Name)
-          if ($apks.Count -ne 2) { throw "Expected base and update APKs in delivery folder; found $($apks.Count)." }
-          $assets = @($apks.FullName)
-          $reportFiles = @(
-            Get-ChildItem -LiteralPath $env:REVANCED_OUTPUT_ROOT -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File
-            Get-ChildItem -LiteralPath $env:REVANCED_OUTPUT_ROOT -Filter "GMSCORE-SOURCE-RECOVERY-BUILD-*.txt" -File
-          )
-          if ($reportFiles.Count -lt 2) { throw "Both cloud build reports are required before Release." }
-          $assets += @($reportFiles | ForEach-Object { $_.FullName })
-          $rvp = Get-ChildItem -LiteralPath $env:REVANCED_BASELINE_ROOT -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File |
-            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
-          if (!$rvp) { throw "Fresh RVP output is missing." }
-          $assets += $rvp.FullName
-          $sumPath = Join-Path $env:REVANCED_OUTPUT_ROOT "SHA256SUMS.txt"
-          $hashLines = @($assets | ForEach-Object {
-            $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $([IO.Path]::GetFileName($_))"
-          })
-          [IO.File]::WriteAllLines($sumPath,$hashLines,(New-Object System.Text.UTF8Encoding($false)))
-          $assets += $sumPath
+          $sourceReports = @(Get-ChildItem -LiteralPath $output -Filter "GMSCORE-SOURCE-RECOVERY-BUILD-*.txt" -File)
+          $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
+          $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
+          $sumPath = Join-Path $output "SHA256SUMS.txt"
+          if ($apks.Count -ne 2 -or $sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
+            throw "Draft Release inputs are incomplete: APKs=$($apks.Count) source reports=$($sourceReports.Count) package reports=$($packageReports.Count) RVPs=$($rvps.Count)."
+          }
+          $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($sumPath)
           $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
           $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
           $notes = @"
@@ -282,10 +339,9 @@ jobs:
           Source commit: $env:GITHUB_SHA
           Package ID: app.revanced.android.youtube
           Signing certificate SHA-256: 3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595
-          Existing signing identity was restored from the private GitHub Actions secret and verified by SHA-256. The key is not included in this Release.
+          Existing signing identity was restored from the private GitHub Actions secret and verified by SHA-256. The key is not included in this Release or the Actions artifact.
           The source RVP and both APKs are SHA-256 manifested.
           This draft Release is for user review. Real-device launch, GmsCore service binding, Google sign-in, vertical swipe behavior and update installation are not certified by CI.
-          No Actions artifact or cache was used.
           "@
           gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
           if ($LASTEXITCODE -ne 0) { throw "Could not create draft ReVanced Release." }
