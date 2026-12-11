@@ -1,4 +1,4 @@
-name: YouTube ReVanced 21.39.525 - Cloud Windows build
+name: YouTube ReVanced 21.39.525 - Cloud Ubuntu 24.04 build
 
 on:
   workflow_dispatch:
@@ -13,8 +13,8 @@ concurrency:
 
 jobs:
   build-and-verify:
-    # Standard GitHub-hosted Windows VM. No self-hosted runner, cache, or Actions artifact.
-    runs-on: windows-2022
+    # Standard GitHub-hosted Ubuntu 24.04 VM. No self-hosted runner, cache, or Actions artifact.
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
       ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ github.actor }}
@@ -82,7 +82,7 @@ jobs:
             if (!(Test-Path -LiteralPath $overlayFile -PathType Leaf)) {
               throw "Required vertical swipe source overlay is missing: $($overlay.RelativePath). No Gradle build was started."
             }
-            $gitBlobOutput = & git.exe hash-object -- $overlayFile
+            $gitBlobOutput = & git hash-object -- $overlayFile
             if ($LASTEXITCODE -ne 0) { throw "Could not calculate Git blob identity for $($overlay.RelativePath)." }
             $gitBlobSha1 = ([string]($gitBlobOutput | Select-Object -First 1)).Trim()
             if ($gitBlobSha1 -ne $overlay.GitBlobSha1) {
@@ -117,7 +117,7 @@ jobs:
             throw "Pinned signing keystore SHA-256 mismatch: $keyHash. The key was not used for signing."
           }
           if (!(Test-Path -LiteralPath (Join-Path $env:JAVA_HOME "bin\java.exe") -PathType Leaf)) {
-            throw "JDK 17 java.exe is not available under JAVA_HOME=$env:JAVA_HOME"
+            throw "JDK 17 java is not available under JAVA_HOME=$env:JAVA_HOME"
           }
           $androidSdk = $env:ANDROID_HOME
           if ([string]::IsNullOrWhiteSpace($androidSdk)) { $androidSdk = $env:ANDROID_SDK_ROOT }
@@ -141,7 +141,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $sdkmanager = Get-Command sdkmanager.bat -ErrorAction Stop
+          $sdkmanager = Get-Command sdkmanager -ErrorAction Stop
           & $sdkmanager.Source "--sdk_root=$env:REVANCED_ANDROID_SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
           if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed: $LASTEXITCODE" }
           $required = @(
@@ -216,7 +216,7 @@ jobs:
             "-JdkRoot",$env:JAVA_HOME,
             "-AndroidSdkRoot",$env:REVANCED_ANDROID_SDK_ROOT
           )
-          & pwsh.exe @recoveryArguments
+          & pwsh @recoveryArguments
           if ($LASTEXITCODE -ne 0) { throw "Official source recovery/RVP build failed: $LASTEXITCODE" }
 
       - name: Build independent package and same-signer update candidate
@@ -243,7 +243,7 @@ jobs:
             "-OriginalApkDirectory",$baseline,
             "-ExpectedRvpHash",$rvpHash
           )
-          & pwsh.exe @buildArguments
+          & pwsh @buildArguments
           if ($LASTEXITCODE -ne 0) { throw "Independent package/update build failed: $LASTEXITCODE" }
 
       - name: Create SHA-256 manifest and draft GitHub Release
@@ -277,7 +277,7 @@ jobs:
           $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
           $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
           $notes = @"
-          YouTube 21.39.525 independent package build on standard GitHub-hosted Windows 2022.
+          YouTube 21.39.525 independent package build on standard GitHub-hosted Ubuntu 24.04.
           Source ref: $env:GITHUB_REF_NAME
           Source commit: $env:GITHUB_SHA
           Package ID: app.revanced.android.youtube
