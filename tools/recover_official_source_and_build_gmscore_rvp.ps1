@@ -76,11 +76,11 @@ function Read-Git([string]$Root,[string[]]$GitArguments) {
     return (($gitOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine).Trim()
 }
 function Get-ArchiveSource([string[]]$ArchiveLines,[string]$RelativePath) {
-    $normalizedRelativePath = $RelativePath.Replace('','/')
+    $normalizedRelativePath = $RelativePath.Replace('\','/')
     $marker = '--- ' + $normalizedRelativePath + ' ---'
     $startLine = -1
     for ($i=0; $i -lt $ArchiveLines.Count; $i++) {
-        if ($ArchiveLines[$i].Trim().Replace('','/') -eq $marker) { $startLine = $i; break }
+        if ($ArchiveLines[$i].Trim().Replace('\','/') -eq $marker) { $startLine = $i; break }
     }
     if ($startLine -lt 0) { throw "Preserved source marker missing from archive: $RelativePath" }
     $endLine = $ArchiveLines.Count
