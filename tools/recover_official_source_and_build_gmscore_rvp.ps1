@@ -89,7 +89,7 @@ function Get-ArchiveSource([string[]]$ArchiveLines,[string]$RelativePath) {
     }
     if ($endLine -le $startLine+1) { throw "Preserved source block is empty: $RelativePath" }
     $contentLines = @($ArchiveLines[($startLine+1)..($endLine-1)])
-    $lineEnding = [Environment]::NewLine
+    $lineEnding = [string][char]13 + [string][char]10
     $sourceText = ($contentLines -join $lineEnding) + $lineEnding
     return [PSCustomObject]@{Text=$sourceText;StartLine=$startLine+1;EndLine=$endLine;LineCount=$contentLines.Count}
 }
