@@ -1,0 +1,1 @@
+Second diagnostic trigger: report full Ldfw constructor and backing fields.
