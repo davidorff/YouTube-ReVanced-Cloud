@@ -801,8 +801,18 @@ if ((Get-Hash $baselineApkCopy) -ne (Get-Hash $sourceApk)) {
     throw 'Cloud baseline APK copy hash mismatch.'
 }
 $baselineKeyCopy = Join-Path $priorRvpRoot 'youtube-21.39.525-revanced-vertical-swipe.keystore'
-Copy-Item -LiteralPath $SigningKeyPath -Destination $baselineKeyCopy
-if ((Get-Hash $baselineKeyCopy) -ne (Get-Hash $SigningKeyPath)) {
+$signingKeyFullPath = [IO.Path]::GetFullPath($SigningKeyPath)
+$baselineKeyFullPath = [IO.Path]::GetFullPath($baselineKeyCopy)
+if (-not (Test-Path -LiteralPath $signingKeyFullPath -PathType Leaf)) {
+    throw "Pinned signing key is missing before baseline preservation: $signingKeyFullPath"
+}
+if ([string]::Equals($signingKeyFullPath,$baselineKeyFullPath,[StringComparison]::OrdinalIgnoreCase)) {
+    Write-Log 'SOURCE_BASELINE_KEY_COPY_SKIPPED_ALREADY_AT_DESTINATION=True'
+} else {
+    Copy-Item -LiteralPath $signingKeyFullPath -Destination $baselineKeyFullPath
+}
+$signingKeyHash = Get-Hash $signingKeyFullPath
+if ((Get-Hash $baselineKeyFullPath) -ne $signingKeyHash) {
     throw 'Cloud baseline signing key copy hash mismatch.'
 }
 Add-Report "SOURCE_BASELINE_APK_SHA256=$(Get-Hash $baselineApkCopy)"
