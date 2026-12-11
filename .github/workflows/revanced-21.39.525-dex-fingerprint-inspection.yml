@@ -1,0 +1,142 @@
+name: YouTube 21.39.525 - MediaDataSource DEX fingerprint inspection
+
+on:
+  push:
+    branches:
+      - cloud/revanced-ubuntu24-port-20261211
+    paths:
+      - .github/workflows/revanced-21.39.525-dex-fingerprint-inspection.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: revanced-21-39-525-dex-inspection
+  cancel-in-progress: false
+
+jobs:
+  inspect-stock-dex:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Download and verify pinned stock YouTube APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://github.com/davidorff/youtube-apk-compare/releases/download/comparison-1/com.google.android.youtube_21.39.525-1561299928_minAPI29.arm64-v8a.armeabi-v7a.x86.x86_64.nodpi._apkmirror.com.apk"
+          curl --fail --location --retry 3 --retry-delay 2 "$url" -o "$RUNNER_TEMP/youtube-stock.apk"
+          actual="$(sha256sum "$RUNNER_TEMP/youtube-stock.apk" | cut -d ' ' -f1)"
+          expected="6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807"
+          echo "STOCK_APK_SHA256=$actual"
+          test "$actual" = "$expected"
+          echo "STOCK_APK_VERSION=21.39.525"
+          echo "STOCK_APK_VERSION_CODE=1561299928"
+
+      - name: Decode DEX bytecode without Android resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -version
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar" \
+            -o "$RUNNER_TEMP/apktool_2.11.1.jar"
+          test "$(stat -c %s "$RUNNER_TEMP/apktool_2.11.1.jar")" -gt 1000000
+          java -jar "$RUNNER_TEMP/apktool_2.11.1.jar" --version
+          java -jar "$RUNNER_TEMP/apktool_2.11.1.jar" d -f -r \
+            -o "$RUNNER_TEMP/youtube-stock-decoded" \
+            "$RUNNER_TEMP/youtube-stock.apk"
+          find "$RUNNER_TEMP/youtube-stock-decoded" -maxdepth 1 -type d -name 'smali*' -print
+          echo "DEX_DECODE=PASS"
+
+      - name: Report MediaDataSource constructor signatures and call sites
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/youtube-stock-decoded" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          smali_files = sorted(p for p in root.glob("smali*/**/*.smali") if p.is_file())
+          print(f"SMALI_FILE_COUNT={len(smali_files)}")
+          current = (
+              "Landroid/net/Uri;",
+              "Ljava/util/Map;",
+              "[B",
+          )
+          candidates = []
+          for path in smali_files:
+              try:
+                  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError:
+                  continue
+              owner = next((x.split(maxsplit=1)[1] for x in lines if x.startswith(".class ")), "UNKNOWN")
+              for i, line in enumerate(lines):
+                  if not line.startswith(".method ") or "<init>(" not in line:
+                      continue
+                  if "Landroid/net/Uri;" not in line:
+                      continue
+                  if not any(token in line for token in ("Ljava/util/Map;", "[B", "Ljava/lang/Object;")):
+                      continue
+                  candidates.append((path, lines, i, owner, line))
+
+          print(f"URI_RELATED_CONSTRUCTOR_COUNT={len(candidates)}")
+          for n, (path, lines, start, owner, declaration) in enumerate(candidates, 1):
+              print(f"\n=== URI_CONSTRUCTOR_{n} ===")
+              print(f"SMALI_FILE={path.relative_to(root)}")
+              print(f"OWNER={owner}")
+              print(f"DECLARATION={declaration}")
+              end = next((j for j in range(start + 1, min(len(lines), start + 1000)) if lines[j] == ".end method"), min(len(lines), start + 81))
+              body = lines[start:min(end + 1, start + 45)]
+              for line in body:
+                  if line.strip():
+                      print(line)
+
+          expected = (
+              "Landroid/net/Uri;JI[BLjava/util/Map;JJLjava/lang/String;I"
+              "Ljava/lang/Object;"
+          )
+          exact = [x for x in candidates if expected in x[4]]
+          print(f"\nEXACT_OFFICIAL_FINGERPRINT_MATCH_COUNT={len(exact)}")
+          print("OFFICIAL_EXPECTED_PARAMETER_SEQUENCE=" + expected)
+
+          candidate_owners = {x[3] for x in candidates}
+          if candidate_owners:
+              print("\n=== CONSTRUCTOR CALL SITES ===")
+              emitted = 0
+              for path in smali_files:
+                  try:
+                      lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                  except OSError:
+                      continue
+                  for i, line in enumerate(lines):
+                      if "-><init>(" not in line or not any(owner + "-><init>(" in line for owner in candidate_owners):
+                          continue
+                      print(f"{path.relative_to(root)}:{i + 1}:{line.strip()}")
+                      emitted += 1
+                      if emitted >= 120:
+                          break
+                  if emitted >= 120:
+                      break
+              print(f"CONSTRUCTOR_CALL_SITE_LINES_EMITTED={emitted}")
+
+          print("\n=== METHODS MENTIONING MEDIA DATA SOURCE CONCEPTS ===")
+          terms = ("MediaDataSource", "DataSource", "buildMediaDataSource", "UrlRequest$Builder")
+          emitted = 0
+          for path in smali_files:
+              try:
+                  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError:
+                  continue
+              for i, line in enumerate(lines):
+                  if any(term in line for term in terms):
+                      print(f"{path.relative_to(root)}:{i + 1}:{line.strip()}")
+                      emitted += 1
+                      if emitted >= 160:
+                          break
+              if emitted >= 160:
+                  break
+          print(f"MEDIA_DATA_SOURCE_REFERENCE_LINES_EMITTED={emitted}")
+          PY
