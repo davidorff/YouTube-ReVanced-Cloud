@@ -175,6 +175,57 @@ jobs:
           Write-Host "STOCK_APK_SHA256=$stockHash"
           Write-Host "APKTOOL_DOWNLOAD=PASS"
 
+      - name: Diagnose ReVanced Gradle plugin package access
+        shell: bash
+        env:
+          GH_PACKAGES_USERNAME: ${{ github.actor }}
+          GH_PACKAGES_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          base="https://maven.pkg.github.com/revanced/revanced-patches-gradle-plugin"
+          group="app/revanced/patches/app.revanced.patches.gradle.plugin"
+          version="1.0.0-dev.10"
+          metadata_url="$base/$group/maven-metadata.xml"
+          marker_url="$base/$group/$version/app.revanced.patches.gradle.plugin-$version.pom"
+
+          probe() {
+            label="$1"
+            url="$2"
+            output="$RUNNER_TEMP/$label.response"
+            status="$(curl --silent --show-error --location --retry 2 --retry-delay 2 \
+              --user "$GH_PACKAGES_USERNAME:$GH_PACKAGES_TOKEN" \
+              --output "$output" --write-out "%{http_code}" "$url")"
+            echo "${label}_HTTP_STATUS=$status"
+            if [ "$status" = "200" ]; then
+              echo "${label}_RESULT=ACCESSIBLE"
+              if [ "$label" = "PLUGIN_MARKER" ]; then
+                sed -n '1,100p' "$output"
+              elif grep -q "<version>$version</version>" "$output"; then
+                echo "PLUGIN_VERSION_1_0_0_DEV_10=PRESENT_IN_METADATA"
+              else
+                echo "PLUGIN_VERSION_1_0_0_DEV_10=NOT_LISTED_IN_METADATA"
+              fi
+            else
+              echo "${label}_RESULT=NOT_ACCESSIBLE"
+            fi
+          }
+
+          probe "PLUGIN_VERSION_METADATA" "$metadata_url"
+          probe "PLUGIN_MARKER" "$marker_url"
+
+          if [ ! -s "$RUNNER_TEMP/PLUGIN_MARKER.response" ] || \
+             [ "$(wc -c < "$RUNNER_TEMP/PLUGIN_MARKER.response")" -eq 0 ]; then
+            echo "PLUGIN_MARKER_BODY=EMPTY"
+          fi
+          marker_status="$(curl --silent --show-error --location --retry 0 \
+            --user "$GH_PACKAGES_USERNAME:$GH_PACKAGES_TOKEN" \
+            --output /dev/null --write-out "%{http_code}" "$marker_url")"
+          if [ "$marker_status" != "200" ]; then
+            echo "GRADLE_PLUGIN_PACKAGE_ACCESS_DIAGNOSTIC=FAILED"
+            exit 1
+          fi
+          echo "GRADLE_PLUGIN_PACKAGE_ACCESS_DIAGNOSTIC=PASS"
+
       - name: Build official patch module, RVP, and focused patch candidate only
         shell: pwsh
         env:
