@@ -21,6 +21,7 @@ $RelativeFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/mi
 $RelativeSettingsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsPatch.kt'
 $RelativeLegacyVideoInformation = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java'
 $RelativeSettings = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'
+$RelativeGradleSettings = 'settings.gradle.kts'
 $RelativeAddResources = 'patches/src/main/resources/addresources/values/strings.xml'
 $RelativeController = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java'
 $RelativePatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt'
@@ -182,7 +183,7 @@ try {
     }
 
     $expectedUserPaths = @($RelativeAutoCaptions, $RelativeFingerprints, $RelativeSettingsPatch)
-    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof)
+    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof)
     $statusPaths = @()
     foreach ($entry in $statusLines) {
         if ($entry.Length -lt 4) { throw "Unexpected git status entry: $entry" }
@@ -218,6 +219,21 @@ try {
             throw "Unexpected changed path in official source worktree: $statusPath"
         }
     }
+
+    # settings.gradle.kts is an expected, narrowly-scoped GitHub Packages
+    # authentication edit from the GmsCore source-recovery stage. Verify its
+    # exact credentials and preemptive BasicAuthentication configuration.
+    $gradleSettingsPath = Join-Path $PortRoot $RelativeGradleSettings
+    if ($RelativeGradleSettings -notin $statusPaths -or
+        -not (Test-Path -LiteralPath $gradleSettingsPath -PathType Leaf)) {
+        throw 'Expected GitHub Packages settings.gradle.kts modification is missing.'
+    }
+    $gradleSettingsText = [IO.File]::ReadAllText($gradleSettingsPath)
+    if (-not $gradleSettingsText.Contains('credentials(PasswordCredentials::class)') -or
+        -not $gradleSettingsText.Contains('create<org.gradle.authentication.http.BasicAuthentication>("basic")')) {
+        throw 'settings.gradle.kts does not contain the required GitHub Packages preemptive Basic authentication.'
+    }
+    Write-Log 'GITHUB_PACKAGES_PREEMPTIVE_BASIC_AUTH_SOURCE_VERIFIED=True'
     foreach ($requiredUserPath in $expectedUserPaths) {
         if ($requiredUserPath -notin $statusPaths) {
             throw "Expected pre-existing user modification is missing: $requiredUserPath"
