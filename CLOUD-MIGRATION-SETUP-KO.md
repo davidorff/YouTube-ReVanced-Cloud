@@ -57,21 +57,28 @@
 
 기본값은 `davidorff/youtube-apk-compare`입니다. 원본 APK 저장소를 바꿔야 하는 경우에만 repository variable `REVANCED_STOCK_APK_REPOSITORY`를 지정합니다. 기존 `REVANCED_SOURCE_REPOSITORY` 변수는 현재 워크플로에서 더 이상 사용하지 않습니다.
 
-### Required migration input: vertical swipe source overlay
+### Required migration input: vertical swipe source overlay — migrated
 
-다음 세 소스 파일은 별도 ZIP으로 올려야 합니다. 기존 17.3MB Gradle 복원 입력에는 이 파일들이 포함되어 있지 않습니다.
+세로 스와이프 구현에 필요한 세 파일은 기존 저장소의 고정 브랜치에서 새 cloud 저장소로 직접 복사했습니다. 사용자 PC에서 다시 ZIP을 만들거나 업로드할 필요가 없습니다.
 
-- `patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java`
-- `patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt`
-- `patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml`
+원본 저장소/브랜치:
+- `davidorff/youtube-apk-compare`
+- `work/revanced-21.39.525-gmscore-launch-gate-20261210`
+- 원본 HEAD: `440ff5d042f86b7172adef2559d309696ac0af6c`
 
-ZIP 파일명과 저장소 경로는 `migration-inputs/vertical-swipe-source-overlay.zip`입니다. ZIP 내부에도 위의 `patch-source-port-overlay/` 루트와 상대 경로를 그대로 유지해야 합니다. 워크플로는 정확히 이 세 파일만 포함하는지, 경로 탈출 항목이 없는지 확인한 뒤 추출하고 각 파일의 SHA-256을 기록합니다. 서명키나 토큰은 이 ZIP에 넣지 않습니다.
+새 cloud 저장소에 복사된 파일과 Git blob SHA-1:
+- `patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java` — `37b622b46b63764f0a61cecf1635f84a2a8b27de`
+- `patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt` — `0de80d9ba3e171067c35cd91e6f3918cd47fcacc`
+- `patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml` — `cb29d578c8a2138fb04f21894741c87551a2c3c6`
+
+새 저장소에서 세 파일을 다시 읽어 원본 Git blob SHA-1과 모두 일치하는 것을 확인했습니다. Workflow sparse-checkout에도 세 경로를 포함했고, 빌드 전 각 파일의 Git blob SHA-1과 SHA-256을 다시 검사합니다.
 
 ## 현재 클라우드 전환 상태 및 최종 목표
 
 - 현재 Windows 2022 워크플로는 입력 복원 및 스크립트 이전을 위한 임시 검증 경로입니다. 최종 운영 목표는 표준 GitHub-hosted `ubuntu-24.04`입니다.
 - 현재 PowerShell 빌드 스크립트는 `git.exe`, `pwsh.exe`, `gradlew.bat`, `java.exe`, `aapt.exe`, `apksigner.bat`, Windows 경로 구분자 및 PATH 구분자에 의존합니다. `runs-on`만 Ubuntu로 변경하면 실패하므로, 도구 탐색과 경로 처리 및 Gradle/Android SDK 호출을 Linux 호환으로 바꾼 뒤 별도 Linux 검증을 해야 합니다.
-- GitHub-hosted Windows Run #2에서는 JDK/Android SDK 준비, 서명키 검사, migration archive SHA-256 및 순정 APK SHA-256 검사가 통과했습니다. 이후 세로 스와이프 오버레이 파일이 누락되어 RVP 컴파일 전에 중단됐습니다.
+- GitHub-hosted Windows Run #2에서는 JDK/Android SDK 준비, 서명키 검사, migration archive SHA-256 및 순정 APK SHA-256 검사가 통과했습니다. 당시 세로 스와이프 오버레이가 빠져 RVP 컴파일 전에 중단됐으나, 이후 세 오버레이 파일을 새 저장소로 직접 이관하고 원본 Git blob SHA-1 일치를 확인했습니다.
+- 현재 워크플로는 세 파일을 sparse-checkout하고 빌드 전에 각 파일의 SHA-1/SHA-256을 재검사합니다. 이 변경이 실제 runner에서 통과하는지는 다음 CI 실행으로 확인해야 합니다.
 - GmsCore 패치의 호환성, 앱 시작, Google 로그인 및 세로 스와이프의 실기기 동작은 별도 검증 대상입니다. CI 빌드 성공만으로 완료 처리하지 않습니다.
 - 클라우드 전환 완료 전에는 기존 self-hosted Runner와 `D:\BuildFarm` 자료를 삭제하지 않습니다. 새 클라우드 워크플로 검증과 Release 확인 후 구형 self-hosted 자동 트리거를 비활성화하고 로컬 Runner를 중지합니다.
 
