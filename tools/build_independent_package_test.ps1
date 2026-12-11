@@ -1,0 +1,379 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory=$true)][string]$PortRoot,
+    [Parameter(Mandatory=$true)][string]$WorkRoot,
+    [Parameter(Mandatory=$true)][string]$DownloadsRoot,
+    [Parameter(Mandatory=$true)][string]$JdkRoot,
+    [Parameter(Mandatory=$true)][string]$AndroidSdkRoot,
+    [Parameter(Mandatory=$true)][string]$OutputRoot,
+    [Parameter(Mandatory=$true)][string]$BackupRoot,
+    [Parameter(Mandatory=$true)][string]$DesktopRoot,
+    [Parameter(Mandatory=$true)][string]$LogRoot,
+    [Parameter(Mandatory=$true)][string]$OriginalApkDirectory,
+    [Parameter(Mandatory=$true)][string]$ExpectedRvpHash
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+$ExpectedPortBranch = 'port/youtube-21.39.525'
+$ExpectedPortHead = '5590017e457db37e5eddd69c8f8efc465da87155'
+$CliHash = 'c25549bc17d59d2eb94fa5f86e60e9b77a02772ca88f7050f8f1276f923a9958'
+$RvpHash = $ExpectedRvpHash
+$StockHash = '6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807'
+$ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa518bdfa03e3f'
+$ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
+$ExpectedPackage = 'app.revanced.android.youtube'
+$ExpectedVersionCode = '1561299928'
+$MinimumInstalledVersionCode = '1561299929'
+$ExpectedVersionName = '21.39.525'
+$OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
+$OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
+
+if ([string]::IsNullOrWhiteSpace($RvpHash) -or $RvpHash -notmatch '^[0-9a-f]{64}\z') { throw "A valid freshly-built RVP SHA-256 is required: $RvpHash" }
+foreach ($root in @($PortRoot,$WorkRoot,$DownloadsRoot,$JdkRoot,$AndroidSdkRoot,$OriginalApkDirectory)) {
+    if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw "Required directory missing: $root" }
+}
+if (-not (Test-Path -LiteralPath $OriginalKey -PathType Leaf)) {
+    throw "Existing CLI signing keystore not found: $OriginalKey. Refusing to generate a new signing identity."
+}
+
+function Read-Git([string[]]$Arguments) {
+    $output = @(& git.exe -C $PortRoot @Arguments 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed: $($output -join ' ')" }
+    return (($output | ForEach-Object { [string]$_ }) -join [Environment]::NewLine).Trim()
+}
+function Find-Hash([string[]]$Roots,[string]$Pattern,[string]$Hash) {
+    foreach($root in $Roots) {
+        if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+        foreach($f in Get-ChildItem -LiteralPath $root -Filter $Pattern -File -Recurse -ErrorAction SilentlyContinue) {
+            if ((Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -eq $Hash) { return $f.FullName }
+        }
+    }
+    return $null
+}
+function Invoke-Captured([string]$Name,[string]$FilePath,[string[]]$Arguments) {
+    Add-Report "===== $Name ====="
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = @(& $FilePath @Arguments 2>&1)
+        $exit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    $textOutput = @($output | ForEach-Object { [string]$_ })
+    Add-Report "EXIT=$exit"
+    foreach($line in $textOutput) { Add-Report $line }
+    return [PSCustomObject]@{ ExitCode=$exit; Lines=$textOutput; Text=($textOutput -join [Environment]::NewLine) }
+}
+function Add-Report([string]$Value) {
+    $script:reportLines.Add($Value)
+    Write-Host $Value
+}
+function Assert-PatchSucceeded([string]$PatchName,[string]$Output,[string]$Context) {
+    $escaped = [regex]::Escape($PatchName)
+    $failedPattern = '(?m)"' + $escaped + '"[ \t]+failed\s*:'
+    $successPattern = '(?m)"' + $escaped + '"[ \t]+succeeded\b'
+    if ($Output -match $failedPattern) {
+        throw "$Context reports a failed patch: $PatchName. Refusing to distribute this APK."
+    }
+    if ($Output -notmatch $successPattern) {
+        throw "$Context did not explicitly confirm patch success: $PatchName. Refusing to distribute this APK."
+    }
+    Add-Report "$Context PATCH_APPLIED_SUCCESSFULLY=$PatchName"
+}
+function Get-CertificateFingerprint([string]$Apk,[string]$ApkSigner) {
+    $result = Invoke-Captured "APK SIGNATURE: $([IO.Path]::GetFileName($Apk))" $ApkSigner @('verify','--print-certs',$Apk)
+    if ($result.ExitCode -ne 0) { throw "apksigner verification failed: $Apk" }
+    $match = $result.Text -match 'Signer #1 certificate SHA-256 digest:\s*([0-9a-fA-F]+)'
+    if (-not $match) { throw "Could not extract signer certificate SHA-256 from $Apk" }
+    return $Matches[1].ToLowerInvariant()
+}
+function Assert-GmsCoreManifest([string]$ManifestText,[string]$Context) {
+    $requiredMetadata = @(
+        'app.revanced.android.gms.SPOOFED_PACKAGE_NAME',
+        'app.revanced.android.gms.SPOOFED_PACKAGE_SIGNATURE',
+        'app.revanced.MICROG_PACKAGE_NAME'
+    )
+    foreach ($name in $requiredMetadata) {
+        if (-not $ManifestText.Contains($name)) {
+            throw "$Context is missing GmsCore manifest metadata: $name"
+        }
+    }
+    if (-not $ManifestText.Contains('com.google.android.youtube') -or
+        -not $ManifestText.Contains('24bb24c05e47e0aefa68a58a766179d9b613a600') -or
+        -not $ManifestText.Contains('app.revanced.android.gms')) {
+        throw "$Context has unexpected GmsCore package spoof metadata values."
+    }
+    Add-Report "$Context GMSCORE_METADATA_RESULT=PASS"
+}
+
+$branch = Read-Git @('branch','--show-current')
+$head = Read-Git @('rev-parse','HEAD')
+if ($branch -ne $ExpectedPortBranch -or $head -ne $ExpectedPortHead) {
+    throw "Official source baseline mismatch: expected $ExpectedPortBranch/$ExpectedPortHead; found $branch/$head."
+}
+$statusBefore = Read-Git @('status','--porcelain','--untracked-files=all')
+
+$cli = Find-Hash @($WorkRoot,$DownloadsRoot) 'revanced-cli-6.0.0-all.jar' $CliHash
+$rvp = Find-Hash @((Join-Path $WorkRoot 'vertical-video-swipe-source-test')) '*.rvp' $RvpHash
+$stock = Find-Hash @($DownloadsRoot,$WorkRoot) '*.apk' $StockHash
+if (-not $cli -or -not $rvp -or -not $stock) { throw "Verified build input missing: CLI=$cli RVP=$rvp STOCK=$stock" }
+if (-not (Test-Path -LiteralPath $OriginalApk -PathType Leaf)) { throw "Prior signed baseline APK missing: $OriginalApk" }
+
+$javaPath = Join-Path $JdkRoot 'bin\java.exe'
+if (-not (Test-Path -LiteralPath $javaPath -PathType Leaf)) { throw "JDK 17 java.exe not found: $javaPath" }
+$javaVersion = @(& $javaPath -version 2>&1 | ForEach-Object { [string]$_ }) -join ' '
+if ($javaVersion -notmatch 'version "17\.') { throw "Expected Java 17 under $JdkRoot; got $javaVersion" }
+$javaDir = Split-Path -Parent $javaPath
+$env:JAVA_HOME = Split-Path -Parent $javaDir
+if (-not ($env:PATH -split ';' | Where-Object { $_ -ieq $javaDir })) {
+    $env:PATH = "$javaDir;$env:PATH"
+}
+$aapt = Join-Path $AndroidSdkRoot 'build-tools\36.0.0\aapt.exe'
+$apksigner = Join-Path $AndroidSdkRoot 'build-tools\36.0.0\apksigner.bat'
+$adb = Join-Path $AndroidSdkRoot 'platform-tools\adb.exe'
+foreach($tool in @($aapt,$apksigner)) {
+    if (-not (Test-Path -LiteralPath $tool -PathType Leaf)) { throw "Required Android/JDK tool missing: $tool" }
+}
+
+New-Item -ItemType Directory -Force -Path $OutputRoot,$BackupRoot,$DesktopRoot,$LogRoot | Out-Null
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$report = Join-Path $OutputRoot "INDEPENDENT-PACKAGE-BUILD-$stamp.txt"
+$log = Join-Path $LogRoot "INDEPENDENT-PACKAGE-BUILD-$stamp.log"
+$script:reportLines = [System.Collections.Generic.List[string]]::new()
+
+Add-Report '=== INDEPENDENT REVANCED YOUTUBE PACKAGE TEST BUILD ==='
+Add-Report "BRANCH=$branch"
+Add-Report "PORT_HEAD=$head"
+Add-Report "PORT_STATUS_BEFORE=$($statusBefore -replace [regex]::Escape([Environment]::NewLine),' | ')"
+Add-Report "CLI=$cli"
+Add-Report "CLI_SHA256=$CliHash"
+Add-Report "RVP=$rvp"
+Add-Report "RVP_SHA256=$RvpHash"
+Add-Report 'GMSCORE_SUPPORT_ENABLED=True'
+Add-Report 'EXPECTED_GMSCORE_PACKAGE=app.revanced.android.gms'
+Add-Report "MINIMUM_INSTALLED_VERSION_CODE=$MinimumInstalledVersionCode"
+Add-Report "STOCK=$stock"
+Add-Report "STOCK_SHA256=$StockHash"
+Add-Report "OLD_OUTPUT_APK=$OriginalApk"
+Add-Report "OLD_OUTPUT_KEYSTORE=$OriginalKey"
+Add-Report "JAVA_HOME=$env:JAVA_HOME"
+
+$backupKey = Join-Path $BackupRoot 'youtube-revanced-21.39.525-signing.keystore'
+$originalKeyHash = (Get-FileHash -LiteralPath $OriginalKey -Algorithm SHA256).Hash.ToLowerInvariant()
+if (Test-Path -LiteralPath $backupKey -PathType Leaf) {
+    $backupKeyHash = (Get-FileHash -LiteralPath $backupKey -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($backupKeyHash -ne $originalKeyHash) {
+        throw "Existing backup keystore differs from the proven signing keystore. Neither file was overwritten."
+    }
+} else {
+    Copy-Item -LiteralPath $OriginalKey -Destination $backupKey
+    $backupKeyHash = (Get-FileHash -LiteralPath $backupKey -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($backupKeyHash -ne $originalKeyHash) { throw 'Signing keystore backup hash mismatch.' }
+}
+Add-Report "SIGNING_KEY_BACKUP=$backupKey"
+Add-Report "SIGNING_KEY_SHA256=$backupKeyHash"
+Add-Report 'SIGNING_KEY_BACKUP_RESULT=VERIFIED; original preserved; no key uploaded to repository'
+if ($originalKeyHash -ne $ExpectedSigningKeyHash) { throw 'Signing key does not match the fixed 21.39.525 update identity.' }
+Add-Report 'SIGNING_KEY_IDENTITY_RESULT=PASS'
+
+Add-Report 'SIGNING_KEY_ALIAS=ReVanced Key (CLI 6.0.0 default; cryptographic verification follows after signing)'
+
+$oldCert = Get-CertificateFingerprint $OriginalApk $apksigner
+Add-Report "BASELINE_APK_CERT_SHA256=$oldCert"
+if ($oldCert -ne $ExpectedSignerCertificateSha256) {
+    throw 'Existing baseline APK certificate does not match the fixed ReVanced update signing identity.'
+}
+Add-Report 'BASELINE_APK_SIGNER_IDENTITY_RESULT=PASS'
+$oldBadging = Invoke-Captured 'VERIFY EXISTING SIGNED BASELINE APK METADATA' $aapt @('dump','badging',$OriginalApk)
+if ($oldBadging.ExitCode -ne 0 -or $oldBadging.Text -notmatch "package: name='(com\.google\.android\.youtube|app\.revanced\.android\.youtube)' versionCode='1561299928' versionName='21\.39\.525'") {
+    throw 'Existing signed baseline APK has unexpected package/version metadata.'
+}
+
+$outApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-$ExpectedVersionCode-$stamp.apk"
+if (Test-Path -LiteralPath $outApk) { throw "Output already exists; refusing to overwrite: $outApk" }
+
+$patchArgs = @(
+    '-jar',$cli,
+    'patch','-b',
+    '-p',$rvp,
+    '--exclusive',
+    '-e','Vertical video swipe',
+    '-e','GmsCore support',
+    '-e','Change package name',
+    '-OPackage name=app.revanced.android.youtube',
+    '-OUpdate permissions=true',
+    '-OUpdate providers=true',
+    '--keystore',$backupKey,
+    '--keystore-entry-alias','ReVanced Key',
+    '-o',$outApk,
+    $stock
+)
+$build = Invoke-Captured 'BUILD INDEPENDENT PACKAGE APK' $javaPath $patchArgs
+if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
+    throw "Independent-package patch build failed. See $log"
+}
+foreach ($patchName in @('Vertical video swipe','GmsCore support','Change package name')) {
+    Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
+    }
+Add-Report "OUTPUT_APK=$outApk"
+Add-Report "OUTPUT_APK_SIZE=$((Get-Item -LiteralPath $outApk).Length)"
+
+$badging = Invoke-Captured 'VERIFY INDEPENDENT APK METADATA' $aapt @('dump','badging',$outApk)
+if ($badging.ExitCode -ne 0) { throw 'AAPT could not read the newly built independent APK.' }
+$packageLine = @($badging.Lines | Where-Object { $_ -match '^package: name=' } | Select-Object -First 1)
+if ($packageLine.Count -eq 0) { throw 'AAPT did not report package metadata.' }
+if ($packageLine[0] -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$ExpectedVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
+    throw "Unexpected package/version metadata: $($packageLine[0])"
+}
+Add-Report 'PACKAGE_IDENTITY_RESULT=PASS'
+
+$newCert = Get-CertificateFingerprint $outApk $apksigner
+Add-Report "NEW_APK_CERT_SHA256=$newCert"
+if ($newCert -ne $oldCert) { throw 'New APK signer certificate differs from the prior test build. Update installation is not safe.' }
+Add-Report 'SIGNING_CONTINUITY_RESULT=PASS'
+
+$permissions = Invoke-Captured 'VERIFY PERMISSIONS AND RECEIVER AUTHORITY' $aapt @('dump','permissions',$outApk)
+if ($permissions.ExitCode -ne 0) { throw 'AAPT could not read permissions from the independent APK.' }
+$oldDynamic = $permissions.Text -match 'com\.google\.android\.youtube\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+$newDynamic = $permissions.Text -match 'app\.revanced\.android\.youtube\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+if ($oldDynamic -or -not $newDynamic) {
+    throw "Dynamic receiver permission rename failed. old=$oldDynamic new=$newDynamic"
+}
+$legacyPermissionRefs = @([regex]::Matches($permissions.Text,'com\.google\.android\.youtube\.permission\.[A-Za-z0-9_.]+') |
+    ForEach-Object { $_.Value } | Sort-Object -Unique)
+if ($legacyPermissionRefs.Count -gt 0) {
+    Add-Report "LEGACY_APP_PERMISSION_REFERENCES=$($legacyPermissionRefs -join ';')"
+    throw 'Independent APK still declares or requests a stock YouTube-owned permission. Refusing distribution and desktop copy.'
+} else {
+    Add-Report 'LEGACY_APP_PERMISSION_REFERENCES=NONE'
+    Add-Report 'APP_PERMISSION_ISOLATION_RESULT=PASS'
+}
+Add-Report 'DYNAMIC_RECEIVER_PERMISSION_RESULT=PASS'
+
+$manifestTree = Invoke-Captured 'VERIFY PROVIDER AUTHORITIES' $aapt @('dump','xmltree',$outApk,'AndroidManifest.xml')
+if ($manifestTree.ExitCode -ne 0) { throw 'AAPT could not decode the patched AndroidManifest.xml.' }
+Assert-GmsCoreManifest $manifestTree.Text 'BASE_APK'
+$authorityLines = @($manifestTree.Lines | Where-Object { $_ -match 'android:authorities' })
+$oldAuthorityLines = @($authorityLines | Where-Object { $_ -match 'com\.google\.android\.youtube' })
+Add-Report "PROVIDER_AUTHORITY_COUNT=$($authorityLines.Count)"
+foreach($line in $authorityLines) { Add-Report "PROVIDER_AUTHORITY=$line" }
+if ($oldAuthorityLines.Count -gt 0) {
+    foreach($line in $oldAuthorityLines) { Add-Report "LEGACY_PROVIDER_AUTHORITY=$line" }
+    throw 'One or more provider authorities still use the stock YouTube namespace.'
+}
+Add-Report 'PROVIDER_AUTHORITY_RESULT=PASS'
+
+$adbState = 'ADB_NOT_AVAILABLE'
+if (Test-Path -LiteralPath $adb -PathType Leaf) {
+    $devices = Invoke-Captured 'ADB DEVICE INVENTORY (READ ONLY)' $adb @('devices','-l')
+    $connected = @($devices.Lines | Where-Object { $_ -match '^\S+\s+device(\s|$)' })
+    if ($connected.Count -eq 1) {
+        $adbState = 'ONE_DEVICE_CONNECTED; no install performed automatically'
+        Add-Report "ADB_DEVICE=$($connected[0])"
+    } elseif ($connected.Count -gt 1) {
+        $adbState = "MULTIPLE_DEVICES_CONNECTED=$($connected.Count); no device selected"
+    } else {
+        $adbState = 'NO_DEVICE_CONNECTED'
+    }
+}
+Add-Report "ADB_INSTALL_TEST_STATUS=$adbState"
+
+# Static APK metadata is not proof of a working GmsCore bytecode integration.
+# The explicit patch-result gate above must pass before desktop copying or an update build.
+# Real-device launch, GmsCore service binding, Google sign-in and playback remain separate
+# acceptance tests and must not be marked complete from this build script alone.
+
+$statusAfter = Read-Git @('status','--porcelain','--untracked-files=all')
+Add-Report "PORT_STATUS_AFTER=$($statusAfter -replace [regex]::Escape([Environment]::NewLine),' | ')"
+if ($statusBefore -ne $statusAfter) { throw 'Official patch source worktree changed during package build.' }
+Add-Report 'OFFICIAL_SOURCE_WORKTREE_MODIFIED=False'
+Add-Report "OUTPUT_APK_SHA256=$((Get-FileHash -LiteralPath $outApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+
+$desktopApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($outApk))
+if (Test-Path -LiteralPath $desktopApk) {
+    $desktopApk = Join-Path $DesktopRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-Independent-$ExpectedVersionCode-$stamp.apk"
+}
+Copy-Item -LiteralPath $outApk -Destination $desktopApk
+if ((Get-FileHash -LiteralPath $desktopApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $outApk -Algorithm SHA256).Hash) {
+    throw 'Desktop copy hash mismatch.'
+}
+Add-Report "DESKTOP_APK=$desktopApk"
+
+# Build a second APK as an update candidate for the version above. It must keep
+# the same package ID and signing identity while increasing only versionCode.
+$UpdateVersionCode = ([int]$MinimumInstalledVersionCode + 1).ToString()
+if ([int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
+    throw 'Update candidate versionCode must be greater than both the prior base APK and the currently installed candidate.'
+}
+$updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
+if (Test-Path -LiteralPath $updateApk) { throw "Update output already exists; refusing to overwrite: $updateApk" }
+$updateArgs = @(
+    '-jar',$cli,
+    'patch','-b',
+    '-p',$rvp,
+    '--exclusive',
+    '-e','Vertical video swipe',
+    '-e','GmsCore support',
+    '-e','Change package name',
+    '-e','Change version code',
+    '-OPackage name=app.revanced.android.youtube',
+    '-OUpdate permissions=true',
+    '-OUpdate providers=true',
+    "-OVersion code=$UpdateVersionCode",
+    '--keystore',$backupKey,
+    '--keystore-entry-alias','ReVanced Key',
+    '-o',$updateApk,
+    $stock
+)
+$updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $updateArgs
+if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
+    throw 'Could not build the same-package versionCode increment candidate.'
+}
+foreach ($patchName in @('Vertical video swipe','GmsCore support','Change package name','Change version code')) {
+    Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
+    Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
+    }
+Add-Report "UPDATE_CANDIDATE_APK=$updateApk"
+$updateBadging = Invoke-Captured 'VERIFY UPDATE CANDIDATE PACKAGE AND VERSION' $aapt @('dump','badging',$updateApk)
+if ($updateBadging.ExitCode -ne 0 -or $updateBadging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$UpdateVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
+    throw "Update candidate package/version metadata mismatch. Expected $ExpectedPackage/$UpdateVersionCode/$ExpectedVersionName"
+}
+Add-Report 'UPDATE_CANDIDATE_PACKAGE_VERSION_RESULT=PASS'
+$updateCert = Get-CertificateFingerprint $updateApk $apksigner
+Add-Report "UPDATE_CANDIDATE_CERT_SHA256=$updateCert"
+if ($updateCert -ne $oldCert -or $updateCert -ne $newCert) {
+    throw 'Update candidate signer differs from the installed test APK identity.'
+}
+Add-Report 'UPDATE_CANDIDATE_SIGNING_CONTINUITY_RESULT=PASS'
+$updatePermissions = Invoke-Captured 'VERIFY UPDATE CANDIDATE PERMISSIONS' $aapt @('dump','permissions',$updateApk)
+if ($updatePermissions.ExitCode -ne 0) { throw 'Could not inspect update candidate permissions.' }
+if ($updatePermissions.Text -match 'com\.google\.android\.youtube\.') {
+    throw 'Update candidate still contains a stock YouTube permission identity.'
+}
+if ($updatePermissions.Text -notmatch 'app\.revanced\.android\.youtube\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' -or
+    $updatePermissions.Text -notmatch 'app\.revanced\.android\.youtube\.permission\.C2D_MESSAGE') {
+    throw 'Update candidate is missing one or more independent app permission names.'
+}
+Add-Report 'UPDATE_CANDIDATE_PERMISSION_ISOLATION_RESULT=PASS'
+$updateManifest = Invoke-Captured 'VERIFY UPDATE CANDIDATE PROVIDER AUTHORITIES' $aapt @('dump','xmltree',$updateApk,'AndroidManifest.xml')
+if ($updateManifest.ExitCode -ne 0) { throw 'Could not inspect update candidate provider authorities.' }
+Assert-GmsCoreManifest $updateManifest.Text 'UPDATE_CANDIDATE_APK'
+$updateOldAuthorities = @($updateManifest.Lines | Where-Object { $_ -match 'android:authorities' -and $_ -match 'com\.google\.android\.youtube' })
+if ($updateOldAuthorities.Count -gt 0) { throw "Update candidate contains stock provider authorities: $($updateOldAuthorities -join '; ')" }
+Add-Report 'UPDATE_CANDIDATE_PROVIDER_AUTHORITY_RESULT=PASS'
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
+Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
