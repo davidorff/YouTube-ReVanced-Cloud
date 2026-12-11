@@ -513,8 +513,8 @@ try {
     Write-Log 'RVP_GMSCORE_SUPPORT_21_39_525_CATALOG=VERIFIED'
     Write-Log 'RVP_SPOOF_VIDEO_STREAMS_21_39_525_CATALOG=VERIFIED'
 
-    $aapt = Join-Path $AndroidSdkRoot 'build-tools/36.0.0\aapt'
-    $apksigner = Join-Path $AndroidSdkRoot 'build-tools/36.0.0\apksigner'
+    $aapt = Join-Path $AndroidSdkRoot 'build-tools/36.0.0/aapt'
+    $apksigner = Join-Path $AndroidSdkRoot 'build-tools/36.0.0/apksigner'
     if (-not (Test-Path -LiteralPath $aapt -PathType Leaf)) { throw "AAPT missing: $aapt" }
     if (-not (Test-Path -LiteralPath $apksigner -PathType Leaf)) { throw "apksigner missing: $apksigner" }
     $stockInfo = Invoke-Native $aapt @('dump', 'badging', $stockPath)
