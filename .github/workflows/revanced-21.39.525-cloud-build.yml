@@ -116,7 +116,7 @@ jobs:
           if ($keyHash -ne $expectedKeyHash) {
             throw "Pinned signing keystore SHA-256 mismatch: $keyHash. The key was not used for signing."
           }
-          if (!(Test-Path -LiteralPath (Join-Path $env:JAVA_HOME "bin/java.exe") -PathType Leaf)) {
+          if (!(Test-Path -LiteralPath (Join-Path $env:JAVA_HOME "bin/java") -PathType Leaf)) {
             throw "JDK 17 java is not available under JAVA_HOME=$env:JAVA_HOME"
           }
           $androidSdk = $env:ANDROID_HOME
@@ -146,9 +146,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed: $LASTEXITCODE" }
           $required = @(
             "platforms/android-36/android.jar",
-            "build-tools/36.0.0/aapt.exe",
-            "build-tools/36.0.0/apksigner.bat",
-            "platform-tools/adb.exe"
+            "build-tools/36.0.0/aapt",
+            "build-tools/36.0.0/apksigner",
+            "platform-tools/adb"
           )
           foreach ($relative in $required) {
             if (!(Test-Path -LiteralPath (Join-Path $env:REVANCED_ANDROID_SDK_ROOT $relative) -PathType Leaf)) {
@@ -210,7 +210,7 @@ jobs:
             "-BackupRoot",$env:REVANCED_BACKUP_ROOT,
             "-OutputRoot",$env:REVANCED_OUTPUT_ROOT,
             "-RepositoryRoot",$env:GITHUB_WORKSPACE,
-            "-BaselineArchivePath",(Join-Path $env:GITHUB_WORKSPACE "migration-inputs\official-revanced-extension-gradle-environment.txt"),
+            "-BaselineArchivePath",(Join-Path $env:GITHUB_WORKSPACE "migration-inputs/official-revanced-extension-gradle-environment.txt"),
             "-SigningKeyPath",$env:REVANCED_SIGNING_KEY_PATH,
             "-DownloadsRoot",$env:REVANCED_DOWNLOADS_ROOT,
             "-JdkRoot",$env:JAVA_HOME,
@@ -231,7 +231,7 @@ jobs:
           $script = Join-Path $env:GITHUB_WORKSPACE "tools/build_independent_package_test.ps1"
           $buildArguments = @(
             "-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",$script,
-            "-PortRoot",(Join-Path $env:REVANCED_WORK_ROOT "patch-source-recovery\src"),
+            "-PortRoot",(Join-Path $env:REVANCED_WORK_ROOT "patch-source-recovery/src"),
             "-WorkRoot",$env:REVANCED_WORK_ROOT,
             "-DownloadsRoot",$env:REVANCED_DOWNLOADS_ROOT,
             "-JdkRoot",$env:JAVA_HOME,
