@@ -376,6 +376,95 @@ if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Ge
     throw 'Desktop update candidate copy hash mismatch.'
 }
 Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+
+# Ordered launch-isolation builds, signed with the existing identity and using
+# the same package name so each can be installed as an in-place diagnostic update.
+$DiagnosticPackageOnlyVersionCode = '1561299931'
+$diagnosticPackageOnlyApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-LAUNCH-DIAG-PACKAGE-ONLY-$DiagnosticPackageOnlyVersionCode-$stamp.apk"
+if (Test-Path -LiteralPath $diagnosticPackageOnlyApk) { throw "Diagnostic output already exists: $diagnosticPackageOnlyApk" }
+$diagnosticPackageOnlyArgs = @(
+    '-jar',$cli,'patch','-b','-p',$rvp,'--exclusive',
+    '-e','Change package name',
+    '-e','Change version code',
+    '-OPackage name=app.revanced.android.youtube',
+    "-OVersion code=$DiagnosticPackageOnlyVersionCode",
+    '-OUpdate permissions=true',
+    '-OUpdate providers=true',
+    '--keystore',$backupKey,
+    '--keystore-entry-alias','ReVanced Key',
+    '-o',$diagnosticPackageOnlyApk,
+    $stock
+)
+$diagnosticPackageOnlyBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 1: PACKAGE RENAME ONLY' $javaPath $diagnosticPackageOnlyArgs
+if ($diagnosticPackageOnlyBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticPackageOnlyApk -PathType Leaf)) {
+    throw 'Launch diagnostic 1 package-only build failed.'
+}
+foreach ($patchName in @('Change package name','Change version code')) {
+    Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticPackageOnlyBuild.Text -Context 'LAUNCH_DIAG_PACKAGE_ONLY'
+}
+$diag1Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 1 METADATA' $aapt @('dump','badging',$diagnosticPackageOnlyApk)
+if ($diag1Badging.ExitCode -ne 0 -or $diag1Badging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$DiagnosticPackageOnlyVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
+    throw 'Launch diagnostic 1 package/version metadata mismatch.'
+}
+$diag1Cert = Get-CertificateFingerprint $diagnosticPackageOnlyApk $apksigner
+if ($diag1Cert -ne $oldCert) { throw 'Launch diagnostic 1 signer differs from the established update identity.' }
+Add-Report 'LAUNCH_DIAGNOSTIC_1_PROFILE=PACKAGE_RENAME_ONLY'
+Add-Report 'LAUNCH_DIAGNOSTIC_1_PACKAGE_VERSION_RESULT=PASS'
+Add-Report 'LAUNCH_DIAGNOSTIC_1_SIGNING_CONTINUITY_RESULT=PASS'
+Add-Report "LAUNCH_DIAGNOSTIC_1_APK=$diagnosticPackageOnlyApk"
+Add-Report "LAUNCH_DIAGNOSTIC_1_APK_SHA256=$((Get-FileHash -LiteralPath $diagnosticPackageOnlyApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopDiag1 = Join-Path $DesktopRoot ([IO.Path]::GetFileName($diagnosticPackageOnlyApk))
+Copy-Item -LiteralPath $diagnosticPackageOnlyApk -Destination $desktopDiag1
+if ((Get-FileHash -LiteralPath $desktopDiag1 -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $diagnosticPackageOnlyApk -Algorithm SHA256).Hash) {
+    throw 'Launch diagnostic 1 Desktop copy hash mismatch.'
+}
+Add-Report "DESKTOP_LAUNCH_DIAGNOSTIC_1_APK=$desktopDiag1"
+
+$DiagnosticGmsCoreVersionCode = '1561299932'
+$diagnosticGmsCoreApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-LAUNCH-DIAG-GMSCORE-$DiagnosticGmsCoreVersionCode-$stamp.apk"
+if (Test-Path -LiteralPath $diagnosticGmsCoreApk) { throw "Diagnostic output already exists: $diagnosticGmsCoreApk" }
+$diagnosticGmsCoreArgs = @(
+    '-jar',$cli,'patch','-b','-p',$rvp,'--exclusive',
+    '-e','GmsCore support',
+    '-e','Change package name',
+    '-e','Change version code',
+    '-OPackage name=app.revanced.android.youtube',
+    "-OVersion code=$DiagnosticGmsCoreVersionCode",
+    '-OUpdate permissions=true',
+    '-OUpdate providers=true',
+    '--keystore',$backupKey,
+    '--keystore-entry-alias','ReVanced Key',
+    '-o',$diagnosticGmsCoreApk,
+    $stock
+)
+$diagnosticGmsCoreBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 2: GMSCORE + PACKAGE RENAME' $javaPath $diagnosticGmsCoreArgs
+if ($diagnosticGmsCoreBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticGmsCoreApk -PathType Leaf)) {
+    throw 'Launch diagnostic 2 GmsCore build failed.'
+}
+foreach ($patchName in @('GmsCore support','Change package name','Change version code')) {
+    Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticGmsCoreBuild.Text -Context 'LAUNCH_DIAG_GMSCORE'
+}
+$diag2Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 2 METADATA' $aapt @('dump','badging',$diagnosticGmsCoreApk)
+if ($diag2Badging.ExitCode -ne 0 -or $diag2Badging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$DiagnosticGmsCoreVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
+    throw 'Launch diagnostic 2 package/version metadata mismatch.'
+}
+$diag2Cert = Get-CertificateFingerprint $diagnosticGmsCoreApk $apksigner
+if ($diag2Cert -ne $oldCert) { throw 'Launch diagnostic 2 signer differs from the established update identity.' }
+$diag2Manifest = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 2 GMSCORE MANIFEST' $aapt @('dump','xmltree',$diagnosticGmsCoreApk,'AndroidManifest.xml')
+if ($diag2Manifest.ExitCode -ne 0) { throw 'Could not inspect launch diagnostic 2 GmsCore manifest.' }
+Assert-GmsCoreManifest $diag2Manifest.Text 'LAUNCH_DIAGNOSTIC_2'
+Add-Report 'LAUNCH_DIAGNOSTIC_2_PROFILE=GMSCORE_SUPPORT_PLUS_PACKAGE_RENAME'
+Add-Report 'LAUNCH_DIAGNOSTIC_2_PACKAGE_VERSION_RESULT=PASS'
+Add-Report 'LAUNCH_DIAGNOSTIC_2_SIGNING_CONTINUITY_RESULT=PASS'
+Add-Report "LAUNCH_DIAGNOSTIC_2_APK=$diagnosticGmsCoreApk"
+Add-Report "LAUNCH_DIAGNOSTIC_2_APK_SHA256=$((Get-FileHash -LiteralPath $diagnosticGmsCoreApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopDiag2 = Join-Path $DesktopRoot ([IO.Path]::GetFileName($diagnosticGmsCoreApk))
+Copy-Item -LiteralPath $diagnosticGmsCoreApk -Destination $desktopDiag2
+if ((Get-FileHash -LiteralPath $desktopDiag2 -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $diagnosticGmsCoreApk -Algorithm SHA256).Hash) {
+    throw 'Launch diagnostic 2 Desktop copy hash mismatch.'
+}
+Add-Report "DESKTOP_LAUNCH_DIAGNOSTIC_2_APK=$desktopDiag2"
+
 Add-Report "REPORT=$report"
 Add-Report "LOG=$log"
 [IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))

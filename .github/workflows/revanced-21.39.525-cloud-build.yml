@@ -14,6 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: write
   contents: write
   packages: read
 
@@ -265,7 +266,7 @@ jobs:
           $output = $env:REVANCED_OUTPUT_ROOT
           $baseline = $env:REVANCED_BASELINE_ROOT
           $apks = @(Get-ChildItem -LiteralPath $delivery -Filter "*.apk" -File | Sort-Object Name)
-          if ($apks.Count -ne 2) { throw "Expected exactly two distribution APKs; found $($apks.Count)." }
+          if ($apks.Count -ne 4) { throw "Expected two full-feature APKs and two launch-diagnostic APKs; found $($apks.Count)." }
 
           $sourceReports = @(Get-ChildItem -LiteralPath $output -Filter "GMSCORE-SOURCE-RECOVERY-BUILD-*.txt" -File)
           $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
@@ -275,30 +276,37 @@ jobs:
           $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
           if ($rvps.Count -ne 1) { throw "Expected exactly one verified GmsCore RVP; found $($rvps.Count)." }
 
-          $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName)
+          $releaseAssets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName)
           $sumPath = Join-Path $output "SHA256SUMS.txt"
-          $hashLines = @($assets | ForEach-Object {
+          $hashLines = @($releaseAssets | ForEach-Object {
             $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $([IO.Path]::GetFileName($_))"
           })
           [IO.File]::WriteAllLines($sumPath,$hashLines,(New-Object System.Text.UTF8Encoding($false)))
 
-          # Stage only distributable files. Never copy the signing key or its containing baseline folder.
+          # Actions Artifact is report-only. APKs and RVP are uploaded to the Draft Release.
+          $reportAssets = @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($sumPath)
           $stage = Join-Path $env:RUNNER_TEMP "YouTube-ReVanced-21.39.525-artifact"
           if (Test-Path -LiteralPath $stage) { throw "Artifact staging folder already exists; refusing reuse: $stage" }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          foreach ($source in $assets) {
+          foreach ($source in $reportAssets) {
             $target = Join-Path $stage ([IO.Path]::GetFileName($source))
             if (Test-Path -LiteralPath $target) { throw "Duplicate artifact filename: $target" }
             Copy-Item -LiteralPath $source -Destination $target
             $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
             $targetHash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($sourceHash -ne $targetHash) { throw "Artifact staging hash mismatch: $source" }
+            if ($sourceHash -ne $targetHash) { throw "Report Artifact staging hash mismatch: $source" }
           }
-          Copy-Item -LiteralPath $sumPath -Destination (Join-Path $stage "SHA256SUMS.txt")
+          $artifactBytes = (Get-ChildItem -LiteralPath $stage -File | Measure-Object -Property Length -Sum).Sum
+          if ($artifactBytes -gt 2MB) { throw "Report-only Artifact unexpectedly exceeds 2 MiB: $artifactBytes" }
+          if (@(Get-ChildItem -LiteralPath $stage -File | Where-Object { $_.Extension -in @('.apk','.rvp') }).Count -ne 0) {
+            throw "APK/RVP binary entered report-only Artifact staging: $stage"
+          }
           Write-Host "ARTIFACT_STAGE=$stage"
-          Write-Host "DISTRIBUTION_APK_COUNT=$($apks.Count)"
-          Write-Host "VERIFIED_RVP_SHA256=$((Get-FileHash -LiteralPath $rvps[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant())"
+          Write-Host "RELEASE_APK_COUNT=$($apks.Count)"
+          Write-Host "REPORT_ONLY_ARTIFACT_BYTES=$artifactBytes"
+          Write-Host "ARTIFACT_APK_COUNT=0"
+          Write-Host "ARTIFACT_RVP_COUNT=0"
           Write-Host "ARTIFACT_SIGNING_KEY_INCLUDED=False"
           Write-Host "DELIVERY_BUNDLE_PREPARATION=PASS"
 
@@ -310,7 +318,7 @@ jobs:
           path: ${{ runner.temp }}/YouTube-ReVanced-21.39.525-artifact/
           if-no-files-found: error
           compression-level: 0
-          retention-days: 3
+          retention-days: 1
 
       - name: Create draft GitHub Release
         if: success()
@@ -327,7 +335,7 @@ jobs:
           $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
           $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
           $sumPath = Join-Path $output "SHA256SUMS.txt"
-          if ($apks.Count -ne 2 -or $sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
+          if ($apks.Count -ne 4 -or $sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
             throw "Draft Release inputs are incomplete: APKs=$($apks.Count) source reports=$($sourceReports.Count) package reports=$($packageReports.Count) RVPs=$($rvps.Count)."
           }
           $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($sumPath)
@@ -340,10 +348,39 @@ jobs:
           Package ID: app.revanced.android.youtube
           Signing certificate SHA-256: 3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595
           Existing signing identity was restored from the private GitHub Actions secret and verified by SHA-256. The key is not included in this Release or the Actions artifact.
-          The source RVP and both APKs are SHA-256 manifested.
+          The source RVP and all four APKs are SHA-256 manifested.
+          Two LAUNCH-DIAG APKs are temporary isolation builds: package-rename-only (1561299931), then GmsCore+package-rename (1561299932). They intentionally omit Spoof video streams and Vertical video swipe.
           This draft Release is for user review. Real-device launch, GmsCore service binding, Google sign-in, vertical swipe behavior and update installation are not certified by CI.
           "@
           gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
           if ($LASTEXITCODE -ne 0) { throw "Could not create draft ReVanced Release." }
           gh release view $tag --json url,assets,isDraft
           if ($LASTEXITCODE -ne 0) { throw "Could not verify draft ReVanced Release." }
+
+      - name: Remove superseded oversized YouTube build artifacts
+        if: success()
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $prefix = "YouTube-ReVanced-21.39.525-"
+          $keep = "$prefix$env:GITHUB_RUN_ID"
+          $repo = $env:GITHUB_REPOSITORY
+          $rows = @(gh api --paginate "repos/$repo/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("YouTube-ReVanced-21.39.525-")) | [.id,.name] | @tsv')
+          if ($LASTEXITCODE -ne 0) { throw "Could not enumerate prior YouTube Actions artifacts." }
+          $deleted = 0
+          foreach ($row in $rows) {
+            $parts = ([string]$row) -split "\`t",2
+            if ($parts.Count -ne 2) { continue }
+            $artifactId = $parts[0].Trim()
+            $artifactName = $parts[1].Trim()
+            if ([string]::IsNullOrWhiteSpace($artifactId) -or $artifactName -eq $keep) { continue }
+            gh api --method DELETE "repos/$repo/actions/artifacts/$artifactId" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not delete superseded artifact $artifactId ($artifactName)." }
+            $deleted++
+            Write-Host "DELETED_SUPERSEDED_ARTIFACT_ID=$artifactId NAME=$artifactName"
+          }
+          Write-Host "SUPERSEDED_YOUTUBE_ARTIFACTS_DELETED=$deleted"
+          Write-Host "CURRENT_REPORT_ARTIFACT_PRESERVED=$keep"
