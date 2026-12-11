@@ -563,6 +563,32 @@ Add-Report "GMSCORE_URI_BUILDER_HOOK=$relativeSpoofPatch"
 Add-Report "GMSCORE_URI_BUILDER_HOOK_SHA256=$(Get-Hash $spoofPatchPath)"
 Add-Report 'GMSCORE_URI_BUILDER_HOOK_SOURCE_VERIFIED=True'
 
+# GitHub Packages can return HTTP 404 instead of an authentication challenge.
+# Force Gradle to send the existing PasswordCredentials using preemptive Basic auth.
+$gradleSettingsPath = Join-Path $PortRoot 'settings.gradle.kts'
+if (-not (Test-Path -LiteralPath $gradleSettingsPath -PathType Leaf)) {
+    throw "Pinned Gradle settings file is missing: $gradleSettingsPath"
+}
+$gradleSettingsText = [IO.File]::ReadAllText($gradleSettingsPath)
+$preemptiveBasicAuthMarker = 'create<org.gradle.authentication.http.BasicAuthentication>("basic")'
+if (-not $gradleSettingsText.Contains($preemptiveBasicAuthMarker)) {
+    $oldGradleCredentials = '            credentials(PasswordCredentials::class)'
+    $newGradleCredentials = @'
+            credentials(PasswordCredentials::class)
+            authentication {
+                create<org.gradle.authentication.http.BasicAuthentication>("basic")
+            }
+'@
+    $gradleSettingsText = Replace-ExactlyOnce $gradleSettingsText $oldGradleCredentials $newGradleCredentials 'GitHub Packages preemptive Basic authentication'
+    Write-Utf8NoBom $gradleSettingsPath $gradleSettingsText
+}
+if (-not $gradleSettingsText.Contains($preemptiveBasicAuthMarker) -or
+    -not $gradleSettingsText.Contains('credentials(PasswordCredentials::class)')) {
+    throw 'GitHub Packages preemptive Basic authentication was not added to settings.gradle.kts.'
+}
+Add-Report 'GITHUB_PACKAGES_PREEMPTIVE_BASIC_AUTH=ENABLED'
+Add-Report "GITHUB_PACKAGES_SETTINGS_SHA256=$(Get-Hash $gradleSettingsPath)"
+
 $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=all')
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_BEGIN'
 Add-Report $sourceStatus
@@ -583,6 +609,11 @@ Add-Report 'RESTORED_LONG_PATH_BASELINE_FILES_VERIFIED=True'
 if ($ValidateOnly) {
     $validatedFingerprintsText = [IO.File]::ReadAllText($fingerprintsPath)
     $validatedSpoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
+    $validatedSettingsText = [IO.File]::ReadAllText($gradleSettingsPath)
+    if (-not $validatedSettingsText.Contains('create<org.gradle.authentication.http.BasicAuthentication>("basic")') -or
+        -not $validatedSettingsText.Contains('credentials(PasswordCredentials::class)')) {
+        throw 'ValidateOnly: GitHub Packages repository is missing preemptive Basic authentication.'
+    }
 
     if (-not $validatedFingerprintsText.Contains('actualParameterTypes == listOf(') -or
         -not $validatedFingerprintsText.Contains('"Ljava/lang/String;",' + [Environment]::NewLine + '            "I",')) {
@@ -617,6 +648,7 @@ if ($ValidateOnly) {
         throw 'ValidateOnly: stale hard-coded MediaDataSource fields remain in the active patch source.'
     }
 
+    Add-Report 'GITHUB_PACKAGES_PREEMPTIVE_BASIC_AUTH_SOURCE_CHECK=PASS'
     Add-Report 'MEDIA_DATA_SOURCE_DUAL_SIGNATURE_SOURCE_CHECK=PASS'
     Add-Report 'MEDIA_DATA_SOURCE_DYNAMIC_FIELD_MAPPING_SOURCE_CHECK=PASS'
     Add-Report 'SOURCE_PATCH_COMPATIBILITY_VALIDATION=PASS'
