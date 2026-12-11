@@ -204,7 +204,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $script = Join-Path $env:GITHUB_WORKSPACE "tools/recover_official_source_and_build_gmscore_rvp.ps1"
           $recoveryArguments = @(
-            "-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",$script,
+            "-NoLogo","-NoProfile","-File",$script,
             "-WorkRoot",$env:REVANCED_WORK_ROOT,
             "-LogRoot",$env:REVANCED_LOG_ROOT,
             "-BackupRoot",$env:REVANCED_BACKUP_ROOT,
@@ -230,7 +230,7 @@ jobs:
           $rvpHash = (Get-FileHash -LiteralPath $rvp.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           $script = Join-Path $env:GITHUB_WORKSPACE "tools/build_independent_package_test.ps1"
           $buildArguments = @(
-            "-NoLogo","-NoProfile","-ExecutionPolicy","Bypass","-File",$script,
+            "-NoLogo","-NoProfile","-File",$script,
             "-PortRoot",(Join-Path $env:REVANCED_WORK_ROOT "patch-source-recovery/src"),
             "-WorkRoot",$env:REVANCED_WORK_ROOT,
             "-DownloadsRoot",$env:REVANCED_DOWNLOADS_ROOT,
