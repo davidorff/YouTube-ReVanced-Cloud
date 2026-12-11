@@ -482,12 +482,12 @@ $newMediaDataSourceHook = @'
                 targetIndex,
                 """
                         move-object v0, p0  # method has over 15 registers and must copy p0 to a lower register.
-                        iget-object v1, v0, $uriField;
-                        iget v2, v0, $httpMethodField;
-                        iget-object v3, v0, $postDataField;
+                        iget-object v1, v0, $uriField
+                        iget v2, v0, $httpMethodField
+                        iget-object v3, v0, $postDataField
                         invoke-static { v1, v2, v3 }, $EXTENSION_CLASS_DESCRIPTOR->removeVideoPlaybackPostBody(Landroid/net/Uri;I[B)[B
                         move-result-object v1
-                        iput-object v1, v0, $postDataField;
+                        iput-object v1, v0, $postDataField
                     """,
             )
         }
@@ -595,6 +595,9 @@ if ($ValidateOnly) {
     if (-not $validatedSpoofPatchText.Contains('fieldReference?.type == "Landroid/net/Uri;"') -or
         -not $validatedSpoofPatchText.Contains('fieldReference?.type == "I"') -or
         -not $validatedSpoofPatchText.Contains('fieldReference?.type == "[B"') -or
+        $validatedSpoofPatchText.Contains('v0, $uriField;') -or
+        $validatedSpoofPatchText.Contains('v0, $httpMethodField;') -or
+        $validatedSpoofPatchText.Contains('v0, $postDataField;') -or
         -not $validatedSpoofPatchText.Contains('removeVideoPlaybackPostBody(Landroid/net/Uri;I[B)[B')) {
         throw 'ValidateOnly: dynamic MediaDataSource field selection or POST-body hook is incomplete.'
     }
