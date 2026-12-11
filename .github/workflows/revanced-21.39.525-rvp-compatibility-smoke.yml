@@ -187,6 +187,12 @@ jobs:
           version="1.0.0-dev.10"
           metadata_url="$base/$group/maven-metadata.xml"
           marker_url="$base/$group/$version/app.revanced.patches.gradle.plugin-$version.pom"
+          module_group="app/revanced"
+          module_name="revanced-patches-gradle-plugin"
+          module_base="$base/$module_group/$module_name/$version/$module_name-$version"
+          module_metadata_url="$base/$module_group/$module_name/maven-metadata.xml"
+          module_pom_url="$module_base.pom"
+          module_jar_url="$module_base.jar"
 
           probe() {
             label="$1"
@@ -195,15 +201,20 @@ jobs:
             status="$(curl --silent --show-error --location --retry 2 --retry-delay 2 \
               --user "$GH_PACKAGES_USERNAME:$GH_PACKAGES_TOKEN" \
               --output "$output" --write-out "%{http_code}" "$url")"
+            printf -v "${label}_STATUS" '%s' "$status"
             echo "${label}_HTTP_STATUS=$status"
             if [ "$status" = "200" ]; then
               echo "${label}_RESULT=ACCESSIBLE"
-              if [ "$label" = "PLUGIN_MARKER" ]; then
+              if [ "$label" = "PLUGIN_MARKER" ] || [ "$label" = "PLUGIN_MODULE_POM" ]; then
                 sed -n '1,100p' "$output"
-              elif grep -q "<version>$version</version>" "$output"; then
-                echo "PLUGIN_VERSION_1_0_0_DEV_10=PRESENT_IN_METADATA"
+              elif [ "$label" = "PLUGIN_VERSION_METADATA" ] || [ "$label" = "PLUGIN_MODULE_METADATA" ]; then
+                if grep -q "<version>$version</version>" "$output"; then
+                  echo "PLUGIN_VERSION_1_0_0_DEV_10=PRESENT_IN_METADATA"
+                else
+                  echo "PLUGIN_VERSION_1_0_0_DEV_10=NOT_LISTED_IN_METADATA"
+                fi
               else
-                echo "PLUGIN_VERSION_1_0_0_DEV_10=NOT_LISTED_IN_METADATA"
+                echo "${label}_BYTES=$(wc -c < "$output")"
               fi
             else
               echo "${label}_RESULT=NOT_ACCESSIBLE"
@@ -212,19 +223,17 @@ jobs:
 
           probe "PLUGIN_VERSION_METADATA" "$metadata_url"
           probe "PLUGIN_MARKER" "$marker_url"
+          probe "PLUGIN_MODULE_METADATA" "$module_metadata_url"
+          probe "PLUGIN_MODULE_POM" "$module_pom_url"
+          probe "PLUGIN_MODULE_JAR" "$module_jar_url"
 
-          if [ ! -s "$RUNNER_TEMP/PLUGIN_MARKER.response" ] || \
-             [ "$(wc -c < "$RUNNER_TEMP/PLUGIN_MARKER.response")" -eq 0 ]; then
-            echo "PLUGIN_MARKER_BODY=EMPTY"
-          fi
-          marker_status="$(curl --silent --show-error --location --retry 0 \
-            --user "$GH_PACKAGES_USERNAME:$GH_PACKAGES_TOKEN" \
-            --output /dev/null --write-out "%{http_code}" "$marker_url")"
-          if [ "$marker_status" != "200" ]; then
-            echo "GRADLE_PLUGIN_PACKAGE_ACCESS_DIAGNOSTIC=FAILED"
+          if [ "$PLUGIN_MARKER_STATUS" != "200" ] ||
+             [ "$PLUGIN_MODULE_POM_STATUS" != "200" ] ||
+             [ "$PLUGIN_MODULE_JAR_STATUS" != "200" ]; then
+            echo "GRADLE_PLUGIN_PACKAGE_DIAGNOSTIC=FAILED"
             exit 1
           fi
-          echo "GRADLE_PLUGIN_PACKAGE_ACCESS_DIAGNOSTIC=PASS"
+          echo "GRADLE_PLUGIN_PACKAGE_DIAGNOSTIC=PASS"
 
       - name: Build official patch module, RVP, and focused patch candidate only
         shell: pwsh
