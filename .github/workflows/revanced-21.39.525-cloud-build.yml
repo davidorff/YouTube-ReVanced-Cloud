@@ -32,7 +32,9 @@ jobs:
             /tools/apply_and_build_vertical_video_swipe_source.ps1
             /tools/build_independent_package_test.ps1
             /migration-inputs/official-revanced-extension-gradle-environment.txt
-            /migration-inputs/vertical-swipe-source-overlay.zip
+            /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt
+            /patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@v4
@@ -60,53 +62,35 @@ jobs:
             throw "Current-build source baseline SHA-256 mismatch: $archiveHash. No Gradle build was started."
           }
 
-          # The swipe feature source must be migrated as three explicit files.
-          # Validate the ZIP contents before extracting anything into the workspace.
-          $overlayArchive = Join-Path $env:GITHUB_WORKSPACE "migration-inputs\vertical-swipe-source-overlay.zip"
-          if (!(Test-Path -LiteralPath $overlayArchive -PathType Leaf)) {
-            throw "Required vertical swipe source overlay is missing: $overlayArchive. Upload the three-file migration ZIP; no Gradle build was started."
-          }
-          Add-Type -AssemblyName System.IO.Compression
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $expectedOverlayFiles = @(
-            "patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java",
-            "patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt",
-            "patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml"
+          # Verify the three feature overlay sources migrated from the exact pinned old-repository commit.
+          $overlayFiles = @(
+            @{
+              RelativePath = "patch-source-port-overlay\\extensions\\youtube\\src\\main\\java\\app\\revanced\\extension\\youtube\\swipecontrols\\VerticalVideoSwipeController.java"
+              GitBlobSha1 = "37b622b46b63764f0a61cecf1635f84a2a8b27de"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay\\patches\\src\\main\\kotlin\\app\\revanced\\patches\\youtube\\interaction\\verticalswipe\\VerticalVideoSwipePatch.kt"
+              GitBlobSha1 = "0de80d9ba3e171067c35cd91e6f3918cd47fcacc"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay\\resources\\addresources\\vertical-video-swipe-strings.xml"
+              GitBlobSha1 = "cb29d578c8a2138fb04f21894741c87551a2c3c6"
+            }
           )
-          $zip = [System.IO.Compression.ZipFile]::OpenRead($overlayArchive)
-          try {
-            $overlayEntries = @($zip.Entries | Where-Object { $_.Length -gt 0 } | ForEach-Object { $_.FullName.Replace("\\","/") })
-            if ($overlayEntries.Count -ne $expectedOverlayFiles.Count) {
-              throw "Vertical swipe overlay ZIP must contain exactly three source files; found $($overlayEntries.Count)."
-            }
-            foreach ($expectedFile in $expectedOverlayFiles) {
-              if ($overlayEntries -notcontains $expectedFile) {
-                throw "Vertical swipe overlay ZIP is missing the required entry: $expectedFile"
-              }
-            }
-            foreach ($entry in $overlayEntries) {
-              if ($entry.StartsWith("/") -or $entry -match '(^|/)\.\.(\/|$)' -or $entry -match '^[A-Za-z]:') {
-                throw "Unsafe path in vertical swipe overlay ZIP: $entry"
-              }
-            }
-          } finally {
-            $zip.Dispose()
-          }
-          $overlayRoot = Join-Path $env:GITHUB_WORKSPACE "patch-source-port-overlay"
-          if (Test-Path -LiteralPath $overlayRoot) {
-            throw "Refusing to overwrite an existing source overlay directory: $overlayRoot"
-          }
-          [System.IO.Compression.ZipFile]::ExtractToDirectory($overlayArchive,$env:GITHUB_WORKSPACE)
-          foreach ($expectedFile in $expectedOverlayFiles) {
-            $relative = $expectedFile.Replace("/",[IO.Path]::DirectorySeparatorChar)
-            $overlayFile = Join-Path $env:GITHUB_WORKSPACE $relative
+          foreach ($overlay in $overlayFiles) {
+            $overlayFile = Join-Path $env:GITHUB_WORKSPACE $overlay.RelativePath
             if (!(Test-Path -LiteralPath $overlayFile -PathType Leaf)) {
-              throw "Extracted vertical swipe overlay file is missing: $expectedFile"
+              throw "Required vertical swipe source overlay is missing: $($overlay.RelativePath). No Gradle build was started."
             }
-            Write-Host "VERTICAL_SWIPE_OVERLAY_FILE=$expectedFile SHA256=$((Get-FileHash -LiteralPath $overlayFile -Algorithm SHA256).Hash.ToLowerInvariant())"
+            $gitBlobOutput = & git.exe hash-object -- $overlayFile
+            if ($LASTEXITCODE -ne 0) { throw "Could not calculate Git blob identity for $($overlay.RelativePath)." }
+            $gitBlobSha1 = ([string]($gitBlobOutput | Select-Object -First 1)).Trim()
+            if ($gitBlobSha1 -ne $overlay.GitBlobSha1) {
+              throw "Pinned vertical swipe source mismatch for $($overlay.RelativePath): $gitBlobSha1"
+            }
+            $sha256 = (Get-FileHash -LiteralPath $overlayFile -Algorithm SHA256).Hash.ToLowerInvariant()
+            Write-Host "VERTICAL_SWIPE_OVERLAY_FILE=$($overlay.RelativePath) GIT_BLOB_SHA1=$gitBlobSha1 SHA256=$sha256"
           }
-          $overlayZipHash = (Get-FileHash -LiteralPath $overlayArchive -Algorithm SHA256).Hash.ToLowerInvariant()
-          Write-Host "VERTICAL_SWIPE_OVERLAY_ARCHIVE_SHA256=$overlayZipHash"
           Write-Host "VERTICAL_SWIPE_OVERLAY_PREFLIGHT=PASS"
 
           if ([string]::IsNullOrWhiteSpace($env:REVANCED_SIGNING_KEY_B64)) {
