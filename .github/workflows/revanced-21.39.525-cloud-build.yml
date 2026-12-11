@@ -126,21 +126,35 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
-          REVANCED_SOURCE_REPOSITORY: ${{ vars.REVANCED_SOURCE_REPOSITORY || github.repository }}
+          REVANCED_STOCK_APK_REPOSITORY: ${{ vars.REVANCED_STOCK_APK_REPOSITORY || 'davidorff/youtube-apk-compare' }}
         run: |
           $ErrorActionPreference = "Stop"
-          $sourceRepository = $env:REVANCED_SOURCE_REPOSITORY
-          if ([string]::IsNullOrWhiteSpace($sourceRepository)) { $sourceRepository = $env:GITHUB_REPOSITORY }
+          $stockRepository = $env:REVANCED_STOCK_APK_REPOSITORY
+          if ([string]::IsNullOrWhiteSpace($stockRepository)) { $stockRepository = "davidorff/youtube-apk-compare" }
+          $stockAssetId = 781462510
           $stock = Join-Path $env:REVANCED_DOWNLOADS_ROOT "youtube-21.39.525-original.apk"
           $apktool = Join-Path $env:REVANCED_DOWNLOADS_ROOT "apktool_2.11.1.jar"
-          $headers = @{
+          $expectedStockHash = "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807"
+          $metadataHeaders = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $assetUri = "https://api.github.com/repos/$stockRepository/releases/assets/$stockAssetId"
+          $assetMetadata = Invoke-RestMethod -Uri $assetUri -Headers $metadataHeaders -Method Get
+          if ($assetMetadata.id -ne $stockAssetId -or $assetMetadata.state -ne "uploaded") {
+            throw "Pinned stock APK release asset is missing or not uploaded: $stockRepository / $stockAssetId"
+          }
+          if ($assetMetadata.size -ne 204622029 -or $assetMetadata.digest -ne "sha256:$expectedStockHash") {
+            throw "Pinned stock APK release metadata does not match the expected size/SHA-256."
+          }
+          $downloadHeaders = @{
             Authorization = "Bearer $env:GH_TOKEN"
             Accept = "application/octet-stream"
             "X-GitHub-Api-Version" = "2022-11-28"
           }
-          Invoke-WebRequest -Uri "https://api.github.com/repos/$sourceRepository/releases/assets/781462510" -Headers $headers -OutFile $stock
+          Invoke-WebRequest -Uri $assetUri -Headers $downloadHeaders -OutFile $stock
           $stockHash = (Get-FileHash -LiteralPath $stock -Algorithm SHA256).Hash.ToLowerInvariant()
-          $expectedStockHash = "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807"
           if ($stockHash -ne $expectedStockHash) { throw "Pinned YouTube 21.39.525 APK SHA-256 mismatch: $stockHash" }
           Invoke-WebRequest -Uri "https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar" -OutFile $apktool
           if ((Get-Item -LiteralPath $apktool).Length -lt 1000000) { throw "Downloaded Apktool JAR is unexpectedly small." }
