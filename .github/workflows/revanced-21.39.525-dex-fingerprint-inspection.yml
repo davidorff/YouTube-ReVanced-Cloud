@@ -79,7 +79,9 @@ jobs:
                   lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
               except OSError:
                   continue
-              owner = next((x.split(maxsplit=1)[1] for x in lines if x.startswith(".class ")), "UNKNOWN")
+              class_line = next((x for x in lines if x.startswith(".class ")), "")
+              owner_match = re.search(r"(L[^ ]+;)$", class_line)
+              owner = owner_match.group(1) if owner_match else "UNKNOWN"
               for i, line in enumerate(lines):
                   if not line.startswith(".method ") or "<init>(" not in line:
                       continue
@@ -96,10 +98,16 @@ jobs:
               print(f"OWNER={owner}")
               print(f"DECLARATION={declaration}")
               end = next((j for j in range(start + 1, min(len(lines), start + 1000)) if lines[j] == ".end method"), min(len(lines), start + 81))
-              body = lines[start:min(end + 1, start + 45)]
+              body = lines[start:end + 1]
               for line in body:
                   if line.strip():
                       print(line)
+              if owner == "Ldfw;":
+                  print("DFW_FIELD_DECLARATIONS_BEGIN")
+                  for field_line in lines:
+                      if field_line.startswith(".field "):
+                          print(field_line)
+                  print("DFW_FIELD_DECLARATIONS_END")
 
           expected = (
               "Landroid/net/Uri;JI[BLjava/util/Map;JJLjava/lang/String;I"
