@@ -146,7 +146,7 @@ $report = Join-Path $OutputRoot "INDEPENDENT-PACKAGE-BUILD-$stamp.txt"
 $log = Join-Path $LogRoot "INDEPENDENT-PACKAGE-BUILD-$stamp.log"
 $script:reportLines = [System.Collections.Generic.List[string]]::new()
 
-Add-Report '=== INDEPENDENT REVANCED YOUTUBE PACKAGE TEST BUILD ==='
+Add-Report '=== INDEPENDENT REVANCED YOUTUBE PACKAGE DISTRIBUTION BUILD ==='
 Add-Report "BRANCH=$branch"
 Add-Report "PORT_HEAD=$head"
 Add-Report "PORT_STATUS_BEFORE=$($statusBefore -replace [regex]::Escape([Environment]::NewLine),' | ')"
@@ -204,6 +204,7 @@ $patchArgs = @(
     '--exclusive',
     '-e','Vertical video swipe',
     '-e','GmsCore support',
+    '-e','Spoof video streams',
     '-e','Change package name',
     '-OPackage name=app.revanced.android.youtube',
     '-OUpdate permissions=true',
@@ -217,7 +218,7 @@ $build = Invoke-Captured 'BUILD INDEPENDENT PACKAGE APK' $javaPath $patchArgs
 if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
     throw "Independent-package patch build failed. See $log"
 }
-foreach ($patchName in @('Vertical video swipe','GmsCore support','Change package name')) {
+foreach ($patchName in @('Vertical video swipe','GmsCore support','Spoof video streams','Change package name')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
     }
 Add-Report "OUTPUT_APK=$outApk"
@@ -319,6 +320,7 @@ $updateArgs = @(
     '--exclusive',
     '-e','Vertical video swipe',
     '-e','GmsCore support',
+    '-e','Spoof video streams',
     '-e','Change package name',
     '-e','Change version code',
     '-OPackage name=app.revanced.android.youtube',
@@ -334,7 +336,7 @@ $updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
     throw 'Could not build the same-package versionCode increment candidate.'
 }
-foreach ($patchName in @('Vertical video swipe','GmsCore support','Change package name','Change version code')) {
+foreach ($patchName in @('Vertical video swipe','GmsCore support','Spoof video streams','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
     }
