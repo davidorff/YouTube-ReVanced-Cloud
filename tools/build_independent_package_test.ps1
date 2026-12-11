@@ -38,8 +38,10 @@ if (-not (Test-Path -LiteralPath $OriginalKey -PathType Leaf)) {
     throw "Existing CLI signing keystore not found: $OriginalKey. Refusing to generate a new signing identity."
 }
 
+$script:Git = (Get-Command git -ErrorAction Stop).Source
+
 function Read-Git([string[]]$Arguments) {
-    $output = @(& git.exe -C $PortRoot @Arguments 2>&1)
+    $output = @(& $script:Git -C $PortRoot @Arguments 2>&1)
     if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed: $($output -join ' ')" }
     return (($output | ForEach-Object { [string]$_ }) -join [Environment]::NewLine).Trim()
 }
@@ -122,18 +124,18 @@ $stock = Find-Hash @($DownloadsRoot,$WorkRoot) '*.apk' $StockHash
 if (-not $cli -or -not $rvp -or -not $stock) { throw "Verified build input missing: CLI=$cli RVP=$rvp STOCK=$stock" }
 if (-not (Test-Path -LiteralPath $OriginalApk -PathType Leaf)) { throw "Prior signed baseline APK missing: $OriginalApk" }
 
-$javaPath = Join-Path $JdkRoot 'bin\java.exe'
-if (-not (Test-Path -LiteralPath $javaPath -PathType Leaf)) { throw "JDK 17 java.exe not found: $javaPath" }
+$javaPath = Join-Path $JdkRoot 'bin/java'
+if (-not (Test-Path -LiteralPath $javaPath -PathType Leaf)) { throw "JDK 17 java not found: $javaPath" }
 $javaVersion = @(& $javaPath -version 2>&1 | ForEach-Object { [string]$_ }) -join ' '
 if ($javaVersion -notmatch 'version "17\.') { throw "Expected Java 17 under $JdkRoot; got $javaVersion" }
 $javaDir = Split-Path -Parent $javaPath
 $env:JAVA_HOME = Split-Path -Parent $javaDir
-if (-not ($env:PATH -split ';' | Where-Object { $_ -ieq $javaDir })) {
-    $env:PATH = "$javaDir;$env:PATH"
+if (-not ($env:PATH -split [regex]::Escape([string][IO.Path]::PathSeparator) | Where-Object { $_ -ieq $javaDir })) {
+    $env:PATH = "$javaDir$([IO.Path]::PathSeparator)$env:PATH"
 }
-$aapt = Join-Path $AndroidSdkRoot 'build-tools\36.0.0\aapt.exe'
-$apksigner = Join-Path $AndroidSdkRoot 'build-tools\36.0.0\apksigner.bat'
-$adb = Join-Path $AndroidSdkRoot 'platform-tools\adb.exe'
+$aapt = Join-Path $AndroidSdkRoot 'build-tools/36.0.0/aapt'
+$apksigner = Join-Path $AndroidSdkRoot 'build-tools/36.0.0/apksigner'
+$adb = Join-Path $AndroidSdkRoot 'platform-tools/adb'
 foreach($tool in @($aapt,$apksigner)) {
     if (-not (Test-Path -LiteralPath $tool -PathType Leaf)) { throw "Required Android/JDK tool missing: $tool" }
 }
