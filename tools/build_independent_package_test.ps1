@@ -383,8 +383,8 @@ $updateOldAuthorities = @($updateManifest.Lines | Where-Object { $_ -match 'andr
 if ($updateOldAuthorities.Count -gt 0) { throw "Update candidate contains stock provider authorities: $($updateOldAuthorities -join '; ')" }
 Add-Report 'UPDATE_CANDIDATE_PROVIDER_AUTHORITY_RESULT=PASS'
 
-# Decode the update APK and verify that the official Swipe controls runtime host
-# is in the MainActivity superclass chain and its settings resources are present.
+# Decode the update APK and verify the official Swipe controls runtime host,
+# its configuration provider, and the real preference resources.
 $apktoolJar = Get-ChildItem -LiteralPath $DownloadsRoot -Filter 'apktool_2.11.1.jar' -File -Recurse |
     Select-Object -First 1
 if (-not $apktoolJar) { throw 'Apktool 2.11.1 is required for Swipe controls bytecode verification.' }
@@ -395,12 +395,67 @@ $decodeResult = Invoke-Captured 'DECODE UPDATE APK FOR SWIPE CONTROLS VERIFICATI
 if ($decodeResult.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $settingsDecodeRoot -PathType Container)) {
     throw 'Could not decode update APK for Swipe controls verification.'
 }
+
+function Find-DecodedSmaliClass([string]$Root,[string]$Descriptor) {
+    foreach ($file in Get-ChildItem -LiteralPath $Root -Filter '*.smali' -File -Recurse) {
+        foreach ($line in [IO.File]::ReadAllLines($file.FullName)) {
+            if ($line.StartsWith('.class ') -and $line.Contains($Descriptor)) {
+                return $file.FullName
+            }
+        }
+    }
+    return $null
+}
+
 $mainActivityDescriptor = 'Lcom/google/android/apps/youtube/app/watchwhile/MainActivity;'
-$mainActivitySmali = Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.smali' -File -Recurse |
-    Where-Object { [IO.File]::ReadAllText($_.FullName) -match '(?m)^\.class\s+.*Lcom/google/android/apps/youtube/app/watchwhile/MainActivity;\s*
-if (-not $mainActivitySmali) { throw 'Decoded update APK does not contain the expected target MainActivity.' }
-$mainActivityText = [IO.File]::ReadAllText($mainActivitySmali.FullName)
-if ($mainActivityText -notmatch '(?m)^\.super Lapp/revanced/extension/youtube/swipecontrols/SwipeControlsHostActivity;\s*
+$mainActivityPath = Find-DecodedSmaliClass $settingsDecodeRoot $mainActivityDescriptor
+if (-not $mainActivityPath) { throw 'Decoded update APK does not contain the expected target MainActivity.' }
+$mainActivityText = [IO.File]::ReadAllText($mainActivityPath)
+$superLine = @($mainActivityText -split "`r?`n" | Where-Object { $_.StartsWith('.super ') } | Select-Object -First 1)
+if ($superLine.Count -eq 0 -or $superLine[0].Trim() -ne '.super Lapp/revanced/extension/youtube/swipecontrols/SwipeControlsHostActivity;') {
+    throw 'MainActivity does not extend the SwipeControlsHostActivity wrapper.'
+}
+
+$swipeHostDescriptor = 'Lapp/revanced/extension/youtube/swipecontrols/SwipeControlsHostActivity;'
+$swipeHostPath = Find-DecodedSmaliClass $settingsDecodeRoot $swipeHostDescriptor
+if (-not $swipeHostPath) { throw 'SwipeControlsHostActivity extension bytecode is missing from the update APK.' }
+
+$configDescriptor = 'Lapp/revanced/extension/youtube/swipecontrols/SwipeControlsConfigurationProvider;'
+$configPath = Find-DecodedSmaliClass $settingsDecodeRoot $configDescriptor
+if (-not $configPath) { throw 'SwipeControlsConfigurationProvider bytecode is missing from the update APK.' }
+
+$settingsMarkers = @(
+    'revanced_swipe_brightness',
+    'revanced_swipe_volume',
+    'revanced_swipe_press_to_engage',
+    'revanced_swipe_haptic_feedback',
+    'revanced_swipe_save_and_restore_brightness',
+    'revanced_swipe_lowest_value_enable_auto_brightness',
+    'revanced_swipe_overlay_style',
+    'revanced_swipe_overlay_background_opacity',
+    'revanced_swipe_overlay_progress_brightness_color',
+    'revanced_swipe_overlay_progress_volume_color',
+    'revanced_swipe_text_overlay_size',
+    'revanced_swipe_overlay_timeout',
+    'revanced_swipe_threshold',
+    'revanced_swipe_volume_sensitivity',
+    'revanced_swipe_change_video_vertical',
+    'revanced_disable_auto_captions'
+)
+$resourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
+$resourceText = ($resourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+foreach ($marker in $settingsMarkers) {
+    if (-not $resourceText.Contains($marker)) {
+        throw "Decoded APK is missing preference resource: $marker"
+    }
+    Add-Report "SETTINGS_RESOURCE_VERIFIED=$marker"
+}
+Add-Report "SWIPE_CONTROLS_MAIN_ACTIVITY=$mainActivityPath"
+Add-Report 'SWIPE_CONTROLS_HOST_BYTECODE=VERIFIED'
+Add-Report 'SWIPE_CONTROLS_CONFIGURATION_BYTECODE=VERIFIED'
+Add-Report 'SWIPE_CONTROLS_SETTING_RESOURCES=VERIFIED'
+Add-Report 'SETTINGS_PREFERENCE_RESOURCES_COUNT=16'
+
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
 if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
 Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
