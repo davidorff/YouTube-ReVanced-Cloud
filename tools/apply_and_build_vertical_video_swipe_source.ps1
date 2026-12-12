@@ -257,27 +257,6 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckFingerprint.kt' $RelativeGmsComplianceFingerprint
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckPatch.kt' $RelativeGmsCompliancePatch
 
-    # Make the device-compliance suppression patch a required GmsCore dependency.
-    $gmsCoreSupportPath = Join-Path $PortRoot $RelativeGmsCoreSupport
-    $gmsCoreSupportText = [IO.File]::ReadAllText($gmsCoreSupportPath)
-    $gmsDependencyAnchor = @'
-    dependsOn(
-        spoofVideoStreamsPatch,
-    )
-'@
-    $gmsDependencyReplacement = @'
-    dependsOn(
-        gmsDeviceComplianceCheckPatch,
-        spoofVideoStreamsPatch,
-    )
-'@
-    $gmsCoreSupportText = Apply-ExactOnce $gmsCoreSupportText $gmsDependencyAnchor $gmsDependencyReplacement 'GmsCore device-compliance suppression dependency'
-    Write-Utf8NoBom $gmsCoreSupportPath $gmsCoreSupportText
-    if (-not $gmsCoreSupportText.Contains('gmsDeviceComplianceCheckPatch')) {
-        throw 'GmsCore device-compliance dependency was not applied.'
-    }
-    Write-Log 'GMSCORE_DEVICE_COMPLIANCE_PATCH_DEPENDENCY=VERIFIED'
-
     # Add a separate setting. The legacy SWIPE_CHANGE_VIDEO remains untouched and disabled.
     $settingsPath = Join-Path $PortRoot $RelativeSettings
     $settingsText = [IO.File]::ReadAllText($settingsPath)
@@ -562,6 +541,9 @@ try {
     if ($catalogText -notmatch '(?i)GmsCore support') {
         throw 'The freshly built RVP does not expose the official GmsCore support patch.'
     }
+    if ($catalogText -notmatch '(?i)Suppress GmsCore uncertified-device screen') {
+        throw 'The freshly built RVP does not expose the GmsCore device-compliance suppression patch.'
+    }
     $gmsCatalogEntry = Get-CatalogEntry $catalogText 'GmsCore support' 'com.google.android.youtube'
     if ($gmsCatalogEntry -notmatch '(?m)^\s*Enabled:\s*true\s*$' -or
         $gmsCatalogEntry -notmatch '(?m)^\s*21\.39\.525\s*$') {
@@ -596,6 +578,7 @@ try {
         '--exclusive',
         '-e', 'Vertical video swipe',
         '-e', 'GmsCore support',
+        '-e', 'Suppress GmsCore uncertified-device screen',
         '-e', 'Spoof video streams',
         '-e', 'Change package name',
         '-OPackage name=app.revanced.android.youtube',
