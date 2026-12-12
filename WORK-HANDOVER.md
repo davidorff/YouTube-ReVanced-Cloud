@@ -79,6 +79,19 @@ Expected active settings pages after the present work:
 
 The other feature-specific categories (Ads, Alternative thumbnails, Feed, Shorts, Seekbar, Return YouTube Dislike, SponsorBlock, Video) still need their own compatible feature patches and real behavior. Do not call the entire 21.10.496 settings suite complete.
 
+## 4A. Vertical swipe design history — do not revert to the obsolete approach
+
+The older 2026-12-08 audit initially proposed integrating directly with `BaseGestureController`. Subsequent target-APK inspection refined that design:
+
+- YouTube 21.39.525 no longer contains the old 21.10.496 `SWIPE_CHANGE_VIDEO` feature flag (ID `45631116`), `WatchSwipeNavigationRecyclerView`, or its old vertical LinearLayoutManager. Do not attempt to resurrect the old flag or copy the old RecyclerView classes.
+- Target `MainActivity` overrides `dispatchTouchEvent()`; therefore the selected implementation inserts the target-specific observer at that existing method's entry and only consumes a gesture after vertical navigation is confirmed.
+- The gesture is limited to the middle player strip (between the outer 3/8 brightness/volume gesture zones). It leaves horizontal gestures, player controls, and initial undecided touches on YouTube's original dispatch path.
+- The moving view is target resource `next_gen_watch_layout_no_player_fragment_container`, which is the `NextGenWatchLayout` content containing both player and metadata. The controller uses touch tracking and translates this content view during drag.
+- On release, it reuses the stock next/previous callback list registered from the target `Locf` constructor (`Loby` owner, `arbi.iL()` for NEXT and `arbi.iM()` for PREVIOUS), rather than global media keys or a guessed MediaSession route.
+- Existing target audit records established that callback route as the actual YouTube next/previous button path. Keep the current custom target-specific controller unless a reproducible build/device test proves a concrete issue; do not revert solely to the initial BaseGestureController proposal.
+
+This is a target-specific implementation strategy, not an assertion of runtime success. Actual APK patch application, decoded-bytecode verification, and user-device gesture testing remain required.
+
 ## 5. Changes on the active branch
 
 - `tools/build_independent_package_test.ps1`
