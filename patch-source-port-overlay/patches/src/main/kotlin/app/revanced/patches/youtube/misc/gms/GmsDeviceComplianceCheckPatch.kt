@@ -1,6 +1,7 @@
 package app.revanced.patches.youtube.misc.gms
 
 import app.revanced.patcher.extensions.addInstructions
+import app.revanced.patcher.extensions.instructions
 import app.revanced.patcher.extensions.methodReference
 import app.revanced.patcher.patch.bytecodePatch
 
