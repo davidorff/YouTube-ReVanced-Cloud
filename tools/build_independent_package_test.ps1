@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299934'
+$PreviousUpdateCandidateVersionCode = '1561299936'
 $DiagnosticComplianceVersionCode = '1561299935'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
@@ -85,6 +85,18 @@ function Assert-PatchSucceeded([string]$PatchName,[string]$Output,[string]$Conte
         throw "$Context did not explicitly confirm patch success: $PatchName. Refusing to distribute this APK."
     }
     Add-Report "$Context PATCH_APPLIED_SUCCESSFULLY=$PatchName"
+}
+function Assert-NoFailedPatches([string]$PatchOutput,[string]$Context) {
+    $failures = [regex]::Matches($PatchOutput,'(?m)"([^"]+)"[ \t]+failed\s*:')
+    if ($failures.Count -gt 0) {
+        $names = @($failures | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+        throw "$Context contains failed ReVanced patches; refusing to distribute: $($names -join ', ')"
+    }
+    $successes = [regex]::Matches($PatchOutput,'(?m)"([^"]+)"[ \t]+succeeded\b')
+    $names = @($successes | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    Add-Report "$Context_PATCH_FAILURE_COUNT=0"
+    Add-Report "$Context_SUCCESSFUL_PATCH_COUNT=$($names.Count)"
+    Add-Report "$Context_SUCCESSFUL_PATCHES=$($names -join '; ')"
 }
 function Get-CertificateFingerprint([string]$Apk,[string]$ApkSigner) {
     $result = Invoke-Captured "APK SIGNATURE: $([IO.Path]::GetFileName($Apk))" $ApkSigner @('verify','--print-certs',$Apk)
@@ -157,7 +169,10 @@ Add-Report "RVP=$rvp"
 Add-Report "RVP_SHA256=$RvpHash"
 Add-Report 'GMSCORE_SUPPORT_ENABLED=True'
 Add-Report 'EXPECTED_GMSCORE_PACKAGE=app.revanced.android.gms'
-Add-Report "MINIMUM_INSTALLED_VERSION_CODE=$MinimumInstalledVersionCode"
+Add-Report "PREVIOUS_UPDATE_CANDIDATE_VERSION_CODE=$PreviousUpdateCandidateVersionCode"
+Add-Report "NEXT_UPDATE_VERSION_CODE=$([int]$PreviousUpdateCandidateVersionCode + 1)"
+Add-Report 'UPDATE_PATCH_PROFILE=DEFAULT_COMPATIBLE_REVANCED_PATCHES_PLUS_REQUIRED_USER_FEATURES'
+Add-Report 'UPDATE_PATCHES_EXCLUDED_UNVERIFIED=Hide player overlay buttons;Account credentials invalid text'
 Add-Report "STOCK=$stock"
 Add-Report "STOCK_SHA256=$StockHash"
 Add-Report "OLD_OUTPUT_APK=$OriginalApk"
@@ -183,6 +198,16 @@ if ($originalKeyHash -ne $ExpectedSigningKeyHash) { throw 'Signing key does not 
 Add-Report 'SIGNING_KEY_IDENTITY_RESULT=PASS'
 
 Add-Report 'SIGNING_KEY_ALIAS=ReVanced Key (CLI 6.0.0 default; cryptographic verification follows after signing)'
+
+# Capture the complete official patch catalog, including target package/version support
+# and patch options, before selecting the default-enabled compatible feature set.
+$patchCatalog = Invoke-Captured 'AUDIT OFFICIAL RVP PATCH CATALOG' $javaPath @(
+    '-jar',$cli,'list-patches','--packages','--versions','--options','-b','-p',$rvp
+)
+if ($patchCatalog.ExitCode -ne 0) {
+    throw 'ReVanced CLI could not enumerate the official RVP patch catalog.'
+}
+Add-Report "RVP_PATCH_CATALOG_LINE_COUNT=$($patchCatalog.Lines.Count)"
 
 $oldCert = Get-CertificateFingerprint $OriginalApk $apksigner
 Add-Report "BASELINE_APK_CERT_SHA256=$oldCert"
@@ -308,20 +333,25 @@ Add-Report "DESKTOP_APK=$desktopApk"
 
 # Build a second APK as an update candidate for the version above. It must keep
 # the same package ID and signing identity while increasing only versionCode.
-$UpdateVersionCode = ([int]$MinimumInstalledVersionCode + 2).ToString()
+$UpdateVersionCode = ([int]$PreviousUpdateCandidateVersionCode + 1).ToString()
 if ([int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or
-    [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode -or
+    [int]$UpdateVersionCode -le [int]$PreviousUpdateCandidateVersionCode -or
     [int]$UpdateVersionCode -le [int]$DiagnosticComplianceVersionCode) {
-    throw 'Update candidate versionCode must be greater than the prior base APK, installed DIAG4, and reserved DIAG5.'
+    throw 'Update candidate versionCode must be greater than the base APK, prior update candidate 1561299936, and DIAG5.'
 }
-$updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
+$updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Full-Settings-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
 if (Test-Path -LiteralPath $updateApk) { throw "Update output already exists; refusing to overwrite: $updateApk" }
 $updateArgs = @(
     '-jar',$cli,
     'patch','-b',
     '-p',$rvp,
-    '--exclusive',
+    # Keep the CLI default-enabled, target-compatible official ReVanced patches.
+    # The two optional patches below remain excluded pending separate 21.39.525
+    # launch/compatibility verification; all other default-enabled patches are applied.
+    '-d','Hide player overlay buttons',
+    '-d','Account credentials invalid text',
     '-e','Vertical video swipe',
+    '-e','Swipe controls',
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
     '-e','Spoof video streams',
@@ -336,14 +366,23 @@ $updateArgs = @(
     '-o',$updateApk,
     $stock
 )
-$updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $updateArgs
+$updateBuild = Invoke-Captured 'BUILD FULL SETTINGS DEFAULT-PATCH UPDATE CANDIDATE' $javaPath $updateArgs
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
-    throw 'Could not build the same-package versionCode increment candidate.'
+    throw 'Could not build the same-package full-settings update candidate.'
 }
-foreach ($patchName in @('Vertical video swipe','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
+Assert-NoFailedPatches -PatchOutput $updateBuild.Text -Context 'FULL_SETTINGS_UPDATE_BUILD'
+foreach ($excludedPatch in @('Hide player overlay buttons','Account credentials invalid text')) {
+    $escaped = [regex]::Escape($excludedPatch)
+    if ($updateBuild.Text -match '(?m)"' + $escaped + '"[ \t]+succeeded\b') {
+        throw "Full-settings profile unexpectedly applied excluded, unverified patch: $excludedPatch"
+    }
+    Add-Report "FULL_SETTINGS_EXCLUDED_PATCH_VERIFIED=$excludedPatch"
+}
+foreach ($patchName in @('Vertical video swipe','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
     }
+Add-Report 'UPDATE_CANDIDATE_PROFILE=FULL_SETTINGS_WITH_DEFAULT_ENABLED_OFFICIAL_PATCHES'
 Add-Report "UPDATE_CANDIDATE_APK=$updateApk"
 $updateBadging = Invoke-Captured 'VERIFY UPDATE CANDIDATE PACKAGE AND VERSION' $aapt @('dump','badging',$updateApk)
 if ($updateBadging.ExitCode -ne 0 -or $updateBadging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$UpdateVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
