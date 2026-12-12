@@ -280,7 +280,7 @@ try {
             throw 'Could not identify the exact SwipeControlsHostActivity.dispatchTouchEvent method.'
         }
         $cancelMethod = @'
-    
+
     /**
      * Cancel the ReVanced swipe detector and downstream player view stream when
      * vertical video navigation takes ownership of the current touch sequence.
