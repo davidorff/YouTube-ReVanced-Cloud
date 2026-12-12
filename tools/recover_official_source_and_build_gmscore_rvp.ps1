@@ -1044,7 +1044,77 @@ if (-not $gradleSettingsText.Contains($preemptiveBasicAuthMarker) -or
     -not $gradleSettingsText.Contains('credentials(PasswordCredentials::class)')) {
     throw 'GitHub Packages preemptive Basic authentication was not added to settings.gradle.kts.'
 }
+
+# Resolve the ReVanced settings plugin from its official GitHub Maven module,
+# bypassing the plugin-marker lookup that was receiving Maven Central HTTP 429.
+# Use Google's hosted Maven Central mirror for transitive and patch dependencies,
+# retaining Maven Central as the last fallback.
+$centralMirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+$pluginModuleMarker = 'useModule("app.revanced:revanced-patches-gradle-plugin:${requested.version}")'
+if (-not $gradleSettingsText.Contains($pluginModuleMarker)) {
+    $oldPluginRepositories = @'
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+'@
+    $newPluginRepositories = @'
+pluginManagement {
+    repositories {
+        maven {
+            name = "revancedPluginMavenCentralMirror"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
+        gradlePluginPortal()
+'@
+    $gradleSettingsText = Replace-ExactlyOnce $gradleSettingsText $oldPluginRepositories $newPluginRepositories 'Prioritize GCS mirror for Gradle plugin dependencies'
+
+    $oldPluginResolution = @'
+        eachPlugin {
+            if (requested.id.id == "com.google.protobuf") {
+'@
+    $newPluginResolution = @'
+        eachPlugin {
+            if (requested.id.id == "app.revanced.patches") {
+                useModule("app.revanced:revanced-patches-gradle-plugin:${requested.version}")
+            }
+            if (requested.id.id == "com.google.protobuf") {
+'@
+    $gradleSettingsText = Replace-ExactlyOnce $gradleSettingsText $oldPluginResolution $newPluginResolution 'Resolve official ReVanced patches plugin from GitHub Maven module'
+
+    $oldPluginsBlock = @'
+plugins {
+    id("app.revanced.patches") version "1.0.0-dev.10"
+}
+'@
+    $newPluginsBlock = @'
+plugins {
+    id("app.revanced.patches") version "1.0.0-dev.10"
+}
+
+dependencyResolutionManagement.repositories.apply {
+    findByName("MavenRepo")?.let { remove(it) }
+    maven {
+        name = "revancedMavenCentralMirror"
+        url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+    }
+    mavenCentral()
+}
+'@
+    $gradleSettingsText = Replace-ExactlyOnce $gradleSettingsText $oldPluginsBlock $newPluginsBlock 'Use GCS Maven Central mirror before central fallback'
+    Write-Utf8NoBom $gradleSettingsPath $gradleSettingsText
+}
+
+if (-not $gradleSettingsText.Contains($pluginModuleMarker) -or
+    -not $gradleSettingsText.Contains('revancedPluginMavenCentralMirror') -or
+    -not $gradleSettingsText.Contains('revancedMavenCentralMirror') -or
+    -not $gradleSettingsText.Contains('findByName("MavenRepo")?.let { remove(it) }')) {
+    throw 'Maven Central mirror or direct official plugin module resolution was not configured.'
+}
 Add-Report 'GITHUB_PACKAGES_PREEMPTIVE_BASIC_AUTH=ENABLED'
+Add-Report 'REVANCED_PLUGIN_DIRECT_GITHUB_PACKAGE_MODULE=ENABLED'
+Add-Report 'MAVEN_CENTRAL_GCS_MIRROR_PLUGIN_MANAGEMENT=ENABLED'
+Add-Report 'MAVEN_CENTRAL_GCS_MIRROR_DEPENDENCIES=ENABLED'
+Add-Report 'MAVEN_CENTRAL_FALLBACK=ENABLED'
 Add-Report "GITHUB_PACKAGES_SETTINGS_SHA256=$(Get-Hash $gradleSettingsPath)"
 
 $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=all')
@@ -1115,6 +1185,16 @@ if ($ValidateOnly) {
         -not $validatedSettingsText.Contains('credentials(PasswordCredentials::class)')) {
         throw 'ValidateOnly: GitHub Packages repository is missing preemptive Basic authentication.'
     }
+    foreach ($marker in @(
+        'useModule("app.revanced:revanced-patches-gradle-plugin:${requested.version}")',
+        'revancedPluginMavenCentralMirror',
+        'revancedMavenCentralMirror',
+        'findByName("MavenRepo")?.let { remove(it) }'
+    )) {
+        if (-not $validatedSettingsText.Contains($marker)) {
+            throw "ValidateOnly: Gradle dependency resolution mitigation is missing: $marker"
+        }
+    }
 
     if (-not $validatedFingerprintsText.Contains('actualParameterTypes == listOf(') -or
         -not $validatedFingerprintsText.Contains('"Ljava/lang/String;",' + [Environment]::NewLine + '            "I",')) {
@@ -1174,6 +1254,9 @@ if ($ValidateOnly) {
     }
 
     Add-Report 'GITHUB_PACKAGES_PREEMPTIVE_BASIC_AUTH_SOURCE_CHECK=PASS'
+    Add-Report 'REVANCED_PLUGIN_DIRECT_GITHUB_PACKAGE_MODULE_SOURCE_CHECK=PASS'
+    Add-Report 'MAVEN_CENTRAL_GCS_MIRROR_SOURCE_CHECK=PASS'
+    Add-Report 'MAVEN_CENTRAL_FALLBACK_SOURCE_CHECK=PASS'
     Add-Report 'MEDIA_DATA_SOURCE_DUAL_SIGNATURE_SOURCE_CHECK=PASS'
     Add-Report 'MEDIA_DATA_SOURCE_DYNAMIC_FIELD_MAPPING_SOURCE_CHECK=PASS'
     Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_FINGERPRINT_SOURCE_CHECK=PASS'
