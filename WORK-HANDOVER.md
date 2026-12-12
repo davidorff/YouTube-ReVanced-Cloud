@@ -71,10 +71,13 @@ The custom GmsCore compliance-warning patch is separate from the official patch 
 The official `Swipe controls` patch was listed only through 20.40.45. Its source adds 14 real brightness/volume gesture preferences and the SwipeControlsHostActivity/controller chain. A narrowly scoped port now adds only 21.39.525 to that patch's compatible-version list so the Cloud build can test its actual fingerprints/bytecode application; this is **not** treated as proven compatible until the current build and decoded-APK gates pass.
 
 Expected active settings pages after the present work:
+- General: official framework options (restore old settings menus where available, settings search history, menu icons, bold icons)
+- Misc: import/export settings and language selection
 - Player: Disable auto captions
 - Swipe controls: official brightness/volume gesture options plus custom vertical-video-navigation toggle
+- ReVanced About entry is also injected by the common settings framework
 
-The other 11 possible categories are not yet fully ported. Do not call the entire 21.10.496 settings suite complete.
+The other feature-specific categories (Ads, Alternative thumbnails, Feed, Shorts, Seekbar, Return YouTube Dislike, SponsorBlock, Video) still need their own compatible feature patches and real behavior. Do not call the entire 21.10.496 settings suite complete.
 
 ## 5. Changes on the active branch
 
