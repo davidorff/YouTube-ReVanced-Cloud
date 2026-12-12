@@ -10,7 +10,8 @@ Build a daily-usable ReVanced YouTube 21.39.525 ARM64 app from the official stoc
 - Immutable starting branch: `cloud/revanced-ubuntu24-port-20261211`
 - Starting commit: `1fc93893648e230035fdae92cf66c5421485ddc5`
 - Active implementation branch: `work/revanced-settings-21.39.525-20261212`
-- Latest source commit at this handover: `0f285e2cb8f2b8ba2d24639351eebcce146b8b56`
+- Latest implementation commit: `3d95631cfb17a7a6626ff3446c8ea75e868afb87`
+- Current branch HEAD: `aaa3d7907c84b4e5039c60a9b44b85870872ca28` (handover documentation only; no build-input files changed)
 - Target YouTube: 21.39.525; stock versionCode 1561299928
 - App package: `app.revanced.android.youtube`
 - GmsCore package: `app.revanced.android.gms`
