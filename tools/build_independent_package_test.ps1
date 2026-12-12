@@ -25,8 +25,9 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299934'
+$MinimumInstalledVersionCode = '1561299935'
 $DiagnosticComplianceVersionCode = '1561299935'
+$PreviousFullFeatureUpdateVersionCode = '1561299936'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -204,6 +205,7 @@ $patchArgs = @(
     '-p',$rvp,
     '--exclusive',
     '-e','Vertical video swipe',
+    '-e','Disable auto captions',
     '-e','GmsCore support',
     '-e','Spoof video streams',
     '-e','Change package name',
@@ -219,7 +221,7 @@ $build = Invoke-Captured 'BUILD INDEPENDENT PACKAGE APK' $javaPath $patchArgs
 if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
     throw "Independent-package patch build failed. See $log"
 }
-foreach ($patchName in @('Vertical video swipe','GmsCore support','Spoof video streams','Change package name')) {
+foreach ($patchName in @('Vertical video swipe','Disable auto captions','GmsCore support','Spoof video streams','Change package name')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
     }
 Add-Report "OUTPUT_APK=$outApk"
@@ -308,12 +310,17 @@ Add-Report "DESKTOP_APK=$desktopApk"
 
 # Build a second APK as an update candidate for the version above. It must keep
 # the same package ID and signing identity while increasing only versionCode.
-$UpdateVersionCode = ([int]$MinimumInstalledVersionCode + 2).ToString()
+$VersionFloor = [int][Math]::Max([int]$MinimumInstalledVersionCode, [int]$DiagnosticComplianceVersionCode)
+$VersionFloor = [int][Math]::Max($VersionFloor, [int]$PreviousFullFeatureUpdateVersionCode)
+$UpdateVersionCode = ($VersionFloor + 1).ToString()
 if ([int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or
     [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode -or
-    [int]$UpdateVersionCode -le [int]$DiagnosticComplianceVersionCode) {
-    throw 'Update candidate versionCode must be greater than the prior base APK, installed DIAG4, and reserved DIAG5.'
+    [int]$UpdateVersionCode -le [int]$DiagnosticComplianceVersionCode -or
+    [int]$UpdateVersionCode -le [int]$PreviousFullFeatureUpdateVersionCode) {
+    throw 'Update candidate versionCode must be greater than the base APK, installed DIAG5, and reserved prior full-feature candidate.'
 }
+Add-Report "PREVIOUS_FULL_FEATURE_UPDATE_VERSION_CODE=$PreviousFullFeatureUpdateVersionCode"
+Add-Report "NEXT_UPDATE_VERSION_CODE=$UpdateVersionCode"
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
 if (Test-Path -LiteralPath $updateApk) { throw "Update output already exists; refusing to overwrite: $updateApk" }
 $updateArgs = @(
@@ -322,6 +329,7 @@ $updateArgs = @(
     '-p',$rvp,
     '--exclusive',
     '-e','Vertical video swipe',
+    '-e','Disable auto captions',
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
     '-e','Spoof video streams',
@@ -340,7 +348,7 @@ $updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
     throw 'Could not build the same-package versionCode increment candidate.'
 }
-foreach ($patchName in @('Vertical video swipe','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
+foreach ($patchName in @('Vertical video swipe','Disable auto captions','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
     }
