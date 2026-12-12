@@ -27,7 +27,7 @@ $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
 $MinimumInstalledVersionCode = '1561299935'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299938'
+$PreviousFullFeatureUpdateVersionCode = '1561299939'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -413,9 +413,15 @@ if ($superLine.Count -eq 0 -or $superLine[0].Trim() -ne '.super Lapp/revanced/ex
     throw 'MainActivity does not extend the SwipeControlsHostActivity wrapper.'
 }
 $swipeHostDescriptor = 'Lapp/revanced/extension/youtube/swipecontrols/SwipeControlsHostActivity;'
-if (-not (Find-DecodedSmaliClass $settingsDecodeRoot $swipeHostDescriptor)) {
+$swipeHostPath = Find-DecodedSmaliClass $settingsDecodeRoot $swipeHostDescriptor
+if (-not $swipeHostPath) {
     throw 'SwipeControlsHostActivity extension bytecode is missing from the update APK.'
 }
+$swipeHostText = [IO.File]::ReadAllText($swipeHostPath)
+if (-not $swipeHostText.Contains('cancelTouchGestures(Landroid/view/MotionEvent;)V')) {
+    throw 'SwipeControlsHostActivity does not expose its native gesture-cancellation API.'
+}
+Add-Report 'VERTICAL_SWIPE_HOST_CANCEL_API=VERIFIED'
 $configDescriptor = 'Lapp/revanced/extension/youtube/swipecontrols/SwipeControlsConfigurationProvider;'
 if (-not (Find-DecodedSmaliClass $settingsDecodeRoot $configDescriptor)) {
     throw 'SwipeControlsConfigurationProvider bytecode is missing from the update APK.'
@@ -437,8 +443,10 @@ foreach ($forbiddenGestureAreaMarker in @(
     }
 }
 foreach ($diagnosticMarker in @(
+    'Vertical video swipe ACTION_DOWN reached MainActivity dispatch',
     'Vertical video swipe tracking started across full player bounds',
-    'Vertical video swipe captured',
+    'Vertical video swipe captured before native touch dispatch',
+    'cancelTouchGestures',
     'Vertical video swipe committed'
 )) {
     if (-not $verticalControllerText.Contains($diagnosticMarker)) {
@@ -450,6 +458,8 @@ Add-Report 'VERTICAL_SWIPE_TOUCH_AREA=FULL_WATCH_PLAYER_VIEW'
 Add-Report 'VERTICAL_SWIPE_CENTRAL_REGION_LIMIT=REMOVED'
 Add-Report 'VERTICAL_SWIPE_TOP_BOTTOM_EDGE_DEAD_ZONES=REMOVED'
 Add-Report 'VERTICAL_SWIPE_GESTURE_DIAGNOSTICS=VERIFIED'
+Add-Report 'VERTICAL_SWIPE_CAPTURE_THRESHOLD=EARLY_TOUCH_SLOP_0_55'
+Add-Report 'VERTICAL_SWIPE_NATIVE_FULLSCREEN_GESTURE_PREEMPTION=EARLY_CAPTURE_AND_HOST_CANCEL'
 $settingsMarkers = @(
     'revanced_swipe_brightness',
     'revanced_swipe_volume',

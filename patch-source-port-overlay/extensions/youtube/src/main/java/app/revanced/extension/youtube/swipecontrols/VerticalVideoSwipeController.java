@@ -34,7 +34,7 @@ public final class VerticalVideoSwipeController {
     private static final int NAVIGATE_NEXT = 1;
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
-    private static final float VERTICAL_DIRECTION_RATIO = 1.25f;
+    private static final float VERTICAL_DIRECTION_RATIO = 1.05f;
     private static final float COMMIT_DISTANCE_FRACTION = 0.18f;
     private static final float MIN_COMMIT_DISTANCE_DP = 80f;
     private static final float MIN_FLING_DISTANCE_DP = 44f;
@@ -141,11 +141,16 @@ public final class VerticalVideoSwipeController {
             return false;
         }
 
+        Logger.printDebug(() -> "Vertical video swipe ACTION_DOWN reached MainActivity dispatch: activity="
+                + activity.getClass().getName() + ", raw="
+                + (int) event.getRawX() + "," + (int) event.getRawY());
+
         View page = findView(activity, "next_gen_watch_layout_no_player_fragment_container");
         View player = findView(activity, "watch_player");
 
         if (!isUsableView(page) || !isUsableView(player)) {
-            Logger.printDebug(() -> "Vertical video swipe DOWN ignored: page/player view unavailable");
+            Logger.printDebug(() -> "Vertical video swipe DOWN ignored: page/player view unavailable"
+                    + ", page=" + describeView(page) + ", player=" + describeView(player));
             return false;
         }
 
@@ -170,7 +175,8 @@ public final class VerticalVideoSwipeController {
         gestureState = TRACKING;
         downstreamCancelled = false;
         Logger.printDebug(() -> "Vertical video swipe tracking started across full player bounds: player="
-                + player.getWidth() + "x" + player.getHeight()
+                + describeView(player)
+                + ", page=" + describeView(page)
                 + ", local=" + (int) playerPoint[0] + "," + (int) playerPoint[1]);
         return false;
     }
@@ -203,13 +209,16 @@ public final class VerticalVideoSwipeController {
 
             float density = density(activity);
             float touchSlop = ViewConfiguration.get(activity).getScaledTouchSlop();
-            float activationDistance = Math.max(touchSlop * 1.5f, 18f * density);
 
-            if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < activationDistance) {
+            // Claim a clearly vertical gesture before YouTube's own fullscreen-dismiss
+            // detector gets enough MOVE events to commit. The old 18dp / 1.5x-slop
+            // threshold allowed the native player gesture to win first.
+            float captureDistance = Math.max(touchSlop * 0.55f, 4f * density);
+            if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < captureDistance) {
                 return false;
             }
 
-            if (Math.abs(deltaX) > Math.abs(deltaY) * 1.15f) {
+            if (Math.abs(deltaX) > Math.abs(deltaY) * 1.10f) {
                 gestureState = IGNORED;
                 recycleDownEvent();
                 return false;
@@ -220,8 +229,9 @@ public final class VerticalVideoSwipeController {
             }
 
             gestureState = DRAGGING;
-            Logger.printDebug(() -> "Vertical video swipe captured: dx="
-                    + (int) deltaX + ", dy=" + (int) deltaY);
+            Logger.printDebug(() -> "Vertical video swipe captured before native touch dispatch: dx="
+                    + (int) deltaX + ", dy=" + (int) deltaY
+                    + ", captureDistance=" + (int) captureDistance);
             cancelDownstreamOnce(activity);
         }
 
@@ -408,7 +418,21 @@ public final class VerticalVideoSwipeController {
         MotionEvent cancel = MotionEvent.obtain(downEvent);
         cancel.setAction(MotionEvent.ACTION_CANCEL);
         try {
-            activity.getWindow().getDecorView().dispatchTouchEvent(cancel);
+            // MainActivity inherits SwipeControlsHostActivity. Cancel its gesture
+            // detector as well as the YouTube view tree; decor-only dispatch leaves
+            // the ReVanced host gesture state alive.
+            try {
+                Method cancelHostGestures = activity.getClass().getMethod(
+                        "cancelTouchGestures", MotionEvent.class);
+                cancelHostGestures.invoke(activity, cancel);
+                Logger.printDebug(() -> "Vertical video swipe cancelled SwipeControlsHostActivity and player views");
+            } catch (NoSuchMethodException ex) {
+                Logger.printDebug(() -> "SwipeControlsHostActivity cancel API missing; using decor fallback");
+                activity.getWindow().getDecorView().dispatchTouchEvent(cancel);
+            } catch (Exception ex) {
+                Logger.printException(() -> "SwipeControlsHostActivity cancel API failed; using decor fallback", ex);
+                activity.getWindow().getDecorView().dispatchTouchEvent(cancel);
+            }
             downstreamCancelled = true;
         } finally {
             cancel.recycle();
@@ -492,6 +516,19 @@ public final class VerticalVideoSwipeController {
                 && view.isShown()
                 && view.getWidth() > 0
                 && view.getHeight() > 0;
+    }
+
+    private static String describeView(View view) {
+        if (view == null) {
+            return "null";
+        }
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        return view.getClass().getSimpleName()
+                + "@" + location[0] + "," + location[1]
+                + " " + view.getWidth() + "x" + view.getHeight()
+                + " shown=" + view.isShown()
+                + " visibility=" + view.getVisibility();
     }
 
     private static View findView(Activity activity, String resourceName) {
