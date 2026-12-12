@@ -25,9 +25,9 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299944'
+$MinimumInstalledVersionCode = '1561299946'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299943'
+$PreviousFullFeatureUpdateVersionCode = '1561299945'
 $DiagnosticNoSpoofVersionCode = '1561299946'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
@@ -517,6 +517,14 @@ $requiredSpoofDiagnosticMarkers = @(
     'Spoof stream HTTP 200: client=',
     'Spoof stream rejected: client=',
     'Spoof stream accepted: client=',
+    'videoFormats=',
+    'audioFormats=',
+    'Spoof stream cache: miss',
+    'Spoof stream cache: hit futureCompletedBeforeWait=',
+    'Spoof stream cache: result bytes=',
+    'Spoof stream cache: result=null futureCompletedAfterWait=',
+    'Spoof stream replacement hook: reached',
+    'Spoof stream replacement: applied',
     'Spoof stream result: no client produced a usable response.'
 )
 foreach ($marker in $requiredSpoofDiagnosticMarkers) {
