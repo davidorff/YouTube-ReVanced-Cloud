@@ -384,6 +384,7 @@ $diagnosticPackageOnlyApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-LA
 if (Test-Path -LiteralPath $diagnosticPackageOnlyApk) { throw "Diagnostic output already exists: $diagnosticPackageOnlyApk" }
 $diagnosticPackageOnlyArgs = @(
     '-jar',$cli,'patch','-b','-p',$rvp,'--exclusive',
+    '-e','GmsCore support',
     '-e','Change package name',
     '-e','Change version code',
     '-OPackage name=app.revanced.android.youtube',
@@ -408,7 +409,10 @@ if ($diag1Badging.ExitCode -ne 0 -or $diag1Badging.Text -notmatch "package: name
 }
 $diag1Cert = Get-CertificateFingerprint $diagnosticPackageOnlyApk $apksigner
 if ($diag1Cert -ne $oldCert) { throw 'Launch diagnostic 1 signer differs from the established update identity.' }
-Add-Report 'LAUNCH_DIAGNOSTIC_1_PROFILE=PACKAGE_RENAME_ONLY'
+$diag1Manifest = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 1 GMSCORE MANIFEST' $aapt @('dump','xmltree',$diagnosticPackageOnlyApk,'AndroidManifest.xml')
+if ($diag1Manifest.ExitCode -ne 0) { throw 'Could not inspect launch diagnostic 1 GmsCore manifest.' }
+Assert-GmsCoreManifest $diag1Manifest.Text 'LAUNCH_DIAGNOSTIC_1'
+Add-Report 'LAUNCH_DIAGNOSTIC_1_PROFILE=GMSCORE_SUPPORT_BASELINE'
 Add-Report 'LAUNCH_DIAGNOSTIC_1_PACKAGE_VERSION_RESULT=PASS'
 Add-Report 'LAUNCH_DIAGNOSTIC_1_SIGNING_CONTINUITY_RESULT=PASS'
 Add-Report "LAUNCH_DIAGNOSTIC_1_APK=$diagnosticPackageOnlyApk"
@@ -426,6 +430,7 @@ if (Test-Path -LiteralPath $diagnosticGmsCoreApk) { throw "Diagnostic output alr
 $diagnosticGmsCoreArgs = @(
     '-jar',$cli,'patch','-b','-p',$rvp,'--exclusive',
     '-e','GmsCore support',
+    '-e','Vertical video swipe',
     '-e','Change package name',
     '-e','Change version code',
     '-OPackage name=app.revanced.android.youtube',
@@ -441,7 +446,7 @@ $diagnosticGmsCoreBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 2: GMSCORE + 
 if ($diagnosticGmsCoreBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticGmsCoreApk -PathType Leaf)) {
     throw 'Launch diagnostic 2 GmsCore build failed.'
 }
-foreach ($patchName in @('GmsCore support','Change package name','Change version code')) {
+foreach ($patchName in @('GmsCore support','Vertical video swipe','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticGmsCoreBuild.Text -Context 'LAUNCH_DIAG_GMSCORE'
 }
 $diag2Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 2 METADATA' $aapt @('dump','badging',$diagnosticGmsCoreApk)
@@ -453,7 +458,7 @@ if ($diag2Cert -ne $oldCert) { throw 'Launch diagnostic 2 signer differs from th
 $diag2Manifest = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 2 GMSCORE MANIFEST' $aapt @('dump','xmltree',$diagnosticGmsCoreApk,'AndroidManifest.xml')
 if ($diag2Manifest.ExitCode -ne 0) { throw 'Could not inspect launch diagnostic 2 GmsCore manifest.' }
 Assert-GmsCoreManifest $diag2Manifest.Text 'LAUNCH_DIAGNOSTIC_2'
-Add-Report 'LAUNCH_DIAGNOSTIC_2_PROFILE=GMSCORE_SUPPORT_PLUS_PACKAGE_RENAME'
+Add-Report 'LAUNCH_DIAGNOSTIC_2_PROFILE=GMSCORE_PLUS_VERTICAL_SWIPE_NO_STREAM_SPOOF'
 Add-Report 'LAUNCH_DIAGNOSTIC_2_PACKAGE_VERSION_RESULT=PASS'
 Add-Report 'LAUNCH_DIAGNOSTIC_2_SIGNING_CONTINUITY_RESULT=PASS'
 Add-Report "LAUNCH_DIAGNOSTIC_2_APK=$diagnosticGmsCoreApk"
@@ -464,6 +469,54 @@ if ((Get-FileHash -LiteralPath $desktopDiag2 -Algorithm SHA256).Hash -ne (Get-Fi
     throw 'Launch diagnostic 2 Desktop copy hash mismatch.'
 }
 Add-Report "DESKTOP_LAUNCH_DIAGNOSTIC_2_APK=$desktopDiag2"
+
+# DIAG-3 adds only Spoof video streams to the GmsCore baseline. This provides an
+# independent comparison against DIAG-2, which adds only Vertical video swipe.
+$DiagnosticSpoofVersionCode = '1561299933'
+$diagnosticSpoofApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-LAUNCH-DIAG-SPOOF-STREAMS-$DiagnosticSpoofVersionCode-$stamp.apk"
+if (Test-Path -LiteralPath $diagnosticSpoofApk) { throw "Diagnostic output already exists: $diagnosticSpoofApk" }
+$diagnosticSpoofArgs = @(
+    '-jar',$cli,'patch','-b','-p',$rvp,'--exclusive',
+    '-e','GmsCore support',
+    '-e','Spoof video streams',
+    '-e','Change package name',
+    '-e','Change version code',
+    '-OPackage name=app.revanced.android.youtube',
+    "-OVersion code=$DiagnosticSpoofVersionCode",
+    '-OUpdate permissions=true',
+    '-OUpdate providers=true',
+    '--keystore',$backupKey,
+    '--keystore-entry-alias','ReVanced Key',
+    '-o',$diagnosticSpoofApk,
+    $stock
+)
+$diagnosticSpoofBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 3: GMSCORE + STREAM SPOOF' $javaPath $diagnosticSpoofArgs
+if ($diagnosticSpoofBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticSpoofApk -PathType Leaf)) {
+    throw 'Launch diagnostic 3 GmsCore/stream-spoof build failed.'
+}
+foreach ($patchName in @('GmsCore support','Spoof video streams','Change package name','Change version code')) {
+    Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticSpoofBuild.Text -Context 'LAUNCH_DIAG_SPOOF'
+}
+$diag3Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 3 METADATA' $aapt @('dump','badging',$diagnosticSpoofApk)
+if ($diag3Badging.ExitCode -ne 0 -or $diag3Badging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$DiagnosticSpoofVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
+    throw 'Launch diagnostic 3 package/version metadata mismatch.'
+}
+$diag3Cert = Get-CertificateFingerprint $diagnosticSpoofApk $apksigner
+if ($diag3Cert -ne $oldCert) { throw 'Launch diagnostic 3 signer differs from the established update identity.' }
+$diag3Manifest = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 3 GMSCORE MANIFEST' $aapt @('dump','xmltree',$diagnosticSpoofApk,'AndroidManifest.xml')
+if ($diag3Manifest.ExitCode -ne 0) { throw 'Could not inspect launch diagnostic 3 GmsCore manifest.' }
+Assert-GmsCoreManifest $diag3Manifest.Text 'LAUNCH_DIAGNOSTIC_3'
+Add-Report 'LAUNCH_DIAGNOSTIC_3_PROFILE=GMSCORE_PLUS_STREAM_SPOOF_NO_VERTICAL_SWIPE'
+Add-Report 'LAUNCH_DIAGNOSTIC_3_PACKAGE_VERSION_RESULT=PASS'
+Add-Report 'LAUNCH_DIAGNOSTIC_3_SIGNING_CONTINUITY_RESULT=PASS'
+Add-Report "LAUNCH_DIAGNOSTIC_3_APK=$diagnosticSpoofApk"
+Add-Report "LAUNCH_DIAGNOSTIC_3_APK_SHA256=$((Get-FileHash -LiteralPath $diagnosticSpoofApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopDiag3 = Join-Path $DesktopRoot ([IO.Path]::GetFileName($diagnosticSpoofApk))
+Copy-Item -LiteralPath $diagnosticSpoofApk -Destination $desktopDiag3
+if ((Get-FileHash -LiteralPath $desktopDiag3 -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $diagnosticSpoofApk -Algorithm SHA256).Hash) {
+    throw 'Launch diagnostic 3 Desktop copy hash mismatch.'
+}
+Add-Report "DESKTOP_LAUNCH_DIAGNOSTIC_3_APK=$desktopDiag3"
 
 Add-Report "REPORT=$report"
 Add-Report "LOG=$log"
