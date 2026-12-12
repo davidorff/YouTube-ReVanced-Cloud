@@ -595,6 +595,24 @@ foreach ($marker in $requiredSpoofDiagnosticMarkers) {
     Add-Report "SPOOF_STREAM_DIAGNOSTIC_DEX_MARKER_VERIFIED=$marker"
 }
 Add-Report 'SPOOF_STREAM_DIAGNOSTIC_BYTECODE=VERIFIED'
+$optionalRuntimeHooks = @{
+    'Custom playback speed' = @('CustomPlaybackSpeedPatch;->getTapAndHoldSpeed()F','CustomPlaybackSpeedPatch;->customPlaybackSpeeds:[F')
+    'Advanced video quality menu' = @('AdvancedVideoQualityMenuPatch;->forceAdvancedVideoQualityMenuCreation(Z)Z')
+    'Enable tap to seek' = @('TapToSeekPatch;->tapToSeekEnabled()Z')
+    'Enable slide to seek' = @('SlideToSeekPatch;->isSlideToSeekDisabled(Z)Z')
+    'Disable precise seeking gesture' = @('DisablePreciseSeekingGesturePatch;->isGestureDisabled()Z')
+    'Hide seekbar' = @('HideSeekbarPatch;->hideSeekbar()Z')
+    'Seekbar color' = @('SeekbarColorPatch;->getVideoPlayerSeekbarColor(I)I')
+}
+foreach ($optionalPatch in $verifiedOptionalPatches) {
+    foreach ($hook in $optionalRuntimeHooks[$optionalPatch]) {
+        if (-not $allUpdateSmaliText.Contains($hook)) {
+            throw "Decoded update is missing runtime extension hook for accepted optional patch $optionalPatch : $hook"
+        }
+        Add-Report ("OPTIONAL_PATCH_DEX_HOOK_VERIFIED=" + $optionalPatch + ":" + $hook)
+    }
+}
+Add-Report ("OPTIONAL_PATCHES_RUNTIME_HOOKS_VERIFIED=" + ($verifiedOptionalPatches -join ';'))
 Add-Report 'SPOOF_STREAMING_STAYS_ENABLED_IN_FULL_UPDATE=True'
 Add-Report 'VERTICAL_SWIPE_CAPTURE_THRESHOLD=EARLY_TOUCH_SLOP_0_55'
 Add-Report 'VERTICAL_SWIPE_NATIVE_FULLSCREEN_GESTURE_PREEMPTION=EARLY_CAPTURE_AND_HOST_CANCEL'
