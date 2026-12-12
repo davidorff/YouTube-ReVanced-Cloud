@@ -224,6 +224,26 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
+          $syntaxPaths = @(
+            (Join-Path $env:GITHUB_WORKSPACE "tools/recover_official_source_and_build_gmscore_rvp.ps1"),
+            (Join-Path $env:GITHUB_WORKSPACE "tools/apply_and_build_vertical_video_swipe_source.ps1"),
+            (Join-Path $env:GITHUB_WORKSPACE "tools/build_independent_package_test.ps1")
+          )
+          foreach ($syntaxPath in $syntaxPaths) {
+            if (-not (Test-Path -LiteralPath $syntaxPath -PathType Leaf)) {
+              throw "PowerShell syntax preflight source is missing: $syntaxPath"
+            }
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $syntaxPath, [ref]$tokens, [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | ForEach-Object { Write-Host ("POWERSHELL_PARSE_ERROR " + $_.Message + " at " + $_.Extent.StartLineNumber + ":" + $_.Extent.StartColumnNumber) }
+              throw "PowerShell syntax preflight failed: $syntaxPath"
+            }
+            Write-Host "POWERSHELL_SYNTAX_PREFLIGHT=PASS path=$syntaxPath"
+          }
           $script = Join-Path $env:GITHUB_WORKSPACE "tools/recover_official_source_and_build_gmscore_rvp.ps1"
           $recoveryArguments = @(
             "-NoLogo","-NoProfile","-File",$script,
