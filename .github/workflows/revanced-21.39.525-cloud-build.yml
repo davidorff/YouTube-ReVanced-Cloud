@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - cloud/revanced-ubuntu24-port-20261211
+      - work/revanced-settings-21.39.525-20261212
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
