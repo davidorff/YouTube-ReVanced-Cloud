@@ -25,10 +25,10 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299940'
+$MinimumInstalledVersionCode = '1561299942'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299940'
-$DiagnosticNoSpoofVersionCode = '1561299942'
+$PreviousFullFeatureUpdateVersionCode = '1561299941'
+$DiagnosticNoSpoofVersionCode = '1561299944'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -310,6 +310,45 @@ Add-Report "OUTPUT_APK_SHA256=$((Get-FileHash -LiteralPath $outApk -Algorithm SH
 
 Add-Report "BASELINE_APK_DISTRIBUTED=False; versionCode=$ExpectedVersionCode is retained only for validation and is not an update candidate."
 
+$alternativeThumbnailsProbeRoot = Join-Path $WorkRoot "alternative-thumbnails-probe-$stamp"
+New-Item -ItemType Directory -Force -Path $alternativeThumbnailsProbeRoot | Out-Null
+$alternativeThumbnailsProbeApk = Join-Path $alternativeThumbnailsProbeRoot 'youtube-21.39.525-alternative-thumbnails-probe.apk'
+if (Test-Path -LiteralPath $alternativeThumbnailsProbeApk) {
+    throw "Alternative thumbnails probe already exists; refusing overwrite: $alternativeThumbnailsProbeApk"
+}
+$alternativeThumbnailsProbeArgs = @(
+    '-jar',$cli,
+    'patch','-b',
+    '-p',$rvp,
+    '--exclusive',
+    '-e','Alternative thumbnails',
+    '-e','Change package name',
+    '-OPackage name=app.revanced.android.youtube',
+    '-OUpdate permissions=true',
+    '-OUpdate providers=true',
+    '--keystore',$backupKey,
+    '--keystore-entry-alias','ReVanced Key',
+    '-o',$alternativeThumbnailsProbeApk,
+    $stock
+)
+$alternativeThumbnailsProbe = Invoke-Captured 'PROBE ALTERNATIVE THUMBNAILS ON YOUTUBE 21.39.525 STOCK APK' $javaPath $alternativeThumbnailsProbeArgs
+if ($alternativeThumbnailsProbe.ExitCode -ne 0 -or
+    -not (Test-Path -LiteralPath $alternativeThumbnailsProbeApk -PathType Leaf)) {
+    throw 'Alternative thumbnails did not apply cleanly to YouTube 21.39.525; not adding it to the release update.'
+}
+Assert-PatchSucceeded -PatchName 'Alternative thumbnails' -Output $alternativeThumbnailsProbe.Text -Context 'ALTERNATIVE_THUMBNAILS_TARGET_PROBE'
+$altThumbProbeBadging = Invoke-Captured 'VERIFY ALTERNATIVE THUMBNAILS PROBE PACKAGE' $aapt @('dump','badging',$alternativeThumbnailsProbeApk)
+if ($altThumbProbeBadging.ExitCode -ne 0 -or
+    $altThumbProbeBadging.Text -notmatch "package: name='app\.revanced\.android\.youtube'.*versionCode='1561299928'.*versionName='21\.39\.525'") {
+    throw 'Alternative thumbnails probe package/version metadata mismatch.'
+}
+$altThumbProbeCert = Get-CertificateFingerprint $alternativeThumbnailsProbeApk $apksigner
+if ($altThumbProbeCert -ne $oldCert) {
+    throw 'Alternative thumbnails probe signer differs from the established update identity.'
+}
+Add-Report 'ALTERNATIVE_THUMBNAILS_TARGET_PROBE_PACKAGE_RESULT=PASS'
+Add-Report 'ALTERNATIVE_THUMBNAILS_TARGET_PROBE_SIGNING_RESULT=PASS'
+
 $VersionFloor = [int][Math]::Max([int]$MinimumInstalledVersionCode, [int]$DiagnosticComplianceVersionCode)
 $VersionFloor = [int][Math]::Max($VersionFloor, [int]$PreviousFullFeatureUpdateVersionCode)
 $UpdateVersionCode = ($VersionFloor + 1).ToString()
@@ -334,6 +373,7 @@ $updateArgs = @(
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
     '-e','Spoof video streams',
+    '-e','Alternative thumbnails',
     '-e','Change package name',
     '-e','Change version code',
     '-OPackage name=app.revanced.android.youtube',
@@ -349,7 +389,7 @@ $updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
     throw 'Could not build the same-package versionCode increment candidate.'
 }
-foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
+foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Alternative thumbnails','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
 }
@@ -458,6 +498,18 @@ Add-Report 'VERTICAL_SWIPE_TOUCH_AREA=FULL_WATCH_PLAYER_VIEW'
 Add-Report 'VERTICAL_SWIPE_CENTRAL_REGION_LIMIT=REMOVED'
 Add-Report 'VERTICAL_SWIPE_TOP_BOTTOM_EDGE_DEAD_ZONES=REMOVED'
 Add-Report 'VERTICAL_SWIPE_GESTURE_DIAGNOSTICS=VERIFIED'
+$allUpdateSmaliText = ((Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.smali' -File -Recurse) | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+foreach ($requiredAltThumbHook in @(
+    'AlternativeThumbnailsPatch;->overrideImageURL',
+    'AlternativeThumbnailsPatch;->handleCronetSuccess',
+    'AlternativeThumbnailsPatch;->handleCronetFailure'
+)) {
+    if (-not $allUpdateSmaliText.Contains($requiredAltThumbHook)) {
+        throw "Decoded update missing Alternative thumbnails hook: $requiredAltThumbHook"
+    }
+    Add-Report "ALTERNATIVE_THUMBNAILS_DEX_HOOK_VERIFIED=$requiredAltThumbHook"
+}
+Add-Report 'ALTERNATIVE_THUMBNAILS_RUNTIME_BYTECODE=VERIFIED'
 Add-Report 'VERTICAL_SWIPE_CAPTURE_THRESHOLD=EARLY_TOUCH_SLOP_0_55'
 Add-Report 'VERTICAL_SWIPE_NATIVE_FULLSCREEN_GESTURE_PREEMPTION=EARLY_CAPTURE_AND_HOST_CANCEL'
 $settingsMarkers = @(
@@ -476,7 +528,15 @@ $settingsMarkers = @(
     'revanced_swipe_threshold',
     'revanced_swipe_volume_sensitivity',
     'revanced_swipe_change_video_vertical',
-    'revanced_disable_auto_captions'
+    'revanced_disable_auto_captions',
+    'revanced_alt_thumbnail_home',
+    'revanced_alt_thumbnail_subscription',
+    'revanced_alt_thumbnail_library',
+    'revanced_alt_thumbnail_player',
+    'revanced_alt_thumbnail_search',
+    'revanced_alt_thumbnail_dearrow_api_url',
+    'revanced_alt_thumbnail_stills_fast',
+    'revanced_alt_thumbnail_stills_time'
 )
 $resourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
 $resourceText = ($resourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
@@ -502,7 +562,7 @@ Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
 
 # DIAG-6 keeps the same package, signer, GmsCore, compliance handling, vertical
 # swipe and the other requested preferences, but deliberately excludes stream
-# spoofing. Use it as an A/B update only if the full-feature 9941 build still
+# spoofing. Use it as an A/B update only if the full-feature 9943 build still
 # cannot start ordinary videos.
 if ([int]$DiagnosticNoSpoofVersionCode -le [int]$UpdateVersionCode) {
     throw 'No-stream-spoof diagnostic versionCode must be higher than the full-feature update candidate.'
@@ -516,6 +576,7 @@ $diagnosticNoSpoofArgs = @(
     '-e','Swipe controls',
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
+    '-e','Alternative thumbnails',
     '-e','Change package name',
     '-e','Change version code',
     '-OPackage name=app.revanced.android.youtube',
@@ -531,7 +592,7 @@ $diagnosticNoSpoofBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 6: FULL SETTI
 if ($diagnosticNoSpoofBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticNoSpoofApk -PathType Leaf)) {
     throw 'Launch diagnostic 6 no-stream-spoof build failed.'
 }
-foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Change package name','Change version code')) {
+foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Alternative thumbnails','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticNoSpoofBuild.Text -Context 'LAUNCH_DIAG_NO_STREAM_SPOOF'
 }
 if ($diagnosticNoSpoofBuild.Text -match '(?m)"Spoof video streams"\s+succeeded') {

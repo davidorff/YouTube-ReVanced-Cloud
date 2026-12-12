@@ -187,11 +187,13 @@ Add-Report 'USER_SETTINGS_PATCH_RESTORED=True'
 Add-Report 'USER_SETTINGS_CLASS_SNAPSHOT_RESTORED=True'
 Add-Report 'USER_RESOURCE_STRINGS_SNAPSHOT_RESTORED=True'
 
-# These five files are the port targets owned by this recovery script. Reset
-# only these paths in the isolated official-source clone to the pinned commit
+# These port files are owned by this recovery script. Reset only these paths in
+# the isolated official-source clone to the pinned commit
 # before applying transformations. This removes residues from interrupted
 # attempts; the user's original checkout remains untouched.
+$relativeAlternativeThumbnails = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt'
 $portManagedTargets = @(
+    $relativeAlternativeThumbnails,
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt',
@@ -336,6 +338,34 @@ if ($swipeControlsText -notmatch '"21\.39\.525"') {
 Add-Report "YOUTUBE_SWIPE_CONTROLS_PATCH_SOURCE=$relativeSwipeControls"
 Add-Report "YOUTUBE_SWIPE_CONTROLS_PATCH_SOURCE_SHA256=$(Get-Hash $swipeControlsPath)"
 Add-Report 'YOUTUBE_SWIPE_CONTROLS_COMPATIBILITY_21_39_525_ADDED=True'
+
+# Add 21.39.525 to the upstream Alternative thumbnails version list, preserving
+# its Cronet image-URL and navigation hook dependencies. The target APK probe in
+# the package builder remains mandatory before this patch enters a release APK.
+$alternativeThumbnailsPath = Join-Path $PortRoot $relativeAlternativeThumbnails
+$alternativeThumbnailsText = [IO.File]::ReadAllText($alternativeThumbnailsPath)
+if ($alternativeThumbnailsText -notmatch '"21\.39\.525"') {
+    $alternativeThumbnailsText = Replace-ExactlyOnce $alternativeThumbnailsText '            "20.40.45"' (
+        '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+    ) 'Alternative thumbnails target version'
+}
+Write-Utf8NoBom $alternativeThumbnailsPath $alternativeThumbnailsText
+foreach ($requiredMarker in @(
+    '"21.39.525"',
+    'cronetImageURLHookPatch',
+    'navigationBarHookPatch',
+    'addImageURLHook',
+    'addImageURLSuccessCallbackHook',
+    'addImageURLErrorCallbackHook'
+)) {
+    if (-not $alternativeThumbnailsText.Contains($requiredMarker)) {
+        throw "Alternative thumbnails source is missing required target/dependency marker: $requiredMarker"
+    }
+}
+Add-Report "ALTERNATIVE_THUMBNAILS_PATCH_SOURCE=$relativeAlternativeThumbnails"
+Add-Report "ALTERNATIVE_THUMBNAILS_PATCH_SOURCE_SHA256=$(Get-Hash $alternativeThumbnailsPath)"
+Add-Report 'ALTERNATIVE_THUMBNAILS_COMPATIBILITY_21_39_525_ADDED=True'
+Add-Report 'ALTERNATIVE_THUMBNAILS_CRONET_AND_NAVIGATION_DEPENDENCIES_VERIFIED=True'
 
 # YouTube 21.39.525 now returns android.net.Uri.Builder from the player request
 # URL factory. Retain the legacy String fingerprint and add a precise Builder
@@ -723,7 +753,7 @@ $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=a
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_BEGIN'
 Add-Report $sourceStatus
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_END'
-foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch)) {
+foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails)) {
     if (-not $sourceStatus.Contains($relative.Replace('\','/'))) {
         throw "Expected restored/ported source file is not dirty in isolated worktree: $relative"
     }
@@ -739,6 +769,12 @@ Add-Report 'RESTORED_LONG_PATH_BASELINE_FILES_VERIFIED=True'
 if ($ValidateOnly) {
     $validatedFingerprintsText = [IO.File]::ReadAllText($fingerprintsPath)
     $validatedSpoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
+    $validatedAlternativeThumbnailsText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeAlternativeThumbnails))
+    foreach ($requiredMarker in @('"21.39.525"','cronetImageURLHookPatch','navigationBarHookPatch','addImageURLHook','addImageURLSuccessCallbackHook','addImageURLErrorCallbackHook')) {
+        if (-not $validatedAlternativeThumbnailsText.Contains($requiredMarker)) {
+            throw "ValidateOnly: Alternative thumbnails is missing target/dependency marker: $requiredMarker"
+        }
+    }
     $validatedSettingsText = [IO.File]::ReadAllText($gradleSettingsPath)
     if (-not $validatedSettingsText.Contains('create<org.gradle.authentication.http.BasicAuthentication>("basic")') -or
         -not $validatedSettingsText.Contains('credentials(PasswordCredentials::class)')) {
@@ -807,6 +843,8 @@ if ($ValidateOnly) {
     Add-Report 'MEDIA_DATA_SOURCE_DYNAMIC_FIELD_MAPPING_SOURCE_CHECK=PASS'
     Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_FINGERPRINT_SOURCE_CHECK=PASS'
     Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_STRICT_HOOK_SOURCE_CHECK=PASS'
+    Add-Report 'ALTERNATIVE_THUMBNAILS_TARGET_COMPATIBILITY_SOURCE_CHECK=PASS'
+    Add-Report 'ALTERNATIVE_THUMBNAILS_REQUIRED_HOOKS_SOURCE_CHECK=PASS'
     Add-Report 'SOURCE_PATCH_COMPATIBILITY_VALIDATION=PASS'
     Add-Report 'SOURCE_PATCH_BUILD_SKIPPED=True'
     [IO.File]::WriteAllLines($reportPath,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
