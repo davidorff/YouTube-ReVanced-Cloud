@@ -294,7 +294,8 @@ try {
         $cancelMethod = [Environment]::NewLine + [Environment]::NewLine + ($cancelMethodLines -join [Environment]::NewLine)
         $insertAt = $dispatchMethodMatch.Index + $dispatchMethodMatch.Length
         $prefix = $swipeHostText.Substring(0, $insertAt)
-        $prefix = [regex]::Replace($prefix, '(?m)^(    \})[ \t]*
+        $prefix = [regex]::Replace($prefix, '(?m)^(    \})[ \t]*\r?$', '$1')
+        $swipeHostText = $prefix + $cancelMethod + $swipeHostText.Substring($insertAt)
         Write-Utf8NoBom $swipeHostPath $swipeHostText
         Write-Log "SOURCE_UPDATED=$RelativeSwipeHostActivity API=cancelTouchGestures(MotionEvent)"
     } else {
