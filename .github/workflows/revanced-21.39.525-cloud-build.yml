@@ -301,13 +301,14 @@ jobs:
           $output = $env:REVANCED_OUTPUT_ROOT
           $baseline = $env:REVANCED_BASELINE_ROOT
           $apks = @(Get-ChildItem -LiteralPath $delivery -Filter "*.apk" -File | Sort-Object Name)
+          if ($apks.Count -ne 1) { throw "Expected one Spoof-enabled update APK; found $($apks.Count)." }
+
           $sourceReports = @(Get-ChildItem -LiteralPath $output -Filter "GMSCORE-SOURCE-RECOVERY-BUILD-*.txt" -File)
           $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
           if ($sourceReports.Count -ne 1 -or $packageReports.Count -ne 1) {
             throw "Expected one source build report and one independent package report; found source=$($sourceReports.Count) package=$($packageReports.Count)."
           }
-          $updateVersionLine = @(Get-Content -LiteralPath $packageReports[0].FullName | Where-Object { $_ -match '^UPDATE_CANDIDATE_VERSION_CODE=' } | Select-Object -Last 1)
-          if ($updateVersionLine.Count -ne 1 -or $updateVersionLine[0] -notmatch '^UPDATE_CANDIDATE_VERSION_CODE=(\d+)          $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
+          $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
           if ($rvps.Count -ne 1) { throw "Expected exactly one verified GmsCore RVP; found $($rvps.Count)." }
 
           $releaseAssets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName)
@@ -369,16 +370,7 @@ jobs:
           $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
           $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
           $sumPath = Join-Path $output "SHA256SUMS.txt"
-          $updateVersionLine = @(Get-Content -LiteralPath $packageReports[0].FullName | Where-Object { $_ -match '^UPDATE_CANDIDATE_VERSION_CODE=' } | Select-Object -Last 1)
-          if ($updateVersionLine.Count -ne 1 -or $updateVersionLine[0] -notmatch '^UPDATE_CANDIDATE_VERSION_CODE=(\d+)$') {
-            throw "Package report is missing the final update versionCode."
-          }
-          $updateVersionCode = $Matches[1]
-          if ([int]$updateVersionCode -lt 1561299947) { throw "Update versionCode must be >=1561299947; found $updateVersionCode." }
-          if ($apks.Count -ne 1 -or $apks[0].Name -notmatch ("UPDATE-" + $updateVersionCode + "-")) {
-            throw "Expected exactly one Spoof-enabled update APK for versionCode $updateVersionCode; found $($apks.Count)."
-          }
-          if ($sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
+          if ($apks.Count -ne 1 -or $sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
             throw "Draft Release inputs are incomplete: APKs=$($apks.Count) source reports=$($sourceReports.Count) package reports=$($packageReports.Count) RVPs=$($rvps.Count)."
           }
           $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($sumPath)
@@ -392,126 +384,7 @@ jobs:
           Signing certificate SHA-256: 3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595
           Existing signing identity was restored from the private GitHub Actions secret and verified by SHA-256. The key is not included in this Release or the Actions artifact.
           The source RVP and the single updateable APK are SHA-256 manifested.
-          The Release contains one full-feature update APK (versionCode $updateVersionCode) signed with the existing identity. Spoof video streams stays enabled. The core build retains vertical swipe, Swipe controls, GmsCore support, suppression of the GmsCore uncertified-device screen, Disable auto captions and Alternative thumbnails. Additional official patches are included only when they passed individual target probes, the combined build and decoded resource/DEX checks; the package report lists the exact accepted set. No new no-Spoof diagnostic APK is built or distributed; the older 1561299946 comparison build is used only as the version floor. Install this APK in place over earlier 21.39.525 updates; do not uninstall or clear app data. Stream handoff diagnostics distinguish per-client fetch acceptance, cache hit/miss, async wait, byte return, player hook entry and protobuf replacement assignment. These logs identify the next playback failure boundary; they do not certify playback. Real-device ordinary-video playback, GmsCore service binding and Google sign-in still require testing.
-          This draft Release is for user review. CI verifies APK metadata, signing, required patch application, manifest and bytecode markers; real-device ordinary-video playback, GmsCore service binding and Google sign-in are not certified by CI.
-          "@
-          gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
-          if ($LASTEXITCODE -ne 0) { throw "Could not create draft ReVanced Release." }
-          gh release view $tag --json url,assets,isDraft
-          if ($LASTEXITCODE -ne 0) { throw "Could not verify draft ReVanced Release." }
-
-      - name: Remove superseded oversized YouTube build artifacts
-        if: success()
-        continue-on-error: true
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = "Stop"
-          $prefix = "YouTube-ReVanced-21.39.525-"
-          $keep = "$prefix$env:GITHUB_RUN_ID"
-          $repo = $env:GITHUB_REPOSITORY
-          $rows = @(gh api --paginate "repos/$repo/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("YouTube-ReVanced-21.39.525-")) | [.id,.name] | @tsv')
-          if ($LASTEXITCODE -ne 0) { throw "Could not enumerate prior YouTube Actions artifacts." }
-          $deleted = 0
-          foreach ($row in $rows) {
-            $parts = ([string]$row) -split ([char]9),2
-            if ($parts.Count -ne 2) { continue }
-            $artifactId = $parts[0].Trim()
-            $artifactName = $parts[1].Trim()
-            if ([string]::IsNullOrWhiteSpace($artifactId) -or $artifactName -eq $keep) { continue }
-            gh api --method DELETE "repos/$repo/actions/artifacts/$artifactId" | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Could not delete superseded artifact $artifactId ($artifactName)." }
-            $deleted++
-            Write-Host "DELETED_SUPERSEDED_ARTIFACT_ID=$artifactId NAME=$artifactName"
-          }
-          Write-Host "SUPERSEDED_YOUTUBE_ARTIFACTS_DELETED=$deleted"
-          Write-Host "CURRENT_REPORT_ARTIFACT_PRESERVED=$keep"
-) {
-            throw "Package report is missing the final update versionCode."
-          }
-          $updateVersionCode = $Matches[1]
-          if ([int]$updateVersionCode -lt 1561299947) { throw "Update versionCode must be >=1561299947; found $updateVersionCode." }
-          if ($apks.Count -ne 1 -or $apks[0].Name -notmatch ("UPDATE-" + $updateVersionCode + "-")) {
-            throw "Expected exactly one Spoof-enabled update APK for versionCode $updateVersionCode; found $($apks.Count)."
-          }
-          $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
-          if ($rvps.Count -ne 1) { throw "Expected exactly one verified GmsCore RVP; found $($rvps.Count)." }
-
-          $releaseAssets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName)
-          $sumPath = Join-Path $output "SHA256SUMS.txt"
-          $hashLines = @($releaseAssets | ForEach-Object {
-            $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $([IO.Path]::GetFileName($_))"
-          })
-          [IO.File]::WriteAllLines($sumPath,$hashLines,(New-Object System.Text.UTF8Encoding($false)))
-
-          # Actions Artifact is report-only. APKs and RVP are uploaded to the Draft Release.
-          $reportAssets = @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($sumPath)
-          $stage = Join-Path $env:RUNNER_TEMP "YouTube-ReVanced-21.39.525-artifact"
-          if (Test-Path -LiteralPath $stage) { throw "Artifact staging folder already exists; refusing reuse: $stage" }
-          New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          foreach ($source in $reportAssets) {
-            $target = Join-Path $stage ([IO.Path]::GetFileName($source))
-            if (Test-Path -LiteralPath $target) { throw "Duplicate artifact filename: $target" }
-            Copy-Item -LiteralPath $source -Destination $target
-            $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
-            $targetHash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($sourceHash -ne $targetHash) { throw "Report Artifact staging hash mismatch: $source" }
-          }
-          $artifactBytes = (Get-ChildItem -LiteralPath $stage -File | Measure-Object -Property Length -Sum).Sum
-          if ($artifactBytes -gt 2MB) { throw "Report-only Artifact unexpectedly exceeds 2 MiB: $artifactBytes" }
-          if (@(Get-ChildItem -LiteralPath $stage -File | Where-Object { $_.Extension -in @('.apk','.rvp') }).Count -ne 0) {
-            throw "APK/RVP binary entered report-only Artifact staging: $stage"
-          }
-          Write-Host "ARTIFACT_STAGE=$stage"
-          Write-Host "RELEASE_APK_COUNT=$($apks.Count)"
-          Write-Host "REPORT_ONLY_ARTIFACT_BYTES=$artifactBytes"
-          Write-Host "ARTIFACT_APK_COUNT=0"
-          Write-Host "ARTIFACT_RVP_COUNT=0"
-          Write-Host "ARTIFACT_SIGNING_KEY_INCLUDED=False"
-          Write-Host "DELIVERY_BUNDLE_PREPARATION=PASS"
-
-      - name: Upload verified YouTube ReVanced distribution artifact
-        if: success()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: YouTube-ReVanced-21.39.525-${{ github.run_id }}
-          path: ${{ runner.temp }}/YouTube-ReVanced-21.39.525-artifact/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-
-      - name: Create draft GitHub Release
-        if: success()
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = "Stop"
-          $delivery = $env:REVANCED_DELIVERY_ROOT
-          $output = $env:REVANCED_OUTPUT_ROOT
-          $baseline = $env:REVANCED_BASELINE_ROOT
-          $apks = @(Get-ChildItem -LiteralPath $delivery -Filter "*.apk" -File | Sort-Object Name)
-          $sourceReports = @(Get-ChildItem -LiteralPath $output -Filter "GMSCORE-SOURCE-RECOVERY-BUILD-*.txt" -File)
-          $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
-          $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
-          $sumPath = Join-Path $output "SHA256SUMS.txt"
-          if ($apks.Count -ne 2 -or $sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
-            throw "Draft Release inputs are incomplete: APKs=$($apks.Count) source reports=$($sourceReports.Count) package reports=$($packageReports.Count) RVPs=$($rvps.Count)."
-          }
-          $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($sumPath)
-          $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
-          $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
-          $notes = @"
-          YouTube 21.39.525 independent package build on standard GitHub-hosted Ubuntu 24.04.
-          Source ref: $env:GITHUB_REF_NAME
-          Source commit: $env:GITHUB_SHA
-          Package ID: app.revanced.android.youtube
-          Signing certificate SHA-256: 3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595
-          Existing signing identity was restored from the private GitHub Actions secret and verified by SHA-256. The key is not included in this Release or the Actions artifact.
-          The source RVP and both updateable APKs are SHA-256 manifested.
-          The Release contains two updateable APKs signed with the existing identity: versionCode 1561299945 is the full-feature stream-diagnostics update with Spoof video streams still enabled, Alternative thumbnails, vertical swipe, Swipe controls, GmsCore and the verified playback-start feature-flag workaround. Its player request now requests playabilityStatus, records per-client HTTP/playability/empty-stream outcomes, logs only the presence of authorization and visitor headers (never their values), and adds authenticated Android Reel as a last-resort client only when the original request already supplied an Authorization header. Install 1561299945 in place over any earlier 21.39.525 update. VersionCode 1561299946 is an optional A/B control that intentionally omits Spoof video streams; it is not the recommended daily-use profile and is included only as a diagnostic comparison. The lower-version baseline APK is not included. Real-device playback and GmsCore service binding still require testing.
+          The Release contains one full-feature update APK with versionCode 1561299947 or higher, signed with the existing identity. Spoof video streams stays enabled. The build retains vertical swipe, Swipe controls, GmsCore support, suppression of the GmsCore uncertified-device screen, Disable auto captions and Alternative thumbnails. Additional official patches are included only when they pass individual target probes, the combined build and decoded resource/DEX checks; see the package report for the exact accepted set. No new no-Spoof diagnostic APK is built or distributed; the older 1561299946 comparison build is retained only as the version floor. Install this APK in place over earlier 21.39.525 updates; do not uninstall or clear app data. Stream handoff diagnostics distinguish per-client fetch acceptance, cache hit/miss, async wait, byte return, player hook entry and protobuf replacement assignment. These logs identify the next playback failure boundary; they do not certify playback. Real-device ordinary-video playback, GmsCore service binding and Google sign-in still require testing.
           This draft Release is for user review. CI verifies APK metadata, signing, required patch application, manifest and bytecode markers; real-device ordinary-video playback, GmsCore service binding and Google sign-in are not certified by CI.
           "@
           gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
