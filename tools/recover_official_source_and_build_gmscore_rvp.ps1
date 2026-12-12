@@ -337,6 +337,73 @@ $relativeSharedSpoofExtension = 'extensions/shared/library/src/main/java/app/rev
 $sharedSpoofExtensionPath = Join-Path $PortRoot $relativeSharedSpoofExtension
 $sharedSpoofExtensionText = [IO.File]::ReadAllText($sharedSpoofExtensionPath)
 
+# Instrument cache lookup, asynchronous completion and returned replacement bytes.
+if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
+    $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+                StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);
+                if (request != null) {
+'@ @'
+                final long waitStartedAt = System.currentTimeMillis();
+                StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);
+                if (request == null) {
+                    Logger.printInfo(() -> "Spoof stream cache: miss");
+                } else {
+                    final boolean completedBeforeWait = request.fetchCompleted();
+                    Logger.printInfo(() -> "Spoof stream cache: hit futureCompletedBeforeWait=" + completedBeforeWait);
+'@ 'Instrument spoof streaming cache hit/miss'
+
+    $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+                    if (BaseSettings.DEBUG.get() && !request.fetchCompleted() && Utils.isCurrentlyOnMainThread()) {
+'@ @'
+                    if (BaseSettings.DEBUG.get() && !completedBeforeWait && Utils.isCurrentlyOnMainThread()) {
+'@ 'Use captured Future completion state'
+
+    $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+                    var stream = request.getStream();
+                    if (stream != null) {
+'@ @'
+                    var stream = request.getStream();
+                    final long waitDurationMs = System.currentTimeMillis() - waitStartedAt;
+                    if (stream == null) {
+                        final boolean completedAfterWait = request.fetchCompleted();
+                        Logger.printInfo(() -> "Spoof stream cache: result=null futureCompletedAfterWait="
+                                + completedAfterWait + " waitMs=" + waitDurationMs);
+                    } else {
+                        Logger.printInfo(() -> "Spoof stream cache: result bytes=" + stream.length
+                                + " waitMs=" + waitDurationMs);
+                    }
+                    if (stream != null) {
+'@ 'Log Future completion and returned bytes'
+    Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
+}
+
+if (-not $sharedSpoofExtensionText.Contains('logStreamingDataApplied()')) {
+    $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+    /**
+     * Injection point.
+     * Called after {@link #getStreamingData(String)}.
+'@ @'
+    public static void logStreamingDataHook() {
+        Logger.printInfo(() -> "Spoof stream replacement hook: reached");
+    }
+
+    public static void logStreamingDataApplied() {
+        Logger.printInfo(() -> "Spoof stream replacement: applied");
+    }
+
+    /**
+     * Injection point.
+     * Called after {@link #getStreamingData(String)}.
+'@ 'Add replacement hook entry and protobuf-applied log methods'
+    Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
+}
+
+foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
+    if (-not $sharedSpoofExtensionText.Contains($marker)) { throw "Missing cache/hook diagnostic marker: $marker" }
+}
+Add-Report 'SPOOF_STREAM_CACHE_HOOK_SOURCE_CHECK=PASS'
+Add-Report 'SPOOF_STREAM_CACHE_WAIT_DIAGNOSTICS=VERIFIED'
+
 $relativeStreamingDataRequest = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
 $streamingDataRequestPath = Join-Path $PortRoot $relativeStreamingDataRequest
 $streamingDataRequestText = [IO.File]::ReadAllText($streamingDataRequestPath)
