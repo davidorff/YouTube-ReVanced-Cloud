@@ -154,3 +154,36 @@ Not yet completed:
 4. Only after those checks, ask the user to install the exact 1561299937 update over DIAG5 (no uninstall/data clearing), and test app launch, captions toggle, brightness/volume gestures, and vertical next/previous swipe.
 5. After first valid build checkpoint, port further high-value settings one feature at a time: audit each official patch's target fingerprints/resources/defaults, add a narrowly scoped version compatibility only with matching evidence, and add APK decode assertions. Never add unimplemented menu placeholders.
 6. Keep this file updated at each build milestone. Use this file as the source of truth in a new conversation instead of pasting long logs.
+
+## 9. Expanded reference inventory and previous full-profile attempt
+
+A deeper reference audit of the saved 21.10.496-vs-stock-21.39.525 analysis branch found 272 unique `revanced_*` setting keys in the reference extension excerpt. This is a key inventory, not a claim that all 272 need independent patches; many keys are sub-options of hide-component, Shorts, player, swipe, and seekbar groups.
+
+RVP catalog audit from successful base job #16:
+- 327 total catalog entries.
+- 62 ordinary YouTube-package patch entries.
+- 58 of those YouTube patches reported incompatible with 21.39.525 (their listed versions end at 20.40.45, with one older range beginning 19.47.53).
+- The target-compatible set explicitly included Vertical video swipe, Disable auto captions, GmsCore support and Spoof video streams.
+- The separate current work branch now adds 21.39.525 to official Swipe controls patch compatibility; actual patch success still needs the #27 APK build and bytecode gate.
+
+Prior isolated full-settings branch:
+- Branch: `work/revanced-21.39.525-full-settings-port-20261212`
+- Commit: `9f3b3af7ae64c78073fb608066f831f78da377a8` (profile change), followed by `06b67041cff96c6fd019627dfa0de76299349a46`.
+- Its default-enabled full-profile update produced an APK file in the runner, but the validation stopped because `Swipe controls` was incompatible with 21.39.525 at that time.
+- That run's log showed 7 succeeded patches: Change version code, Disable auto captions, GmsCore support, Spoof video streams, Suppress GmsCore uncertified-device screen, Vertical video swipe and Change package name. It showed 58 YouTube patches incompatible; it did not show a ReVanced patch failure. It stopped because the script incorrectly required Swipe controls success even though the patch was not yet version-enabled.
+- Current branch has since ported the Swipe controls compatibility list and fixed the custom vertical-swipe dispatch fingerprint interaction. Consider returning the *update candidate* to the full default-enabled compatible official patch profile after #27 proves the narrower explicit selection, keeping the two previously excluded patches disabled: Hide player overlay buttons and Account credentials invalid text.
+
+Important candidate next steps after #27:
+1. Check that Swipe controls is explicitly reported successful and that the APK decode verifies the host class and all 16 settings resource markers.
+2. For the next increment after 1561299937, use versionCode 1561299938; update the script's reserved previous update version accordingly.
+3. Prioritize a real Ads page feature. Official Video ads patch is a relatively focused candidate: it adds `revanced_hide_video_ads`, hooks the player video-ad loader and applies an OS-name hook to the Reel endpoint. Its last declared compatible version is 20.40.45; do not enable it without a narrowly scoped 21.39.525 compatibility test and a successful patch-application gate.
+4. Then evaluate Hide ads, SponsorBlock, Return YouTube Dislike, Shorts, Seekbar, Video quality and Playback speed in separate target-fingerprint tests. Version-list edits alone do not prove compatibility.
+5. Maintain a feature/key inventory mapping every reference preference to its owning patch, resource, default, runtime hook and verification result. Never count a visible XML preference as a completed feature without its runtime path.
+
+## 10. Latest checkpoint
+
+- Clean build script commit: `3d95631cfb17a7a6626ff3446c8ea75e868afb87`.
+- Current Cloud run #27: `48955713487`, job `150573099035`.
+- URL: https://github.com/davidorff/YouTube-ReVanced-Cloud/actions/runs/48955713487
+- Last checked: Steps 1–8 succeeded; Step 9 (independent APK and same-signer update candidate build) was in progress; delivery bundle, artifact upload and Draft Release had not yet started.
+- Run #27 must be checked before starting a duplicate build.
