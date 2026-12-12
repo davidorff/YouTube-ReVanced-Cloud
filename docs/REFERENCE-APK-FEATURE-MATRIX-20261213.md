@@ -6,8 +6,8 @@ Generated: 2026-12-13 (Asia/Seoul)
 
 - Target stock APK: YouTube 21.39.525, versionCode `1561299928`, package `com.google.android.youtube`; SHA-256 `6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807`.
 - Reference ReVanced APK: `YouTube_ReVanced_v21.10.496_(1561059358)`; SHA-256 `fe7746549c2f6c42823c3cf7586aaa15091ddc4dc65b9cd3f13059fed29df72a`.
-- 9945 update APK: versionCode `1561299945`; SHA-256 `29f863c2738171e8fd9e04cef5c4e158975c95f0478701d0acf124a205dcd125`.
-- 9945 source branch / commit: `work/revanced-settings-21.39.525-20261212` / `60b73251fd458bfab6d9194cda4380313c80c5a2`.
+- 9947 update APK: versionCode `1561299947`; Actions #64 / `49016253471`, branch `work/revanced-full-feature-ports-20261213`, commit `a258c005d5a7a7def711764327cb62341a999bdd`. [Draft Release](https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-d2c9b7912874b661c533).
+- Historical 9945 APK: versionCode `1561299945`; SHA-256 `29f863c2738171e8fd9e04cef5c4e158975c95f0478701d0acf124a205dcd125`.
 - Official patch source pin: `jleider/revanced-patches@5590017e457db37e5eddd69c8f8efc465da87155`.
 - This inventory uses the already committed APK decompilation / resource comparison in `davidorff/youtube-apk-compare` branch `work/revanced-21.39.525-reference-audit-20261208`, report file `.analysis/revanced-v21.10.496-vs-stock-v21.39.525/reference-relevant-source-excerpts.md` (blob `e5a325882f83bc8d14fd030e6ad65ebb7cf60664`). The reference APK binary itself was not re-downloaded during this turn; the static analysis report already in the repository was used.
 
@@ -17,7 +17,7 @@ The decompiled reference `Settings.java` contains **187 public static setting de
 
 ## Feature comparison
 
-| Feature family | Reference settings | 9945 status | 21.39.525 assessment / next action |
+| Feature family | Reference settings | 9947 status | 21.39.525 assessment / next action |
 |---|---:|---|---|
 | Vertical next/previous video swipe | implementation-specific | **Device confirmed** | Protect existing early-touch capture and host gesture-cancel path; mandatory regression test. |
 | Swipe controls (brightness / volume / overlay) | 16 | **Build + DEX checked** | Patch applied; verify all toggles and gestures on device. |
@@ -25,19 +25,19 @@ The decompiled reference `Settings.java` contains **187 public static setting de
 | Spoof video streams | settings + client/AV1 options | **Build applied; playback unstable** | Keep enabled. Add hook/cache/wait/protobuf replacement instrumentation; no client-only workaround. |
 | GmsCore support | not represented by this Settings.java group | **Build + manifest checked** | Verify service binding, Google sign-in and app startup on device. |
 | Alternative thumbnails / DeArrow / stills | 9 | **Build + DEX/resource markers checked** | Runtime provider requests and each location mode still need device validation. |
-| Custom playback speed | 8 | **Not in 9945** | No explicit target version cap in pinned source; first isolated probe. |
-| Advanced video quality menu | subset of video quality | **Not in 9945** | No explicit target version cap in pinned source; isolated probe. |
-| Tap-to-seek / slide-to-seek / disable precise seek / hide seekbar | 7 seekbar settings | **Not in 9945** | No explicit target version cap on these individual patch files; fingerprint probes then combined build. |
-| Seekbar color | seekbar settings | **Not in 9945** | No explicit target version cap in file, but depends on target color hooks; isolated probe. |
-| SponsorBlock | 5 settings + dynamic categories | **Not in 9945** | Official patch explicitly caps compatibility at 20.40.45; needs target fingerprints and integration port. |
-| Return YouTube Dislike | 6 | **Not in 9945** | Official patch explicitly caps compatibility at 20.40.45; needs player-response / Litho hook port. |
-| Miniplayer | 10 | **Not in 9945** | Official patch explicitly caps compatibility at 20.40.45; needs target resource and player layout port. |
-| Hide ads / feed / player / settings items | 63 | **Not in 9945** | Large family; exact target Litho filters, resource IDs and engagement hooks must be ported; no menu-only placeholders. |
-| Shorts controls, player modes, autoplay and hide options | 7 primary + shared `HIDE_*` options | **Not in 9945** | Port as grouped features; verify normal player and Shorts separately. |
-| Default/remember video quality and codec controls | 10 | **Not in 9945** | Base Video quality patch has explicit compatibility cap 20.40.45; target-specific port needed. |
-| Base playback-speed patch | 8 | **Not in 9945** | Base Playback speed patch has explicit compatibility cap 20.40.45; target-specific port needed. |
-| URL copy, external browser/downloader, loop video | 10 | **Not in 9945** | Evaluate independent patches and dependencies; preserve user data/defaults. |
-| Appearance, start page, form factor, haptics and miscellaneous settings | remaining families | **Not in 9945** | Port only after fingerprints/resources/runtime behavior are verified. |
+| Custom playback speed | 8 | **Not in 9947** | Correct selector is parent `Playback speed`, which includes custom/remember/default speed and the speed button. Parent cap is 20.40.45; target-specific method fingerprint port required. |
+| Advanced video quality menu | subset of video quality | **Not in 9947** | Correct selector is parent `Video quality`; it bundles the advanced menu, remember/default quality and dialog-button dependencies. Parent cap is 20.40.45; target-specific DEX/resource port required. |
+| Tap-to-seek / slide-to-seek / disable precise seek / hide seekbar | 7 seekbar settings | **Not in 9947** | Correct selector is parent `Seekbar`, which bundles all four child hooks. Parent cap is 20.40.45; port as a feature family. |
+| Seekbar color | seekbar settings | **Not in 9947** | `SeekbarColorPatch` is a dependency of parent `Theme`; port shared Litho color hooks, resource mapping and target seekbar color fingerprints together. Parent cap is 20.40.45. |
+| SponsorBlock | 5 settings + dynamic categories | **Not in 9947** | Official patch explicitly caps compatibility at 20.40.45; needs target fingerprints and integration port. |
+| Return YouTube Dislike | 6 | **Not in 9947** | Official patch explicitly caps compatibility at 20.40.45; needs player-response / Litho hook port. |
+| Miniplayer | 10 | **Not in 9947** | Official patch explicitly caps compatibility at 20.40.45; needs target resource and player layout port. |
+| Hide ads / feed / player / settings items | 63 | **Not in 9947** | Large family; exact target Litho filters, resource IDs and engagement hooks must be ported; no menu-only placeholders. |
+| Shorts controls, player modes, autoplay and hide options | 7 primary + shared `HIDE_*` options | **Not in 9947** | Port as grouped features; verify normal player and Shorts separately. |
+| Default/remember video quality and codec controls | 10 | **Not in 9947** | Base Video quality patch has explicit compatibility cap 20.40.45; target-specific port needed. |
+| Base playback-speed patch | 8 | **Not in 9947** | Base Playback speed patch has explicit compatibility cap 20.40.45; target-specific port needed. |
+| URL copy, external browser/downloader, loop video | 10 | **Not in 9947** | Evaluate independent patches and dependencies; preserve user data/defaults. |
+| Appearance, start page, form factor, haptics and miscellaneous settings | remaining families | **Not in 9947** | Port only after fingerprints/resources/runtime behavior are verified. |
 
 ## Complete Settings.java declaration inventory
 
@@ -115,21 +115,20 @@ The pinned official source explicitly lists supported YouTube versions only thro
 - Base Video quality — `.../video/quality/VideoQualityPatch.kt` (SHA `eac5428f971955a4254722de4364d61977982f82`).
 - Hide ads — `.../ad/general/HideAdsPatch.kt` (SHA `c9239da9baa92187b20b7b743b8fd97a2678b266`).
 
-### Conservative first probe set — no explicit 21.39.525 cap in the individual patch file
+### Correct group-level probe selectors
 
-- Custom playback speed — SHA `606c78c458c7b2f99986ad0dfbf1ea75d9a05e2e`.
-- Advanced video quality menu — SHA `77ac486946e4c85d90fcdb3c42326cc8fd904fe4`.
-- Enable tap to seek — SHA `d96878c6801f80c4d583d48ff35e267d98ff70d1`.
-- Enable slide to seek — SHA `560de817b4857ea0d916e6a03fab241bd3a2674d`.
-- Disable precise seeking gesture — SHA `18af02c1e24a9cc82dfa53f1e2f56f5c7970e143`.
-- Hide seekbar — SHA `185ef9385cc85ac0a9b0a6a366c28c6035b43c3e`.
-- Seekbar color — SHA `6709ae898d6f47fd015e32a63de099fcaae06f0b`.
+The earlier seven candidate names were child features, not independent top-level selectors. Their `REJECTED` results are invalid compatibility findings. The pinned official source defines:
 
-“No explicit compatibility cap” does **not** mean compatible. Each will be tested independently against the 21.39.525 stock APK; only a successful isolated apply proceeds to a combined integration build, followed by DEX/resource validation. A failure means inspect and port the fingerprint; do not override it blindly.
+- `Playback speed` — parent SHA `16b54823e2beb10c4f14e59e52e1be030764df8e`; includes custom-speed SHA `606c78c458c7b2f99986ad0dfbf1ea75d9a05e2e`, remember-speed and speed-button dependencies.
+- `Video quality` — parent SHA `eac5428f971955a4254722de4364d61977982f82`; includes advanced-menu SHA `77ac486946e4c85d90fcdb3c42326cc8fd904fe4`, remember-quality, premium-quality and dialog-button dependencies.
+- `Seekbar` — parent SHA `934442eeaff33f7f94038e84cc01ebfdbe66d245`; includes tap-to-seek, slide-to-seek, disable-precise-seek and hide-seekbar dependencies.
+- `Theme` — parent SHA `87a40c54dc0402c21d5977eb9c805a3156908dbc`; depends on `SeekbarColorPatch` SHA `6709ae898d6f47fd015e32a63de099fcaae06f0b` and shared Litho color hooks.
 
-## 9945 confirmed patch/build scope
+All four parent groups are capped at 20.40.45 in the pinned upstream source. A target port is required; do not simply add 21.39.525 to `compatibleWith`. The corrected builder loads these exact selectors from the reusable profile. A selector blocked before patch application is reported as requiring a compatibility/port review, not as a fingerprint mismatch or proof that its child feature is incompatible.
 
-The 9945 Actions #56 run succeeded and build log confirms application of:
+## 9947 confirmed patch/build scope
+
+The 9947 Actions #64 run (`49016253471`) succeeded and build log confirms application of:
 
 - Vertical video swipe
 - Disable auto captions
@@ -155,13 +154,13 @@ Official source path:
 6. The parsed `streamingData` field must be assigned into the original response.
 7. Only after that does the player consume media URLs and request/decode audio/video.
 
-The 9945 `Spoof stream accepted` event proves step 3 only. It does **not** prove steps 4–7. New diagnostics will record hook entry, cache hit/miss, Future completion before wait, wait duration, returned bytes/null result, and the post-`iput-object` confirmation. No Authorization/Visitor ID values or media URLs should be logged.
+The 9947 `Spoof stream accepted` event proves step 3 only. It does **not** prove steps 4–7. 9947 source instrumentation records hook entry, cache hit/miss, Future completion before wait, wait duration, returned bytes/null result, and the post-`iput-object` confirmation. A real device trace is still required to locate the actual runtime failure stage. No Authorization/Visitor ID values or media URLs should be logged.
 
 ## Protected constraints
 
 - Keep vertical swipe, GmsCore and Spoof video streams enabled.
 - Preserve the user-modified AutoCaptions source and all prior custom port overlays.
 - Keep package `app.revanced.android.youtube`, GmsCore `app.revanced.android.gms`, existing signing identity, and in-place data-preserving updates.
-- Next full-feature update versionCode must be **1561299947 or greater**; do not create another no-Spoof daily-use candidate.
+- Next full-feature update versionCode must be **1561299948 or greater**; do not create another no-Spoof daily-use candidate.
 - No Anddea/Morphe/RVX patch borrowing.
 - A patch is complete only after source, resources, hooks, bytecode and real-device runtime checks.

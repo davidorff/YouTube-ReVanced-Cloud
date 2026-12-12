@@ -1,0 +1,268 @@
+{
+  "schema_version": 1,
+  "profile_id": "youtube-21.39.525-daily-use-full",
+  "created_date": "2026-12-13",
+  "target": {
+    "youtube_version": "21.39.525",
+    "stock_version_code": "1561299928",
+    "stock_package": "com.google.android.youtube",
+    "revanced_package": "app.revanced.android.youtube",
+    "gmscore_package": "app.revanced.android.gms",
+    "stock_apk_sha256": "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807"
+  },
+  "reference": {
+    "apk_name": "YouTube_ReVanced_v21.10.496_(1561059358)",
+    "version_code": "1561059358",
+    "apk_sha256": "fe7746549c2f6c42823c3cf7586aaa15091ddc4dc65b9cd3f13059fed29df72a"
+  },
+  "upstream": {
+    "repository": "jleider/revanced-patches",
+    "commit": "5590017e457db37e5eddd69c8f8efc465da87155",
+    "policy": "Use pinned official source first; do not import Anddea, Morphe or RVX patches."
+  },
+  "current_baseline": {
+    "branch": "work/revanced-full-feature-ports-20261213",
+    "head": "a258c005d5a7a7def711764327cb62341a999bdd",
+    "actions_run_number": 64,
+    "actions_run_id": "49016253471",
+    "apk_version_code": "1561299947",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-d2c9b7912874b661c533",
+    "build_result": "success",
+    "device_playback_result": "known_unresolved"
+  },
+  "update_version_policy": {
+    "current_highest_daily_use_version_code": "1561299947",
+    "minimum_next_update_version_code": "1561299948",
+    "minimum_installed_version_code_for_builder": "1561299947",
+    "previous_full_feature_update_version_code": "1561299947",
+    "update_strategy": "in_place_update_only",
+    "uninstall_or_clear_data": false
+  },
+  "identity_and_preservation": {
+    "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
+    "signing_keystore_sha256": "e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa518bdfa03e3f",
+    "preserve_vertical_video_swipe": true,
+    "preserve_spoof_video_streams_enabled": true,
+    "preserve_auto_captions_user_patch": true,
+    "preserve_user_source_modifications": true,
+    "preserve_app_data": true
+  },
+  "features_in_9947": [
+    {
+      "id": "vertical_video_swipe",
+      "selector": "Vertical video swipe",
+      "status": "device_confirmed",
+      "regression_required": true,
+      "source_files": [
+        "patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt",
+        "patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java",
+        "patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml"
+      ]
+    },
+    {
+      "id": "swipe_controls",
+      "selector": "Swipe controls",
+      "status": "build_and_dex_checked_device_pending",
+      "regression_required": true
+    },
+    {
+      "id": "disable_auto_captions",
+      "selector": "Disable auto captions",
+      "status": "built_user_source_preserved_device_pending",
+      "protected_source": "patches/src/main/kotlin/app/revanced/patches/youtube/layout/autocaptions/AutoCaptionsPatch.kt",
+      "regression_required": true
+    },
+    {
+      "id": "gmscore",
+      "selector": "GmsCore support",
+      "status": "build_and_manifest_checked_device_pending",
+      "regression_required": true
+    },
+    {
+      "id": "spoof_video_streams",
+      "selector": "Spoof video streams",
+      "status": "built_playback_unstable",
+      "must_remain_enabled": true,
+      "regression_required": true
+    },
+    {
+      "id": "alternative_thumbnails",
+      "selector": "Alternative thumbnails",
+      "status": "build_dex_resource_checked_runtime_pending",
+      "regression_required": true
+    },
+    {
+      "id": "suppress_gmscore_uncertified_screen",
+      "selector": "Suppress GmsCore uncertified-device screen",
+      "status": "built_device_pending",
+      "regression_required": true
+    }
+  ],
+  "isolated_probe_groups": [
+    {
+      "id": "playback_speed",
+      "selector": "Playback speed",
+      "feature_scope": [
+        "custom speeds",
+        "default speed",
+        "remember speed",
+        "speed dialog button"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt",
+      "top_level_blob_sha": "16b54823e2beb10c4f14e59e52e1be030764df8e",
+      "dependency_sources": [
+        {
+          "path": "patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt",
+          "blob_sha": "606c78c458c7b2f99986ad0dfbf1ea75d9a05e2e"
+        }
+      ],
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Port target method fingerprints and all dependent hooks; do not only append 21.39.525 to the compatibility list."
+    },
+    {
+      "id": "video_quality",
+      "selector": "Video quality",
+      "feature_scope": [
+        "advanced quality menu",
+        "default quality",
+        "remember quality",
+        "quality dialog button",
+        "codec options where available"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt",
+      "top_level_blob_sha": "eac5428f971955a4254722de4364d61977982f82",
+      "dependency_sources": [
+        {
+          "path": "patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/AdvancedVideoQualityMenuPatch.kt",
+          "blob_sha": "77ac486946e4c85d90fcdb3c42326cc8fd904fe4"
+        }
+      ],
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Port target DEX/resource mappings and dependency hooks; do not force-apply the capped parent patch."
+    },
+    {
+      "id": "seekbar",
+      "selector": "Seekbar",
+      "feature_scope": [
+        "tap to seek",
+        "slide to seek",
+        "disable precise seek gesture",
+        "hide seekbar"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/SeekbarPatch.kt",
+      "top_level_blob_sha": "934442eeaff33f7f94038e84cc01ebfdbe66d245",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Port parent group and dependent hooks as one feature family."
+    },
+    {
+      "id": "theme_and_seekbar_color",
+      "selector": "Theme",
+      "feature_scope": [
+        "seekbar custom colors",
+        "theme/background customization"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/layout/theme/ThemePatch.kt",
+      "top_level_blob_sha": "87a40c54dc0402c21d5977eb9c805a3156908dbc",
+      "dependency_sources": [
+        {
+          "path": "patches/src/main/kotlin/app/revanced/patches/youtube/layout/seekbar/SeekbarColorPatch.kt",
+          "blob_sha": "6709ae898d6f47fd015e32a63de099fcaae06f0b"
+        }
+      ],
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Port shared Litho color hooks, resource mappings and target seekbar color fingerprints together."
+    }
+  ],
+  "additional_port_targets": [
+    {
+      "id": "sponsorblock",
+      "selector": "SponsorBlock",
+      "source": "patches/src/main/kotlin/app/revanced/patches/youtube/layout/sponsorblock/SponsorBlockPatch.kt",
+      "blob_sha": "a59fda99088b1683c3a295cd1858caddc3e1d4bc",
+      "upstream_cap": "20.40.45",
+      "status": "target_port_required"
+    },
+    {
+      "id": "return_youtube_dislike",
+      "selector": "Return YouTube Dislike",
+      "source": "patches/src/main/kotlin/app/revanced/patches/youtube/layout/returnyoutubedislike/ReturnYouTubeDislikePatch.kt",
+      "blob_sha": "b216bcb201ee6f03dcc8796dc070b055aecccc18",
+      "upstream_cap": "20.40.45",
+      "status": "target_port_required"
+    },
+    {
+      "id": "miniplayer",
+      "selector": "Miniplayer",
+      "source": "patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MiniplayerPatch.kt",
+      "blob_sha": "1b6cc63117a4b4372a1d687baa3e1f2ba5813d10",
+      "upstream_cap": "20.40.45",
+      "status": "target_port_required"
+    },
+    {
+      "id": "hide_ads",
+      "selector": "Hide ads",
+      "source": "patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt",
+      "blob_sha": "c9239da9baa92187b20b7b743b8fd97a2678b266",
+      "upstream_cap": "20.40.45",
+      "status": "target_port_required"
+    }
+  ],
+  "playback_diagnostic_stages": [
+    "alternate client HTTP request and response",
+    "playability status and adaptive/video/audio format parsing",
+    "video-ID Future/cache insertion",
+    "PlayerResponse hook entry with video ID",
+    "cache lookup, Future completion, wait duration and returned bytes",
+    "protobuf streamingData assignment confirmation",
+    "actual media request and audio/video decoder startup"
+  ],
+  "acceptance_gates": {
+    "source_port": "source transformations and preserved user overlays verified",
+    "patch_application": "each selected top-level patch explicitly reports success",
+    "dex": "injected methods, fields and call sites verified in decoded DEX",
+    "resources": "all referenced resources and preference keys resolve",
+    "package_identity": "app.revanced.android.youtube",
+    "signing": "certificate matches established update identity",
+    "update": "versionCode >= 1561299948; in-place update only; app data retained",
+    "runtime": "each feature verified on a real device",
+    "playback": "ordinary videos across multiple IDs; fetch success alone is insufficient",
+    "release": "CI/static build success is not real-device runtime certification"
+  },
+  "automation_contract": {
+    "separate_official_source_from_user_overlays": true,
+    "version_specific_fingerprint_database": true,
+    "feature_dependency_graph": true,
+    "rerun_only_failed_or_changed_feature_groups": true,
+    "generate_compatibility_diff_reports": true,
+    "never_auto_accept_unverified_fingerprint_matches": true,
+    "preserve_all_previous_profile_revisions": true
+  }
+}
