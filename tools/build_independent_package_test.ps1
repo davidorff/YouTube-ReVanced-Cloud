@@ -323,6 +323,7 @@ $updateArgs = @(
     '--exclusive',
     '-e','Vertical video swipe',
     '-e','GmsCore support',
+    '-e','Suppress GmsCore uncertified-device screen',
     '-e','Spoof video streams',
     '-e','Change package name',
     '-e','Change version code',
@@ -403,7 +404,7 @@ $diagnosticPackageOnlyBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 1: PACKAG
 if ($diagnosticPackageOnlyBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticPackageOnlyApk -PathType Leaf)) {
     throw 'Launch diagnostic 1 package-only build failed.'
 }
-foreach ($patchName in @('Suppress GmsCore uncertified-device screen','Change package name','Change version code')) {
+foreach ($patchName in @('Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticPackageOnlyBuild.Text -Context 'LAUNCH_DIAG_PACKAGE_ONLY'
 }
 $diag1Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 1 METADATA' $aapt @('dump','badging',$diagnosticPackageOnlyApk)
@@ -449,7 +450,7 @@ $diagnosticGmsCoreBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 2: GMSCORE + 
 if ($diagnosticGmsCoreBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticGmsCoreApk -PathType Leaf)) {
     throw 'Launch diagnostic 2 GmsCore build failed.'
 }
-foreach ($patchName in @('GmsCore support','Suppress GmsCore uncertified-device screen','Vertical video swipe','Change package name','Change version code')) {
+foreach ($patchName in @('GmsCore support','Vertical video swipe','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticGmsCoreBuild.Text -Context 'LAUNCH_DIAG_GMSCORE'
 }
 $diag2Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 2 METADATA' $aapt @('dump','badging',$diagnosticGmsCoreApk)
@@ -497,7 +498,7 @@ $diagnosticSpoofBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 3: GMSCORE + ST
 if ($diagnosticSpoofBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticSpoofApk -PathType Leaf)) {
     throw 'Launch diagnostic 3 GmsCore/stream-spoof build failed.'
 }
-foreach ($patchName in @('GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
+foreach ($patchName in @('GmsCore support','Spoof video streams','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticSpoofBuild.Text -Context 'LAUNCH_DIAG_SPOOF'
 }
 $diag3Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 3 METADATA' $aapt @('dump','badging',$diagnosticSpoofApk)
@@ -546,7 +547,7 @@ $diagnosticGmsCoreCoreBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 4: GMSCOR
 if ($diagnosticGmsCoreCoreBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticGmsCoreCoreApk -PathType Leaf)) {
     throw 'Launch diagnostic 4 clean GmsCore build failed.'
 }
-foreach ($patchName in @('GmsCore support','Suppress GmsCore uncertified-device screen','Change package name','Change version code')) {
+foreach ($patchName in @('GmsCore support','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticGmsCoreCoreBuild.Text -Context 'LAUNCH_DIAG_GMSCORE_CORE'
 }
 if ($diagnosticGmsCoreCoreBuild.Text -match '(?m)"Hide player overlay buttons"\s+succeeded') {
@@ -581,6 +582,7 @@ if (Test-Path -LiteralPath $diagnosticGmsComplianceApk) { throw "Diagnostic outp
 $diagnosticGmsComplianceArgs = @(
     '-jar',$cli,'patch','-b','-p',$rvp,'--exclusive',
     '-e','GmsCore support',
+    '-e','Suppress GmsCore uncertified-device screen',
     '-e','Change package name',
     '-e','Change version code',
     '-OPackage name=app.revanced.android.youtube',
