@@ -26,6 +26,8 @@ $RelativeAddResources = 'patches/src/main/resources/addresources/values/strings.
 $RelativeController = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java'
 $RelativePatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt'
 $RelativeGmsCoreSupport = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt'
+$RelativeGmsComplianceFingerprint = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckFingerprint.kt'
+$RelativeGmsCompliancePatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckPatch.kt'
 $RelativeAccountCredentials = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt'
 $RelativeSharedSpoofFingerprints = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/Fingerprints.kt'
 $RelativeSharedSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
@@ -183,7 +185,7 @@ try {
     }
 
     $expectedUserPaths = @($RelativeAutoCaptions, $RelativeFingerprints, $RelativeSettingsPatch)
-    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof)
+    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof)
     $statusPaths = @()
     foreach ($entry in $statusLines) {
         if ($entry.Length -lt 4) { throw "Unexpected git status entry: $entry" }
@@ -252,6 +254,29 @@ try {
     # Copy only the two new, target-specific source files. No existing official source file is replaced.
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java' $RelativeController
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt' $RelativePatch
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckFingerprint.kt' $RelativeGmsComplianceFingerprint
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckPatch.kt' $RelativeGmsCompliancePatch
+
+    # Make the device-compliance suppression patch a required GmsCore dependency.
+    $gmsCoreSupportPath = Join-Path $PortRoot $RelativeGmsCoreSupport
+    $gmsCoreSupportText = [IO.File]::ReadAllText($gmsCoreSupportPath)
+    $gmsDependencyAnchor = @'
+    dependsOn(
+        spoofVideoStreamsPatch,
+    )
+'@
+    $gmsDependencyReplacement = @'
+    dependsOn(
+        gmsDeviceComplianceCheckPatch,
+        spoofVideoStreamsPatch,
+    )
+'@
+    $gmsCoreSupportText = Apply-ExactOnce $gmsCoreSupportText $gmsDependencyAnchor $gmsDependencyReplacement 'GmsCore device-compliance suppression dependency'
+    Write-Utf8NoBom $gmsCoreSupportPath $gmsCoreSupportText
+    if (-not $gmsCoreSupportText.Contains('gmsDeviceComplianceCheckPatch')) {
+        throw 'GmsCore device-compliance dependency was not applied.'
+    }
+    Write-Log 'GMSCORE_DEVICE_COMPLIANCE_PATCH_DEPENDENCY=VERIFIED'
 
     # Add a separate setting. The legacy SWIPE_CHANGE_VIDEO remains untouched and disabled.
     $settingsPath = Join-Path $PortRoot $RelativeSettings
@@ -348,6 +373,8 @@ try {
     # Validate exact feature source markers and whitespace.
     $patchSource = Join-Path $PortRoot $RelativePatch
     $controllerSource = Join-Path $PortRoot $RelativeController
+    $gmsComplianceFingerprintSource = Join-Path $PortRoot $RelativeGmsComplianceFingerprint
+    $gmsCompliancePatchSource = Join-Path $PortRoot $RelativeGmsCompliancePatch
     foreach ($marker in @(
         'compatibleWith(',
         '"21.39.525"',
@@ -382,6 +409,21 @@ try {
             throw "Vertical controller source is missing required marker: $marker"
         }
     }
+    $gmsComplianceFingerprintText = [IO.File]::ReadAllText($gmsComplianceFingerprintSource)
+    foreach ($marker in @('failsafe_enable_gms_device_compliance_check','parameterTypes("L")','AccessFlags.PUBLIC, AccessFlags.FINAL')) {
+        if (-not $gmsComplianceFingerprintText.Contains($marker)) {
+            throw "GmsCore device-compliance fingerprint is missing required marker: $marker"
+        }
+    }
+    $gmsCompliancePatchText = [IO.File]::ReadAllText($gmsCompliancePatchSource)
+    foreach ($marker in @('Suppress GmsCore uncertified-device screen','Boolean;->FALSE:Ljava/lang/Boolean;','invoke-virtual { p1, v0 }','return-void','emitterReferences.size != 1')) {
+        if (-not $gmsCompliancePatchText.Contains($marker)) {
+            throw "GmsCore device-compliance patch is missing required marker: $marker"
+        }
+    }
+    Write-Log 'GMSCORE_DEVICE_COMPLIANCE_FINGERPRINT_SOURCE_VERIFIED=True'
+    Write-Log 'GMSCORE_DEVICE_COMPLIANCE_PATCH_SOURCE_VERIFIED=True'
+
     $controllerText = [IO.File]::ReadAllText($controllerSource)
     foreach ($forbiddenMarker in @('VideoInformation', 'PlayerType', 'onVideoIdChange')) {
         if ($controllerText.Contains($forbiddenMarker)) {
@@ -571,6 +613,7 @@ try {
     $requiredPatchSuccess = @(
         @{ Name='Vertical video swipe'; Pattern='(?i)"Vertical video swipe"\s+succeeded' },
         @{ Name='GmsCore support'; Pattern='(?i)"GmsCore support"\s+succeeded' },
+        @{ Name='Suppress GmsCore uncertified-device screen'; Pattern='(?i)"Suppress GmsCore uncertified-device screen"\s+succeeded' },
         @{ Name='Spoof video streams'; Pattern='(?i)"Spoof video streams"\s+succeeded' },
         @{ Name='Change package name'; Pattern='(?i)"Change package name"\s+succeeded' }
     )
@@ -585,6 +628,7 @@ try {
     }
     Write-Log 'VERTICAL_VIDEO_SWIPE_PATCH_RESULT=SUCCESS_CONFIRMED'
     Write-Log 'GMSCORE_SUPPORT_PATCH_RESULT=SUCCESS_CONFIRMED'
+    Write-Log 'GMSCORE_DEVICE_COMPLIANCE_PATCH_RESULT=SUCCESS_CONFIRMED'
     Write-Log 'SPOOF_VIDEO_STREAMS_PATCH_RESULT=SUCCESS_CONFIRMED'
     $apkInfo = Get-Item -LiteralPath $outApk
     if ($apkInfo.Length -le 0) { throw 'Patched APK is empty.' }
