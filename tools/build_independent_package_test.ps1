@@ -26,6 +26,7 @@ $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
 $MinimumInstalledVersionCode = '1561299934'
+$DiagnosticComplianceVersionCode = '1561299935'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -307,9 +308,11 @@ Add-Report "DESKTOP_APK=$desktopApk"
 
 # Build a second APK as an update candidate for the version above. It must keep
 # the same package ID and signing identity while increasing only versionCode.
-$UpdateVersionCode = ([int]$MinimumInstalledVersionCode + 1).ToString()
-if ([int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
-    throw 'Update candidate versionCode must be greater than both the prior base APK and the currently installed candidate.'
+$UpdateVersionCode = ([int]$MinimumInstalledVersionCode + 2).ToString()
+if ([int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or
+    [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode -or
+    [int]$UpdateVersionCode -le [int]$DiagnosticComplianceVersionCode) {
+    throw 'Update candidate versionCode must be greater than the prior base APK, installed DIAG4, and reserved DIAG5.'
 }
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
 if (Test-Path -LiteralPath $updateApk) { throw "Update output already exists; refusing to overwrite: $updateApk" }
@@ -336,7 +339,7 @@ $updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
     throw 'Could not build the same-package versionCode increment candidate.'
 }
-foreach ($patchName in @('Vertical video swipe','GmsCore support','Spoof video streams','Change package name','Change version code')) {
+foreach ($patchName in @('Vertical video swipe','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
     }
@@ -400,7 +403,7 @@ $diagnosticPackageOnlyBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 1: PACKAG
 if ($diagnosticPackageOnlyBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticPackageOnlyApk -PathType Leaf)) {
     throw 'Launch diagnostic 1 package-only build failed.'
 }
-foreach ($patchName in @('Change package name','Change version code')) {
+foreach ($patchName in @('Suppress GmsCore uncertified-device screen','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticPackageOnlyBuild.Text -Context 'LAUNCH_DIAG_PACKAGE_ONLY'
 }
 $diag1Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 1 METADATA' $aapt @('dump','badging',$diagnosticPackageOnlyApk)
@@ -446,7 +449,7 @@ $diagnosticGmsCoreBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 2: GMSCORE + 
 if ($diagnosticGmsCoreBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticGmsCoreApk -PathType Leaf)) {
     throw 'Launch diagnostic 2 GmsCore build failed.'
 }
-foreach ($patchName in @('GmsCore support','Vertical video swipe','Change package name','Change version code')) {
+foreach ($patchName in @('GmsCore support','Suppress GmsCore uncertified-device screen','Vertical video swipe','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticGmsCoreBuild.Text -Context 'LAUNCH_DIAG_GMSCORE'
 }
 $diag2Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 2 METADATA' $aapt @('dump','badging',$diagnosticGmsCoreApk)
@@ -494,7 +497,7 @@ $diagnosticSpoofBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 3: GMSCORE + ST
 if ($diagnosticSpoofBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticSpoofApk -PathType Leaf)) {
     throw 'Launch diagnostic 3 GmsCore/stream-spoof build failed.'
 }
-foreach ($patchName in @('GmsCore support','Spoof video streams','Change package name','Change version code')) {
+foreach ($patchName in @('GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticSpoofBuild.Text -Context 'LAUNCH_DIAG_SPOOF'
 }
 $diag3Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 3 METADATA' $aapt @('dump','badging',$diagnosticSpoofApk)
@@ -543,7 +546,7 @@ $diagnosticGmsCoreCoreBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 4: GMSCOR
 if ($diagnosticGmsCoreCoreBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticGmsCoreCoreApk -PathType Leaf)) {
     throw 'Launch diagnostic 4 clean GmsCore build failed.'
 }
-foreach ($patchName in @('GmsCore support','Change package name','Change version code')) {
+foreach ($patchName in @('GmsCore support','Suppress GmsCore uncertified-device screen','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticGmsCoreCoreBuild.Text -Context 'LAUNCH_DIAG_GMSCORE_CORE'
 }
 if ($diagnosticGmsCoreCoreBuild.Text -match '(?m)"Hide player overlay buttons"\s+succeeded') {
@@ -569,6 +572,57 @@ if ((Get-FileHash -LiteralPath $desktopDiag4 -Algorithm SHA256).Hash -ne (Get-Fi
     throw 'Launch diagnostic 4 Desktop copy hash mismatch.'
 }
 Add-Report "DESKTOP_LAUNCH_DIAGNOSTIC_4_APK=$desktopDiag4"
+
+ 
+# DIAG-5 applies the verified disabled-result behavior to the same clean GmsCore
+# core profile as DIAG-4. It is the next installable update after versionCode 9934.
+$diagnosticGmsComplianceApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-LAUNCH-DIAG-GMSCORE-COMPLIANCE-$DiagnosticComplianceVersionCode-$stamp.apk"
+if (Test-Path -LiteralPath $diagnosticGmsComplianceApk) { throw "Diagnostic output already exists: $diagnosticGmsComplianceApk" }
+$diagnosticGmsComplianceArgs = @(
+    '-jar',$cli,'patch','-b','-p',$rvp,'--exclusive',
+    '-e','GmsCore support',
+    '-e','Change package name',
+    '-e','Change version code',
+    '-OPackage name=app.revanced.android.youtube',
+    "-OVersion code=$DiagnosticComplianceVersionCode",
+    '-OUpdate permissions=true',
+    '-OUpdate providers=true',
+    '--keystore',$backupKey,
+    '--keystore-entry-alias','ReVanced Key',
+    '-o',$diagnosticGmsComplianceApk,
+    $stock
+)
+$diagnosticGmsComplianceBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 5: GMSCORE CORE WITH DEVICE-COMPLIANCE SCREEN SUPPRESSED' $javaPath $diagnosticGmsComplianceArgs
+if ($diagnosticGmsComplianceBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticGmsComplianceApk -PathType Leaf)) {
+    throw 'Launch diagnostic 5 GmsCore device-compliance build failed.'
+}
+foreach ($patchName in @('GmsCore support','Suppress GmsCore uncertified-device screen','Change package name','Change version code')) {
+    Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticGmsComplianceBuild.Text -Context 'LAUNCH_DIAG_GMSCORE_COMPLIANCE'
+}
+if ($diagnosticGmsComplianceBuild.Text -match '(?m)"Hide player overlay buttons"\\s+succeeded' -or
+    $diagnosticGmsComplianceBuild.Text -match '(?m)"Account credentials invalid text"\\s+succeeded') {
+    throw 'DIAG5 unexpectedly applied one of the unvalidated optional GmsCore UI patches.'
+}
+$diag5Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 5 METADATA' $aapt @('dump','badging',$diagnosticGmsComplianceApk)
+if ($diag5Badging.ExitCode -ne 0 -or $diag5Badging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$DiagnosticComplianceVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
+    throw 'Launch diagnostic 5 package/version metadata mismatch.'
+}
+$diag5Cert = Get-CertificateFingerprint $diagnosticGmsComplianceApk $apksigner
+if ($diag5Cert -ne $oldCert) { throw 'Launch diagnostic 5 signer differs from the established update identity.' }
+$diag5Manifest = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 5 GMSCORE MANIFEST' $aapt @('dump','xmltree',$diagnosticGmsComplianceApk,'AndroidManifest.xml')
+if ($diag5Manifest.ExitCode -ne 0) { throw 'Could not inspect launch diagnostic 5 GmsCore manifest.' }
+Assert-GmsCoreManifest $diag5Manifest.Text 'LAUNCH_DIAGNOSTIC_5'
+Add-Report 'LAUNCH_DIAGNOSTIC_5_PROFILE=GMSCORE_CORE_WITH_DEVICE_COMPLIANCE_FALSE_RESULT'
+Add-Report 'LAUNCH_DIAGNOSTIC_5_PACKAGE_VERSION_RESULT=PASS'
+Add-Report 'LAUNCH_DIAGNOSTIC_5_SIGNING_CONTINUITY_RESULT=PASS'
+Add-Report "LAUNCH_DIAGNOSTIC_5_APK=$diagnosticGmsComplianceApk"
+Add-Report "LAUNCH_DIAGNOSTIC_5_APK_SHA256=$((Get-FileHash -LiteralPath $diagnosticGmsComplianceApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopDiag5 = Join-Path $DesktopRoot ([IO.Path]::GetFileName($diagnosticGmsComplianceApk))
+Copy-Item -LiteralPath $diagnosticGmsComplianceApk -Destination $desktopDiag5
+if ((Get-FileHash -LiteralPath $desktopDiag5 -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $diagnosticGmsComplianceApk -Algorithm SHA256).Hash) {
+    throw 'Launch diagnostic 5 Desktop copy hash mismatch.'
+}
+Add-Report "DESKTOP_LAUNCH_DIAGNOSTIC_5_APK=$desktopDiag5"
 
 Add-Report "REPORT=$report"
 Add-Report "LOG=$log"
