@@ -333,6 +333,10 @@ Add-Report "SPOOF_PLAYER_ROUTES_SOURCE=$relativePlayerRoutes"
 Add-Report "SPOOF_PLAYER_ROUTES_SOURCE_SHA256=$(Get-Hash $playerRoutesPath)"
 Add-Report 'SPOOF_PLAYER_PLAYABILITY_STATUS_FIELD_MASK=ENABLED'
 
+$relativeSharedSpoofExtension = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java'
+$sharedSpoofExtensionPath = Join-Path $PortRoot $relativeSharedSpoofExtension
+$sharedSpoofExtensionText = [IO.File]::ReadAllText($sharedSpoofExtensionPath)
+
 $relativeStreamingDataRequest = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
 $streamingDataRequestPath = Join-Path $PortRoot $relativeStreamingDataRequest
 $streamingDataRequestText = [IO.File]::ReadAllText($streamingDataRequestPath)
