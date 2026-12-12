@@ -316,6 +316,27 @@ Add-Report "YOUTUBE_SPOOF_VIDEO_STREAMS_PATCH_SOURCE=$relativeYoutubeSpoof"
 Add-Report "YOUTUBE_SPOOF_VIDEO_STREAMS_PATCH_SOURCE_SHA256=$(Get-Hash $youtubeSpoofPath)"
 Add-Report 'YOUTUBE_SPOOF_VIDEO_STREAMS_COMPATIBILITY_21_39_525_ADDED=True'
 
+# Targeted compatibility port for the official volume/brightness swipe feature.
+# The patch only wraps the existing MainActivity superclass, routes touch events
+# through its extension host, and injects preferences into the existing settings
+# screen. 21.39.525 retains the MainActivity constructor target; the runtime hook
+# is separately confirmed by the patch-application and decoded-APK gates below.
+$relativeSwipeControls = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/swipecontrols/SwipeControlsPatch.kt'
+$swipeControlsPath = Join-Path $PortRoot $relativeSwipeControls
+$swipeControlsText = [IO.File]::ReadAllText($swipeControlsPath)
+if ($swipeControlsText -notmatch '"21\.39\.525"') {
+    $swipeControlsText = Replace-ExactlyOnce $swipeControlsText '            "20.40.45"' (
+        '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+    ) 'YouTube Swipe controls target compatibility version'
+}
+Write-Utf8NoBom $swipeControlsPath $swipeControlsText
+if ($swipeControlsText -notmatch '"21\.39\.525"') {
+    throw 'YouTube Swipe controls target compatibility version missing after edit.'
+}
+Add-Report "YOUTUBE_SWIPE_CONTROLS_PATCH_SOURCE=$relativeSwipeControls"
+Add-Report "YOUTUBE_SWIPE_CONTROLS_PATCH_SOURCE_SHA256=$(Get-Hash $swipeControlsPath)"
+Add-Report 'YOUTUBE_SWIPE_CONTROLS_COMPATIBILITY_21_39_525_ADDED=True'
+
 # YouTube 21.39.525 now returns android.net.Uri.Builder from the player request
 # URL factory. Retain the legacy String fingerprint and add a precise Builder
 # fingerprint anchored to the ordered InnerTube path and key/asig query calls.
