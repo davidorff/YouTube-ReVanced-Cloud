@@ -151,20 +151,15 @@ public final class VerticalVideoSwipeController {
 
         float[] playerPoint = getPointInView(player, event);
         if (playerPoint == null) {
-            Logger.printDebug(() -> "Vertical video swipe DOWN ignored: touch outside watch_player bounds");
-            return false;
-        }
-        if (!isInNavigationSwipeStrip(activity, player, playerPoint[0], playerPoint[1])) {
-            Logger.printDebug(() -> "Vertical video swipe DOWN ignored: outside central navigation strip x="
-                    + (int) playerPoint[0] + ", y=" + (int) playerPoint[1]);
+            Logger.printDebug(() -> "Vertical video swipe DOWN ignored: touch outside full-screen player bounds");
             return false;
         }
 
-        // Do not reject a touch just because a clickable child exists under it.
-        // The full-screen video surface/control overlay can be clickable across
-        // the whole player, which would prevent vertical navigation from ever
-        // entering TRACKING. Keep the original stream intact for taps and only
-        // cancel/consume it after onMove confirms an intentional vertical drag.
+        // Match the full-screen ReVanced gesture area: every point inside the
+        // fullscreen player is eligible, including both side edges and top/bottom.
+        // Do not reserve the outer zones or create artificial dead zones here.
+        // Keep the original stream intact for taps and only cancel/consume it
+        // after onMove confirms an intentional vertical drag.
 
         activeActivity = new WeakReference<>(activity);
         activePage = new WeakReference<>(page);
@@ -174,7 +169,7 @@ public final class VerticalVideoSwipeController {
         downEventTime = event.getEventTime();
         gestureState = TRACKING;
         downstreamCancelled = false;
-        Logger.printDebug(() -> "Vertical video swipe tracking started: player="
+        Logger.printDebug(() -> "Vertical video swipe tracking started across full player bounds: player="
                 + player.getWidth() + "x" + player.getHeight()
                 + ", local=" + (int) playerPoint[0] + "," + (int) playerPoint[1]);
         return false;
@@ -519,36 +514,6 @@ public final class VerticalVideoSwipeController {
         }
 
         return new float[] { x, y };
-    }
-
-    /**
-     * Keep the existing left/right brightness and volume strips free for their
-     * original controllers. Those controls use the outer 3/8 of the player width.
-     */
-    private static boolean isInNavigationSwipeStrip(
-            Activity activity,
-            View player,
-            float localX,
-            float localY
-    ) {
-        float density = density(activity);
-        float edgeInset = 20f * density;
-        float effectiveWidth = player.getWidth() - edgeInset;
-        float topDeadZone = 40f * density;
-        float bottomDeadZone = 80f * density;
-
-        if (effectiveWidth <= 0f
-                || localY < topDeadZone
-                || localY > player.getHeight() - bottomDeadZone) {
-            return false;
-        }
-
-        float brightnessEnd = edgeInset + (effectiveWidth * 3f / 8f);
-        float volumeStart = edgeInset + (effectiveWidth * 5f / 8f);
-        float safetyMargin = 8f * density;
-
-        return localX >= brightnessEnd + safetyMargin
-                && localX <= volumeStart - safetyMargin;
     }
 
     private static float density(Activity activity) {

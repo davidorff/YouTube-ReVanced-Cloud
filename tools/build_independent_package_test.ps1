@@ -27,7 +27,7 @@ $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
 $MinimumInstalledVersionCode = '1561299935'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299937'
+$PreviousFullFeatureUpdateVersionCode = '1561299938'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -426,11 +426,18 @@ if (-not $verticalControllerPath) {
     throw 'VerticalVideoSwipeController runtime bytecode is missing from the update APK.'
 }
 $verticalControllerText = [IO.File]::ReadAllText($verticalControllerPath)
-if ($verticalControllerText.Contains('isInteractiveViewAt')) {
-    throw 'Decoded controller still contains the broad clickable-descendant veto.'
+foreach ($forbiddenGestureAreaMarker in @(
+    'isInteractiveViewAt',
+    'isInNavigationSwipeStrip',
+    'central navigation strip',
+    'outer 3/8'
+)) {
+    if ($verticalControllerText.Contains($forbiddenGestureAreaMarker)) {
+        throw "Decoded controller still contains an artificial gesture-area restriction: $forbiddenGestureAreaMarker"
+    }
 }
 foreach ($diagnosticMarker in @(
-    'Vertical video swipe tracking started',
+    'Vertical video swipe tracking started across full player bounds',
     'Vertical video swipe captured',
     'Vertical video swipe committed'
 )) {
@@ -439,6 +446,9 @@ foreach ($diagnosticMarker in @(
     }
 }
 Add-Report 'VERTICAL_SWIPE_CLICKABLE_DESCENDANT_VETO=REMOVED'
+Add-Report 'VERTICAL_SWIPE_TOUCH_AREA=FULL_WATCH_PLAYER_VIEW'
+Add-Report 'VERTICAL_SWIPE_CENTRAL_REGION_LIMIT=REMOVED'
+Add-Report 'VERTICAL_SWIPE_TOP_BOTTOM_EDGE_DEAD_ZONES=REMOVED'
 Add-Report 'VERTICAL_SWIPE_GESTURE_DIAGNOSTICS=VERIFIED'
 $settingsMarkers = @(
     'revanced_swipe_brightness',
