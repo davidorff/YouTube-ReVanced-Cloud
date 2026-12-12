@@ -94,9 +94,9 @@ function Assert-NoFailedPatches([string]$PatchOutput,[string]$Context) {
     }
     $successes = [regex]::Matches($PatchOutput,'(?m)"([^"]+)"[ \t]+succeeded\b')
     $names = @($successes | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-    Add-Report "$Context_PATCH_FAILURE_COUNT=0"
-    Add-Report "$Context_SUCCESSFUL_PATCH_COUNT=$($names.Count)"
-    Add-Report "$Context_SUCCESSFUL_PATCHES=$($names -join '; ')"
+    Add-Report "${Context}_PATCH_FAILURE_COUNT=0"
+    Add-Report "${Context}_SUCCESSFUL_PATCH_COUNT=$($names.Count)"
+    Add-Report "${Context}_SUCCESSFUL_PATCHES=$($names -join '; ')"
 }
 function Get-CertificateFingerprint([string]$Apk,[string]$ApkSigner) {
     $result = Invoke-Captured "APK SIGNATURE: $([IO.Path]::GetFileName($Apk))" $ApkSigner @('verify','--print-certs',$Apk)
