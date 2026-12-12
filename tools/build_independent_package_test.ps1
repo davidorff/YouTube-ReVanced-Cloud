@@ -397,7 +397,7 @@ if ($decodeResult.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $settingsDecod
 }
 
 function Find-DecodedSmaliClass([string]$Root,[string]$Descriptor) {
-    foreach ($file in Get-ChildItem -LiteralPath $Root -Filter '*.smali' -File -Recurse) {
+    foreach ($file in (Get-ChildItem -LiteralPath $Root -Filter '*.smali' -File -Recurse)) {
         foreach ($line in [IO.File]::ReadAllLines($file.FullName)) {
             if ($line.StartsWith('.class ') -and $line.Contains($Descriptor)) {
                 return $file.FullName
@@ -411,7 +411,7 @@ $mainActivityDescriptor = 'Lcom/google/android/apps/youtube/app/watchwhile/MainA
 $mainActivityPath = Find-DecodedSmaliClass $settingsDecodeRoot $mainActivityDescriptor
 if (-not $mainActivityPath) { throw 'Decoded update APK does not contain the expected target MainActivity.' }
 $mainActivityText = [IO.File]::ReadAllText($mainActivityPath)
-$superLine = @($mainActivityText -split "`r?`n" | Where-Object { $_.StartsWith('.super ') } | Select-Object -First 1)
+$superLine = @([IO.File]::ReadAllLines($mainActivityPath) | Where-Object { $_.StartsWith('.super ') } | Select-Object -First 1)
 if ($superLine.Count -eq 0 -or $superLine[0].Trim() -ne '.super Lapp/revanced/extension/youtube/swipecontrols/SwipeControlsHostActivity;') {
     throw 'MainActivity does not extend the SwipeControlsHostActivity wrapper.'
 }
