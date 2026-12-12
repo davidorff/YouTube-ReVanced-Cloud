@@ -417,6 +417,7 @@ if ([int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or
 }
 Add-Report "PREVIOUS_FULL_FEATURE_UPDATE_VERSION_CODE=$PreviousFullFeatureUpdateVersionCode"
 Add-Report "NEXT_UPDATE_VERSION_CODE=$UpdateVersionCode"
+Add-Report "UPDATE_CANDIDATE_VERSION_CODE=$UpdateVersionCode"
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-$UpdateVersionCode-$stamp.apk"
 if (Test-Path -LiteralPath $updateApk) { throw "Update output already exists; refusing to overwrite: $updateApk" }
 $updateArgs = @(
