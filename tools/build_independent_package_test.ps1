@@ -599,8 +599,8 @@ if ($diagnosticGmsComplianceBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPat
 foreach ($patchName in @('GmsCore support','Suppress GmsCore uncertified-device screen','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticGmsComplianceBuild.Text -Context 'LAUNCH_DIAG_GMSCORE_COMPLIANCE'
 }
-if ($diagnosticGmsComplianceBuild.Text -match '(?m)"Hide player overlay buttons"\\s+succeeded' -or
-    $diagnosticGmsComplianceBuild.Text -match '(?m)"Account credentials invalid text"\\s+succeeded') {
+if ($diagnosticGmsComplianceBuild.Text -match '(?m)"Hide player overlay buttons"\s+succeeded' -or
+    $diagnosticGmsComplianceBuild.Text -match '(?m)"Account credentials invalid text"\s+succeeded') {
     throw 'DIAG5 unexpectedly applied one of the unvalidated optional GmsCore UI patches.'
 }
 $diag5Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 5 METADATA' $aapt @('dump','badging',$diagnosticGmsComplianceApk)
