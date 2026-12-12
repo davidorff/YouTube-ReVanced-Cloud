@@ -1,0 +1,140 @@
+# YouTube ReVanced 21.39.525 — Work Handover
+
+Last updated: 2026-12-12 (KST)
+
+## 1. Project target
+
+Build a daily-usable ReVanced YouTube 21.39.525 ARM64 app from the official stock APK, preserving installed-package update continuity and all user-owned source modifications.
+
+- Repository: `davidorff/YouTube-ReVanced-Cloud`
+- Immutable starting branch: `cloud/revanced-ubuntu24-port-20261211`
+- Starting commit: `1fc93893648e230035fdae92cf66c5421485ddc5`
+- Active implementation branch: `work/revanced-settings-21.39.525-20261212`
+- Latest source commit at this handover: `0f285e2cb8f2b8ba2d24639351eebcce146b8b56`
+- Target YouTube: 21.39.525; stock versionCode 1561299928
+- App package: `app.revanced.android.youtube`
+- GmsCore package: `app.revanced.android.gms`
+- Target device for user validation: Samsung SM-S931N, Android 17 / API 37 / arm64-v8a
+
+Branch link:
+https://github.com/davidorff/YouTube-ReVanced-Cloud/tree/work/revanced-settings-21.39.525-20261212
+
+## 2. User requirements that must not change
+
+- Do not modify the starting/base branch or discard successful DIAG5 behavior.
+- Preserve vertical next/previous video swipe, GmsCore support, suppression of the GmsCore uncertified-device warning screen, Spoof video streams, package identity and signing continuity.
+- Preserve the user's existing `AutoCaptionsPatch.kt` exactly (SHA-256 `7997df5f4750283f1726b329d337b71ad38001444b0b313c3336c13cd4600722`), and preserve user-modified `Fingerprints.kt`, `SettingsPatch.kt`, and `Settings.java`.
+- Use official ReVanced patches/extensions only. Do not port Anddea, Morphe, or RVX.
+- A menu-only placeholder is not a completed feature. Each item needs preference storage/default, string/resource, and actual behavior/bytecode wiring.
+- Keep existing signing key. Never uninstall or clear app data for an in-place update test.
+- New full-feature update must exceed candidate 1561299936. Current script computes 1561299937.
+- No actual-device test is complete until the user installs and tests the resulting update.
+
+## 3. Known-good installed baseline and reference APK
+
+DIAG5:
+- versionCode 1561299935
+- Actual user-reported device launch: passed
+- SHA-256: `1607fdd7f4c7bc6d3db852e446d53d4ad911dfeebec759ee2040df2e6c51f2b7`
+
+Previously created update candidate 1561299936:
+- Signed and package-continuity checks passed.
+- Actual device installation/launch not verified.
+- Reserve this version; do not reuse it.
+
+Reference ReVanced 21.10.496:
+- Stored in `davidorff/youtube-apk-compare`, release `comparison-1`.
+- URL: https://github.com/davidorff/youtube-apk-compare/releases/download/comparison-1/YouTube_ReVanced_v21.10.496_.1561059358.apk
+- SHA-256: `fe7746549c2f6c42823c3cf7586aaa15091ddc4dc65b9cd3f13059fed29df72a`
+- No re-upload from the user is needed.
+
+Pinned official patches source used by the Cloud RVP job:
+- Repository: `jleider/revanced-patches`
+- Branch: `port/youtube-21.39.525`
+- Commit: `5590017e457db37e5eddd69c8f8efc465da87155`
+
+## 4. Current settings and patch compatibility findings
+
+The official `SettingsPatch.kt` defines 13 possible settings groups:
+About, Ads, Alternative thumbnails, Feed, General, Player, Shorts, Seekbar, Swipe controls, Return YouTube Dislike, SponsorBlock, Misc, Video.
+
+An empty group is not displayed. Do not manufacture empty-looking pages or unconnected toggles.
+
+The RVP catalog captured in successful baseline Cloud job #16 (job ID `150513555916`) has 327 entries. Exactly four ordinary YouTube-package patches explicitly list 21.39.525 compatibility:
+1. Vertical video swipe (user source overlay)
+2. Disable auto captions (user-modified source, preserve exact SHA above)
+3. GmsCore support
+4. Spoof video streams
+
+The custom GmsCore compliance-warning patch is separate from the official patch catalog.
+
+The official `Swipe controls` patch was listed only through 20.40.45. Its source adds 14 real brightness/volume gesture preferences and the SwipeControlsHostActivity/controller chain. A narrowly scoped port now adds only 21.39.525 to that patch's compatible-version list so the Cloud build can test its actual fingerprints/bytecode application; this is **not** treated as proven compatible until the current build and decoded-APK gates pass.
+
+Expected active settings pages after the present work:
+- Player: Disable auto captions
+- Swipe controls: official brightness/volume gesture options plus custom vertical-video-navigation toggle
+
+The other 11 possible categories are not yet fully ported. Do not call the entire 21.10.496 settings suite complete.
+
+## 5. Changes on the active branch
+
+- `tools/build_independent_package_test.ps1`
+  - Full-feature base and update candidate now select and require `Disable auto captions` and `Swipe controls`.
+  - Candidate version floor is max(DIAG5 1561299935, reserved candidate 1561299936) + 1 = 1561299937.
+  - Decodes the signed update APK with Apktool and verifies:
+    - MainActivity's direct superclass is SwipeControlsHostActivity
+    - SwipeControlsHostActivity bytecode exists
+    - SwipeControlsConfigurationProvider bytecode exists
+    - all 14 Swipe controls preference resources, custom vertical-swipe preference, and Disable auto captions preference resources exist
+- `tools/recover_official_source_and_build_gmscore_rvp.ps1`
+  - Adds only target version 21.39.525 to official SwipeControlsPatch.kt's compatible-version list.
+- `tools/apply_and_build_vertical_video_swipe_source.ps1`
+  - Allows only the exact official SwipeControlsPatch.kt in the source-change allowlist in addition to already approved user overlays.
+- `patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt`
+  - Dispatch fingerprint now requires PUBLIC but not FINAL, because Swipe controls patch removes FINAL from MainActivity hierarchy before vertical-swipe patch application.
+- `.github/workflows/revanced-21.39.525-cloud-build.yml`
+  - Triggers on the active work branch as well as the original base branch.
+  - Pinned vertical-swipe overlay Git blob SHA updated to `00d63925f13ba9e37a886f91ccc70dbe5151a7bc`, matching the current overlay file.
+- The original base branch remains unchanged.
+
+## 6. Recent Cloud run history / diagnosed failures
+
+- Base workflow #16: successful baseline; RVP catalog captured.
+- Work run #18 (`48954115495`): failed resolving Gradle plugin `app.revanced.patches:1.0.0-dev.10`; likely package/repository resolution transient. Retry was scheduled.
+- Run #19 (`48954316191`): failed source allowlist because SwipeControlsPatch.kt was not in the allowed source-edit paths. Fixed.
+- Run #20 (`48954437702`): superseded/cancelled while newer fixes were pushed.
+- Run #21 (`48954489925`): official patch module/RVP compile succeeded; later failed at PowerShell parse of the initial decoded-APK validation block. Rewritten with line-safe class/superclass parsing.
+- Run #23 (`48954833520`): failed the preflight pinned Git blob SHA because the vertical-swipe fingerprint had changed but workflow still contained the old hash. Fixed with exact new blob SHA.
+- Run #24 (`48954977340`) and #25 (`48955003112`): both failed the same stale pinned hash preflight; they were triggered before the workflow hash update.
+- **Current run #26**: `48955063136`, head `0f285e2cb8f2b8ba2d24639351eebcce146b8b56`, last observed in progress. Check this run first; do not trigger duplicate builds unless needed.
+  https://github.com/davidorff/YouTube-ReVanced-Cloud/actions/runs/48955063136
+
+## 7. Verification status (do not overstate)
+
+Completed:
+- Starting branch/base SHA verified.
+- DIAG5 actual launch success as reported by user.
+- Baseline #16 successful source/RVP build and patch catalog extraction.
+- Current source overlays and required settings wiring inspected.
+- Current overlay Git blob SHA rechecked against repository.
+- Source whitelist and version-code collision handling updated.
+
+Not yet completed:
+- Current run #26 result and final APK/RVP asset inspection.
+- Decoded APK settings/bytecode/resource validation for all 16 preference markers.
+- Final update candidate signing/zipalign/hash verification for versionCode 1561299937.
+- Actual user-device update installation and feature testing.
+- Full 21.10.496 settings/category coverage and remaining bytecode fingerprint ports.
+
+## 8. Immediate next actions
+
+1. Query current branch head and run #26 status; retrieve its completed job logs.
+2. If run #26 fails, inspect the exact first actionable error and repair only that root cause; do not relax integrity checks.
+3. If it passes, inspect Draft Release assets and the report for:
+   - source RVP build success
+   - Swipe controls, Vertical video swipe, Disable auto captions, GmsCore, compliance warning, Spoof video streams, package-name and version-code patch success
+   - update versionCode 1561299937
+   - APK decode checks, 16 settings markers, signer continuity, zipalign, APK SHA-256
+4. Only after those checks, ask the user to install the exact 1561299937 update over DIAG5 (no uninstall/data clearing), and test app launch, captions toggle, brightness/volume gestures, and vertical next/previous swipe.
+5. After first valid build checkpoint, port further high-value settings one feature at a time: audit each official patch's target fingerprints/resources/defaults, add a narrowly scoped version compatibility only with matching evidence, and add APK decode assertions. Never add unimplemented menu placeholders.
+6. Keep this file updated at each build milestone. Use this file as the source of truth in a new conversation instead of pasting long logs.
