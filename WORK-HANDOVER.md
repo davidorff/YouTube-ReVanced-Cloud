@@ -181,10 +181,24 @@ Important candidate next steps after #27:
 4. Then evaluate Hide ads, SponsorBlock, Return YouTube Dislike, Shorts, Seekbar, Video quality and Playback speed in separate target-fingerprint tests. Version-list edits alone do not prove compatibility.
 5. Maintain a feature/key inventory mapping every reference preference to its owning patch, resource, default, runtime hook and verification result. Never count a visible XML preference as a completed feature without its runtime path.
 
-## 10. Latest checkpoint
+## 10. Latest checkpoint — Cloud #27 SUCCESS
 
-- Clean build script commit: `3d95631cfb17a7a6626ff3446c8ea75e868afb87`.
-- Current Cloud run #27: `48955713487`, job `150573099035`.
+- Clean build script implementation commit: `3d95631cfb17a7a6626ff3446c8ea75e868afb87`.
+- Cloud run #27: `48955713487`, job `150573099035`.
 - URL: https://github.com/davidorff/YouTube-ReVanced-Cloud/actions/runs/48955713487
-- Last checked: Steps 1–8 succeeded; Step 9 (independent APK and same-signer update candidate build) was in progress; delivery bundle, artifact upload and Draft Release had not yet started.
-- Run #27 must be checked before starting a duplicate build.
+- Overall conclusion: SUCCESS. Steps 1–13 and cleanup completed successfully.
+- RVP: `official-vertical-video-swipe-gmscore-20261212-090524.rvp`, SHA-256 `9ce14a1d0fded6cee532a12ec2756b6b524df843f4910e119315e63936ccdec0`.
+- Base package APK patch application succeeded for Vertical video swipe, Disable auto captions, Swipe controls, GmsCore support, Spoof video streams and Change package name.
+- Update candidate APK: versionCode `1561299937`, package `app.revanced.android.youtube`, versionName `21.39.525`.
+- Update candidate patch application succeeded for Vertical video swipe, Disable auto captions, Swipe controls, GmsCore support, Suppress GmsCore uncertified-device screen, Spoof video streams, Change package name and Change version code.
+- Package/version and signing-continuity checks: PASS.
+- Decoded APK checks: MainActivity direct superclass is SwipeControlsHostActivity; SwipeControlsHostActivity and SwipeControlsConfigurationProvider bytecode present; all 16 implemented preference resources present.
+- Update APK SHA-256: `e5615489f9cabd8efe5afe251dc1764d9c203d21f19aa84a7d34d2077724b500`.
+- Exact update APK asset:
+  https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/download/untagged-da28b333fed164b16915/YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-1561299937-20261212-091029.apk
+- Draft Release:
+  https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-da28b333fed164b16915
+- GitHub Actions report artifact: `YouTube-ReVanced-21.39.525-48955713487`, artifact ID `16609168845`, 1,065,293 bytes, retention 1 day.
+- The APK is built, signed, and statically verified. **It has not yet been installed or tested on the user's SM-S931N device.** Never claim device validation success.
+- The next full-feature candidate must use versionCode `1561299938`.
+
