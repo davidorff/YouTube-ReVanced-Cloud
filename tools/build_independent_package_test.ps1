@@ -27,7 +27,7 @@ $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
 $MinimumInstalledVersionCode = '1561299935'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299936'
+$PreviousFullFeatureUpdateVersionCode = '1561299937'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -322,7 +322,7 @@ if ([int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or
 }
 Add-Report "PREVIOUS_FULL_FEATURE_UPDATE_VERSION_CODE=$PreviousFullFeatureUpdateVersionCode"
 Add-Report "NEXT_UPDATE_VERSION_CODE=$UpdateVersionCode"
-$updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
+$updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Settings-Video-Ads-GmsCore-UPDATE-$UpdateVersionCode-$stamp.apk"
 if (Test-Path -LiteralPath $updateApk) { throw "Update output already exists; refusing to overwrite: $updateApk" }
 $updateArgs = @(
     '-jar',$cli,
@@ -332,6 +332,7 @@ $updateArgs = @(
     '-e','Vertical video swipe',
     '-e','Disable auto captions',
     '-e','Swipe controls',
+    '-e','Video ads',
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
     '-e','Spoof video streams',
@@ -350,7 +351,7 @@ $updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
     throw 'Could not build the same-package versionCode increment candidate.'
 }
-foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
+foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','Video ads','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
     }
@@ -420,6 +421,10 @@ $configDescriptor = 'Lapp/revanced/extension/youtube/swipecontrols/SwipeControls
 if (-not (Find-DecodedSmaliClass $settingsDecodeRoot $configDescriptor)) {
     throw 'SwipeControlsConfigurationProvider bytecode is missing from the update APK.'
 }
+$videoAdsDescriptor = 'Lapp/revanced/extension/youtube/patches/VideoAdsPatch;'
+if (-not (Find-DecodedSmaliClass $settingsDecodeRoot $videoAdsDescriptor)) {
+    throw 'VideoAdsPatch runtime extension bytecode is missing from the update APK.'
+}
 $settingsMarkers = @(
     'revanced_swipe_brightness',
     'revanced_swipe_volume',
@@ -436,7 +441,8 @@ $settingsMarkers = @(
     'revanced_swipe_threshold',
     'revanced_swipe_volume_sensitivity',
     'revanced_swipe_change_video_vertical',
-    'revanced_disable_auto_captions'
+    'revanced_disable_auto_captions',
+    'revanced_hide_video_ads'
 )
 $resourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
 $resourceText = ($resourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
@@ -449,6 +455,7 @@ foreach ($marker in $settingsMarkers) {
 Add-Report "SETTINGS_MAIN_ACTIVITY=$mainActivityPath"
 Add-Report 'SWIPE_CONTROLS_HOST_BYTECODE=VERIFIED'
 Add-Report 'SWIPE_CONTROLS_CONFIGURATION_BYTECODE=VERIFIED'
+Add-Report 'VIDEO_ADS_RUNTIME_BYTECODE=VERIFIED'
 Add-Report 'SETTINGS_PREFERENCE_RESOURCES=VERIFIED'
 Add-Report 'SETTINGS_PREFERENCE_RESOURCES_COUNT=16'
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
