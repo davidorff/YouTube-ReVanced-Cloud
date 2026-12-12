@@ -377,7 +377,7 @@ jobs:
           if ($apks.Count -ne 1 -or $apks[0].Name -notmatch ("UPDATE-" + $updateVersionCode + "-")) {
             throw "Expected exactly one Spoof-enabled update APK for versionCode $updateVersionCode; found $($apks.Count)."
           }
-          if ($apks.Count -ne 2 -or $sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
+          if ($sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
             throw "Draft Release inputs are incomplete: APKs=$($apks.Count) source reports=$($sourceReports.Count) package reports=$($packageReports.Count) RVPs=$($rvps.Count)."
           }
           $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($sumPath)
