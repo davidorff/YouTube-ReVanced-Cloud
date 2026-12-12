@@ -6,7 +6,6 @@ import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.ViewGroup;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -146,18 +145,26 @@ public final class VerticalVideoSwipeController {
         View player = findView(activity, "watch_player");
 
         if (!isUsableView(page) || !isUsableView(player)) {
+            Logger.printDebug(() -> "Vertical video swipe DOWN ignored: page/player view unavailable");
             return false;
         }
 
         float[] playerPoint = getPointInView(player, event);
-        if (playerPoint == null
-                || !isInNavigationSwipeStrip(activity, player, playerPoint[0], playerPoint[1])) {
+        if (playerPoint == null) {
+            Logger.printDebug(() -> "Vertical video swipe DOWN ignored: touch outside watch_player bounds");
+            return false;
+        }
+        if (!isInNavigationSwipeStrip(activity, player, playerPoint[0], playerPoint[1])) {
+            Logger.printDebug(() -> "Vertical video swipe DOWN ignored: outside central navigation strip x="
+                    + (int) playerPoint[0] + ", y=" + (int) playerPoint[1]);
             return false;
         }
 
-        if (isInteractiveViewAt(player, playerPoint[0], playerPoint[1])) {
-            return false;
-        }
+        // Do not reject a touch just because a clickable child exists under it.
+        // The full-screen video surface/control overlay can be clickable across
+        // the whole player, which would prevent vertical navigation from ever
+        // entering TRACKING. Keep the original stream intact for taps and only
+        // cancel/consume it after onMove confirms an intentional vertical drag.
 
         activeActivity = new WeakReference<>(activity);
         activePage = new WeakReference<>(page);
@@ -167,6 +174,9 @@ public final class VerticalVideoSwipeController {
         downEventTime = event.getEventTime();
         gestureState = TRACKING;
         downstreamCancelled = false;
+        Logger.printDebug(() -> "Vertical video swipe tracking started: player="
+                + player.getWidth() + "x" + player.getHeight()
+                + ", local=" + (int) playerPoint[0] + "," + (int) playerPoint[1]);
         return false;
     }
 
@@ -215,6 +225,8 @@ public final class VerticalVideoSwipeController {
             }
 
             gestureState = DRAGGING;
+            Logger.printDebug(() -> "Vertical video swipe captured: dx="
+                    + (int) deltaX + ", dy=" + (int) deltaY);
             cancelDownstreamOnce(activity);
         }
 
@@ -265,6 +277,8 @@ public final class VerticalVideoSwipeController {
         }
 
         int direction = deltaY < 0f ? NAVIGATE_NEXT : NAVIGATE_PREVIOUS;
+        Logger.printDebug(() -> "Vertical video swipe committed: "
+                + (direction == NAVIGATE_NEXT ? "NEXT" : "PREVIOUS"));
         if (navigationCallbacks.get() == null) {
             Logger.printDebug(() -> "Vertical swipe navigation callback owner is unavailable");
             restorePage(page);
@@ -535,42 +549,6 @@ public final class VerticalVideoSwipeController {
 
         return localX >= brightnessEnd + safetyMargin
                 && localX <= volumeStart - safetyMargin;
-    }
-
-    private static boolean isInteractiveViewAt(View view, float x, float y) {
-        if (!(view instanceof ViewGroup)) {
-            return view.isClickable() || view.isLongClickable();
-        }
-
-        ViewGroup group = (ViewGroup) view;
-        for (int i = group.getChildCount() - 1; i >= 0; i--) {
-            View child = group.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE) {
-                continue;
-            }
-
-            float left = child.getLeft() + child.getTranslationX();
-            float top = child.getTop() + child.getTranslationY();
-            float right = left + child.getWidth();
-            float bottom = top + child.getHeight();
-
-            if (x < left || x >= right || y < top || y >= bottom) {
-                continue;
-            }
-
-            float childX = x - left + child.getScrollX();
-            float childY = y - top + child.getScrollY();
-
-            if (child instanceof ViewGroup && isInteractiveViewAt(child, childX, childY)) {
-                return true;
-            }
-
-            if (child.isClickable() || child.isLongClickable()) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static float density(Activity activity) {
