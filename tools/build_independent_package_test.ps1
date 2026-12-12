@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299929'
+$MinimumInstalledVersionCode = '1561299934'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -517,6 +517,58 @@ if ((Get-FileHash -LiteralPath $desktopDiag3 -Algorithm SHA256).Hash -ne (Get-Fi
     throw 'Launch diagnostic 3 Desktop copy hash mismatch.'
 }
 Add-Report "DESKTOP_LAUNCH_DIAGNOSTIC_3_APK=$desktopDiag3"
+
+
+# DIAG-4 isolates the GmsCore launch path from optional player-overlay and
+# account-error text patches that are not validated for YouTube 21.39.525.
+# GmsCore's mandatory stream-request dependency remains part of the profile.
+$DiagnosticGmsCoreCoreVersionCode = '1561299934'
+$diagnosticGmsCoreCoreApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-LAUNCH-DIAG-GMSCORE-CORE-$DiagnosticGmsCoreCoreVersionCode-$stamp.apk"
+if (Test-Path -LiteralPath $diagnosticGmsCoreCoreApk) { throw "Diagnostic output already exists: $diagnosticGmsCoreCoreApk" }
+$diagnosticGmsCoreCoreArgs = @(
+    '-jar',$cli,'patch','-b','-p',$rvp,'--exclusive',
+    '-e','GmsCore support',
+    '-e','Change package name',
+    '-e','Change version code',
+    '-OPackage name=app.revanced.android.youtube',
+    "-OVersion code=$DiagnosticGmsCoreCoreVersionCode",
+    '-OUpdate permissions=true',
+    '-OUpdate providers=true',
+    '--keystore',$backupKey,
+    '--keystore-entry-alias','ReVanced Key',
+    '-o',$diagnosticGmsCoreCoreApk,
+    $stock
+)
+$diagnosticGmsCoreCoreBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 4: GMSCORE CORE WITHOUT OPTIONAL UI PATCHES' $javaPath $diagnosticGmsCoreCoreArgs
+if ($diagnosticGmsCoreCoreBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticGmsCoreCoreApk -PathType Leaf)) {
+    throw 'Launch diagnostic 4 clean GmsCore build failed.'
+}
+foreach ($patchName in @('GmsCore support','Change package name','Change version code')) {
+    Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticGmsCoreCoreBuild.Text -Context 'LAUNCH_DIAG_GMSCORE_CORE'
+}
+if ($diagnosticGmsCoreCoreBuild.Text -match '(?m)"Hide player overlay buttons"\s+succeeded') {
+    throw 'DIAG4 unexpectedly applied the incompatible optional player-overlay patch.'
+}
+$diag4Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 4 METADATA' $aapt @('dump','badging',$diagnosticGmsCoreCoreApk)
+if ($diag4Badging.ExitCode -ne 0 -or $diag4Badging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$DiagnosticGmsCoreCoreVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
+    throw 'Launch diagnostic 4 package/version metadata mismatch.'
+}
+$diag4Cert = Get-CertificateFingerprint $diagnosticGmsCoreCoreApk $apksigner
+if ($diag4Cert -ne $oldCert) { throw 'Launch diagnostic 4 signer differs from the established update identity.' }
+$diag4Manifest = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 4 GMSCORE MANIFEST' $aapt @('dump','xmltree',$diagnosticGmsCoreCoreApk,'AndroidManifest.xml')
+if ($diag4Manifest.ExitCode -ne 0) { throw 'Could not inspect launch diagnostic 4 GmsCore manifest.' }
+Assert-GmsCoreManifest $diag4Manifest.Text 'LAUNCH_DIAGNOSTIC_4'
+Add-Report 'LAUNCH_DIAGNOSTIC_4_PROFILE=GMSCORE_CORE_WITHOUT_OPTIONAL_UI_AND_ACCOUNT_TEXT_PATCHES'
+Add-Report 'LAUNCH_DIAGNOSTIC_4_PACKAGE_VERSION_RESULT=PASS'
+Add-Report 'LAUNCH_DIAGNOSTIC_4_SIGNING_CONTINUITY_RESULT=PASS'
+Add-Report "LAUNCH_DIAGNOSTIC_4_APK=$diagnosticGmsCoreCoreApk"
+Add-Report "LAUNCH_DIAGNOSTIC_4_APK_SHA256=$((Get-FileHash -LiteralPath $diagnosticGmsCoreCoreApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopDiag4 = Join-Path $DesktopRoot ([IO.Path]::GetFileName($diagnosticGmsCoreCoreApk))
+Copy-Item -LiteralPath $diagnosticGmsCoreCoreApk -Destination $desktopDiag4
+if ((Get-FileHash -LiteralPath $desktopDiag4 -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $diagnosticGmsCoreCoreApk -Algorithm SHA256).Hash) {
+    throw 'Launch diagnostic 4 Desktop copy hash mismatch.'
+}
+Add-Report "DESKTOP_LAUNCH_DIAGNOSTIC_4_APK=$desktopDiag4"
 
 Add-Report "REPORT=$report"
 Add-Report "LOG=$log"

@@ -262,11 +262,41 @@ if ($gmsText -notmatch '"21\.39\.525"') {
 } else {
     Add-Report 'GMSCORE_COMPATIBILITY_ALREADY_PORTED=True'
 }
+# Keep GmsCore's mandatory stream-request dependency, but remove optional
+# 21.39.525-incompatible player-overlay and account-error text bytecode patches.
+$gmsText = Replace-ExactlyOnce $gmsText 'import app.revanced.patches.youtube.layout.buttons.overlay.hidePlayerOverlayButtonsPatch' '' 'Remove incompatible player overlay dependency import'
+$gmsText = Replace-ExactlyOnce $gmsText @'
+    dependsOn(
+        hidePlayerOverlayButtonsPatch, // Hide non-functional cast button.
+        spoofVideoStreamsPatch,
+    )
+'@ @'
+    dependsOn(
+        spoofVideoStreamsPatch,
+    )
+'@ 'Keep only required GmsCore stream dependency'
+$gmsText = Replace-ExactlyOnce $gmsText @'
+    dependsOn(
+        addResourcesPatch,
+        settingsPatch,
+        accountCredentialsInvalidTextPatch,
+    )
+'@ @'
+    dependsOn(
+        addResourcesPatch,
+        settingsPatch,
+    )
+'@ 'Remove optional account error text dependency'
+if ($gmsText.Contains('hidePlayerOverlayButtonsPatch') -or $gmsText.Contains('accountCredentialsInvalidTextPatch')) {
+    throw 'Unsupported optional GmsCore dependencies remain in the generated patch source.'
+}
 Write-Utf8NoBom $gmsPath $gmsText
 if ($gmsText -notmatch '"21\.39\.525"') { throw 'GmsCore target compatibility declaration missing after edit.' }
 Add-Report "GMSCORE_PATCH_SOURCE=$relativeGms"
 Add-Report "GMSCORE_PATCH_SOURCE_SHA256=$(Get-Hash $gmsPath)"
 Add-Report 'OFFICIAL_GMSCORE_COMPATIBILITY_21_39_525_ADDED=True'
+Add-Report 'GMSCORE_OPTIONAL_PLAYER_OVERLAY_DEPENDENCY_REMOVED=True'
+Add-Report 'GMSCORE_OPTIONAL_ACCOUNT_ERROR_TEXT_DEPENDENCY_REMOVED=True'
 
 # GmsCore support depends on the YouTube Spoof video streams patch. Its own
 # package-version allowlist must include 21.39.525 as well as GmsCoreSupportPatch.
