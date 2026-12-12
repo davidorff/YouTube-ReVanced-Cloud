@@ -135,7 +135,10 @@ private val BytecodePatchContext.playerNavigationCallbacksConstructor by getting
 private val BytecodePatchContext.mainActivityDispatchTouchEventMethod by gettingFirstMethodDeclaratively {
     name("dispatchTouchEvent")
     definingClass(YOUTUBE_MAIN_ACTIVITY_CLASS_TYPE)
-    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    // SwipeControlsPatch makes MainActivity methods non-final so its host
+    // superclass can override lifecycle and touch dispatch behavior. The
+    // dispatch fingerprint must remain valid after that earlier patch runs.
+    accessFlags(AccessFlags.PUBLIC)
     returnType("Z")
     parameterTypes("Landroid/view/MotionEvent;")
 }
