@@ -1051,7 +1051,7 @@ $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=a
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_BEGIN'
 Add-Report $sourceStatus
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_END'
-foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails,$relativePlayerRoutes,$relativeStreamingDataRequest,$relativeYoutubeSpoofExtension)) {
+foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails,$relativePlayerRoutes,$relativeSharedSpoofExtension,$relativeStreamingDataRequest,$relativeYoutubeSpoofExtension)) {
     if (-not $sourceStatus.Contains($relative.Replace('\','/'))) {
         throw "Expected restored/ported source file is not dirty in isolated worktree: $relative"
     }
@@ -1075,6 +1075,7 @@ if ($ValidateOnly) {
     }
     $validatedPlayerRoutesText = [IO.File]::ReadAllText($playerRoutesPath)
     $validatedStreamingDataRequestText = [IO.File]::ReadAllText($streamingDataRequestPath)
+    $validatedSharedSpoofExtensionText = [IO.File]::ReadAllText($sharedSpoofExtensionPath)
     $validatedYoutubeSpoofExtensionText = [IO.File]::ReadAllText($youtubeSpoofExtensionPath)
     if (-not $validatedPlayerRoutesText.Contains('playabilityStatus,streamingData')) {
         throw 'ValidateOnly: Player response does not include playabilityStatus.'
@@ -1088,7 +1089,24 @@ if ($ValidateOnly) {
     if (-not $validatedYoutubeSpoofExtensionText.Contains('ANDROID_REEL')) {
         throw 'ValidateOnly: authenticated Android Reel last-resort fallback is missing.'
     }
+    foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
+        if (-not $validatedSharedSpoofExtensionText.Contains($marker)) {
+            throw "ValidateOnly: spoof stream cache/hook diagnostic missing: $marker"
+        }
+    }
+    if (-not $validatedSpoofPatchText.Contains('logStreamingDataHook()V') -or
+        -not $validatedSpoofPatchText.Contains('logStreamingDataApplied()V')) {
+        throw 'ValidateOnly: player-response bytecode hook misses the replacement-entry or applied marker.'
+    }
+    foreach ($marker in @('videoFormats=','audioFormats=')) {
+        if (-not $validatedStreamingDataRequestText.Contains($marker)) {
+            throw "ValidateOnly: accepted format metadata missing: $marker"
+        }
+    }
     Add-Report 'SPOOF_PLAYER_PLAYABILITY_STATUS_FIELD_MASK_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_STREAM_CACHE_HOOK_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_STREAM_PROTOBUF_APPLIED_HOOK_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_STREAM_FORMAT_TYPE_COUNTS_SOURCE_CHECK=PASS'
     Add-Report 'SPOOF_STREAM_DIAGNOSTICS_SOURCE_CHECK=PASS'
     Add-Report 'SPOOF_AUTHENTICATED_ANDROID_REEL_FALLBACK_SOURCE_CHECK=PASS'
 
