@@ -25,10 +25,10 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299942'
+$MinimumInstalledVersionCode = '1561299944'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299941'
-$DiagnosticNoSpoofVersionCode = '1561299944'
+$PreviousFullFeatureUpdateVersionCode = '1561299943'
+$DiagnosticNoSpoofVersionCode = '1561299946'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -510,6 +510,23 @@ foreach ($requiredAltThumbHook in @(
     Add-Report "ALTERNATIVE_THUMBNAILS_DEX_HOOK_VERIFIED=$requiredAltThumbHook"
 }
 Add-Report 'ALTERNATIVE_THUMBNAILS_RUNTIME_BYTECODE=VERIFIED'
+$requiredSpoofDiagnosticMarkers = @(
+    'playabilityStatus,streamingData',
+    'Spoof stream request: client=',
+    'Spoof stream client skipped:',
+    'Spoof stream HTTP 200: client=',
+    'Spoof stream rejected: client=',
+    'Spoof stream accepted: client=',
+    'Spoof stream result: no client produced a usable response.'
+)
+foreach ($marker in $requiredSpoofDiagnosticMarkers) {
+    if (-not $allUpdateSmaliText.Contains($marker)) {
+        throw "Decoded update is missing a required spoof-stream diagnostic marker: $marker"
+    }
+    Add-Report "SPOOF_STREAM_DIAGNOSTIC_DEX_MARKER_VERIFIED=$marker"
+}
+Add-Report 'SPOOF_STREAM_DIAGNOSTIC_BYTECODE=VERIFIED'
+Add-Report 'SPOOF_STREAMING_STAYS_ENABLED_IN_FULL_UPDATE=True'
 Add-Report 'VERTICAL_SWIPE_CAPTURE_THRESHOLD=EARLY_TOUCH_SLOP_0_55'
 Add-Report 'VERTICAL_SWIPE_NATIVE_FULLSCREEN_GESTURE_PREEMPTION=EARLY_CAPTURE_AND_HOST_CANCEL'
 $settingsMarkers = @(
