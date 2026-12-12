@@ -368,6 +368,15 @@ jobs:
           $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
           $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
           $sumPath = Join-Path $output "SHA256SUMS.txt"
+          $updateVersionLine = @(Get-Content -LiteralPath $packageReports[0].FullName | Where-Object { $_ -match '^UPDATE_CANDIDATE_VERSION_CODE=' } | Select-Object -Last 1)
+          if ($updateVersionLine.Count -ne 1 -or $updateVersionLine[0] -notmatch '^UPDATE_CANDIDATE_VERSION_CODE=(\d+)$') {
+            throw "Package report is missing the final update versionCode."
+          }
+          $updateVersionCode = $Matches[1]
+          if ([int]$updateVersionCode -lt 1561299947) { throw "Update versionCode must be >=1561299947; found $updateVersionCode." }
+          if ($apks.Count -ne 1 -or $apks[0].Name -notmatch ("UPDATE-" + $updateVersionCode + "-")) {
+            throw "Expected exactly one Spoof-enabled update APK for versionCode $updateVersionCode; found $($apks.Count)."
+          }
           if ($apks.Count -ne 2 -or $sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
             throw "Draft Release inputs are incomplete: APKs=$($apks.Count) source reports=$($sourceReports.Count) package reports=$($packageReports.Count) RVPs=$($rvps.Count)."
           }
