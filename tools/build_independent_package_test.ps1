@@ -624,6 +624,20 @@ $settingsMarkers = @(
     'revanced_alt_thumbnail_stills_fast',
     'revanced_alt_thumbnail_stills_time'
 )
+$optionalSettingMarkers = @{
+    'Custom playback speed' = @('revanced_custom_speed_menu','revanced_restore_old_speed_menu','revanced_custom_playback_speeds','revanced_speed_tap_and_hold')
+    'Advanced video quality menu' = @('revanced_advanced_video_quality_menu')
+    'Enable tap to seek' = @('revanced_tap_to_seek')
+    'Enable slide to seek' = @('revanced_slide_to_seek')
+    'Disable precise seeking gesture' = @('revanced_disable_precise_seeking_gesture')
+    'Hide seekbar' = @('revanced_hide_seekbar','revanced_hide_seekbar_thumbnail','revanced_fullscreen_large_seekbar')
+    'Seekbar color' = @()
+}
+foreach ($optionalPatch in $verifiedOptionalPatches) {
+    foreach ($marker in $optionalSettingMarkers[$optionalPatch]) {
+        if ($marker) { $settingsMarkers += $marker }
+    }
+}
 $resourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
 $resourceText = ($resourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
 foreach ($marker in $settingsMarkers) {
