@@ -223,6 +223,7 @@ jobs:
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          REVANCED_GRADLE_INFO: "1"
         run: |
           $ErrorActionPreference = "Stop"
           $syntaxPaths = @(
