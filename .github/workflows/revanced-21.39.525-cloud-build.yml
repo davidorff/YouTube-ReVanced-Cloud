@@ -21,7 +21,8 @@ permissions:
 
 concurrency:
   group: revanced-21-39-525-cloud-build
-  cancel-in-progress: false
+  # New commits replace stale in-flight builds on this working branch.
+  cancel-in-progress: true
 
 jobs:
   build-and-verify:
