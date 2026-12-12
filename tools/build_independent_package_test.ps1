@@ -456,7 +456,7 @@ $settingsMarkers = @(
     'revanced_swipe_threshold',
     'revanced_swipe_volume_sensitivity',
     'revanced_swipe_change_video_vertical',
-    'revanced_disable_auto_captions',
+    'revanced_disable_auto_captions'
 )
 $resourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
 $resourceText = ($resourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
