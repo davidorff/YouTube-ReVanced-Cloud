@@ -224,3 +224,63 @@ Cloud runs created by the individual GitHub content commits:
 - #31 `48957340279`, commit `f41971de3c5e88a15a6dac4f30c30851e0376b79`: queued/pending and contains the updated build script, next versionCode 1561299938, Video ads selection, runtime-class and resource gates.
 - Check #30 then #31 before starting another build. Do not treat any intermediate run as the final Video ads output.
 
+
+## 11. Successful Cloud build #27 — 2026-12-12
+
+Cloud Actions run #27:
+- Run ID: `48955713487`
+- Result: **SUCCESS**
+- Commit built: `3d95631cfb17a7a6626ff3446c8ea75e868afb87`
+- URL: https://github.com/davidorff/YouTube-ReVanced-Cloud/actions/runs/48955713487
+- All workflow steps 1–13 and cleanup completed successfully.
+- Artifact: `YouTube-ReVanced-21.39.525-48955713487`, 1,065,293 bytes, includes the reports/manifest. Distribution APKs and RVP were uploaded to the Draft Release.
+
+Verified source RVP:
+- SHA-256: `9ce14a1d0fded6cee532a12ec2756b6b524df843f4910e119315e63936ccdec0`
+
+Verified update candidate:
+- Package: `app.revanced.android.youtube`
+- Version name: `21.39.525`
+- Version code: `1561299937`
+- APK: `YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-1561299937-20261212-091029.apk`
+- Size: 212,506,721 bytes
+- SHA-256: `e5615489f9cabd8efe5afe251dc1764d9c203d21f19aa84a7d34d2077724b500`
+- APK package/version metadata check: PASS
+- Same-signer update continuity against the existing baseline: PASS
+- GmsCore manifest/provider/permission isolation checks: PASS
+- Apktool 2.11.1 decode check: PASS
+- MainActivity direct superclass is SwipeControlsHostActivity: PASS
+- SwipeControlsHostActivity and SwipeControlsConfigurationProvider bytecode present: PASS
+- 16 preference resource markers present: PASS, including 14 Swipe controls entries, custom vertical-video navigation, and Disable auto captions.
+
+Explicitly confirmed update patch success:
+1. Vertical video swipe
+2. Disable auto captions
+3. Swipe controls
+4. GmsCore support
+5. Suppress GmsCore uncertified-device screen
+6. Spoof video streams
+7. Change package name
+8. Change version code
+
+The independent-package build also confirmed its expected package, auto-captions, Swipe controls, GmsCore, Spoof streams and vertical swipe patches. The update contains both the previously working custom next/previous video swipe and the official volume/brightness gesture controls.
+
+Draft Release:
+https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-da28b333fed164b16915
+
+Direct update APK:
+https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/download/untagged-da28b333fed164b16915/YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-1561299937-20261212-091029.apk
+
+SHA256 manifest:
+https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/download/untagged-da28b333fed164b16915/SHA256SUMS.txt
+
+RVP:
+https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/download/untagged-da28b333fed164b16915/official-vertical-video-swipe-gmscore-20261212-090524.rvp
+
+Important: these are source/build/signature/resource validations only. User's actual SM-S931N installation, launch and feature tests remain NOT DONE. Do not tell the user device validation passed. Install update 1561299937 in place over DIAG5 without uninstalling/clearing app data, then test launch, vertical next/previous swipe, brightness/volume gestures, and auto captions toggle.
+
+Next implementation priority:
+- Continue the complete-settings project after confirming 1561299937 works on device.
+- First inspect the official Video ads patch target fingerprints and target APK DEX evidence, then port and test it separately to populate a real Ads preference.
+- Do not enable the 58 other patches still restricted to 20.40.45 merely by adding version strings. Each candidate needs target-specific fingerprint application and decoded APK evidence.
+- Full ReVanced 21.10.496 settings parity has NOT been achieved. Current verified user-facing ReVanced additions remain General/Misc framework options, Player > Disable auto captions, and Swipe controls > volume/brightness gesture settings plus custom vertical navigation.
