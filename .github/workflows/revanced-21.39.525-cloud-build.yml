@@ -95,7 +95,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//misc//gms//GmsDeviceComplianceCheckPatch.kt"
-              GitBlobSha1 = "c9c53c90b35f1e19e09035d9cce07442dd0a6a51"
+              GitBlobSha1 = "620a0e51079fd37c3785d61cfa1b49465e8ebbc2"
             }
           )
           foreach ($overlay in $overlayFiles) {
