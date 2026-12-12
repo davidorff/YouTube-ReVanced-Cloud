@@ -337,6 +337,25 @@ Add-Report "YOUTUBE_SWIPE_CONTROLS_PATCH_SOURCE=$relativeSwipeControls"
 Add-Report "YOUTUBE_SWIPE_CONTROLS_PATCH_SOURCE_SHA256=$(Get-Hash $swipeControlsPath)"
 Add-Report 'YOUTUBE_SWIPE_CONTROLS_COMPATIBILITY_21_39_525_ADDED=True'
 
+# Targeted compatibility experiment for the official video-player ads patch.
+# The patch has one exact loadVideoAdsMethod fingerprint and injects its setting
+# into Ads; its runtime extension is checked again after decoding the signed APK.
+$relativeVideoAds = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
+$videoAdsPath = Join-Path $PortRoot $relativeVideoAds
+$videoAdsText = [IO.File]::ReadAllText($videoAdsPath)
+if ($videoAdsText -notmatch '"21\\.39\\.525"') {
+    $videoAdsText = Replace-ExactlyOnce $videoAdsText '            "20.40.45"' (
+        '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+    ) 'YouTube Video ads target compatibility version'
+}
+Write-Utf8NoBom $videoAdsPath $videoAdsText
+if ($videoAdsText -notmatch '"21\\.39\\.525"') {
+    throw 'YouTube Video ads target compatibility version missing after edit.'
+}
+Add-Report "YOUTUBE_VIDEO_ADS_PATCH_SOURCE=$relativeVideoAds"
+Add-Report "YOUTUBE_VIDEO_ADS_PATCH_SOURCE_SHA256=$(Get-Hash $videoAdsPath)"
+Add-Report 'YOUTUBE_VIDEO_ADS_COMPATIBILITY_21_39_525_ADDED=True'
+
 # YouTube 21.39.525 now returns android.net.Uri.Builder from the player request
 # URL factory. Retain the legacy String fingerprint and add a precise Builder
 # fingerprint anchored to the ordered InnerTube path and key/asig query calls.
