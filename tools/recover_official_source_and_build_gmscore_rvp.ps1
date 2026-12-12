@@ -198,7 +198,10 @@ $portManagedTargets = @(
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/Fingerprints.kt',
-    'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
+    'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt',
+    'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java',
+    'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java',
+    'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java'
 )
 foreach ($relative in $portManagedTargets) {
     Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESET PORT-MANAGED SOURCE TO PINNED BASELINE $relative" | Out-Null
@@ -317,6 +320,181 @@ if ($youtubeSpoofText -notmatch '"21\.39\.525"') {
 Add-Report "YOUTUBE_SPOOF_VIDEO_STREAMS_PATCH_SOURCE=$relativeYoutubeSpoof"
 Add-Report "YOUTUBE_SPOOF_VIDEO_STREAMS_PATCH_SOURCE_SHA256=$(Get-Hash $youtubeSpoofPath)"
 Add-Report 'YOUTUBE_SPOOF_VIDEO_STREAMS_COMPATIBILITY_21_39_525_ADDED=True'
+
+# Preserve player playability status and add per-client Spoof diagnostics.
+$relativePlayerRoutes = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java'
+$playerRoutesPath = Join-Path $PortRoot $relativePlayerRoutes
+$playerRoutesText = [IO.File]::ReadAllText($playerRoutesPath)
+$playerRoutesText = Replace-ExactlyOnce $playerRoutesText '"?fields=streamingData" +' '"?fields=playabilityStatus,streamingData" +' 'Include player playability status'
+Write-Utf8NoBom $playerRoutesPath $playerRoutesText
+if (-not $playerRoutesText.Contains('playabilityStatus,streamingData')) { throw 'Player playability field mask verification failed.' }
+Add-Report "SPOOF_PLAYER_ROUTES_SOURCE=$relativePlayerRoutes"
+Add-Report "SPOOF_PLAYER_ROUTES_SOURCE_SHA256=$(Get-Hash $playerRoutesPath)"
+Add-Report 'SPOOF_PLAYER_PLAYABILITY_STATUS_FIELD_MASK=ENABLED'
+
+$relativeStreamingDataRequest = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
+$streamingDataRequestPath = Join-Path $PortRoot $relativeStreamingDataRequest
+$streamingDataRequestText = [IO.File]::ReadAllText($streamingDataRequestPath)
+$oldAuthSkip = @'
+            if (!authHeadersIncludes && clientType.useAuth) {
+                Logger.printDebug(() -> "Skipping client since user is not logged in: " + clientType
+                        + " videoId: " + videoId);
+                return null;
+            }
+
+            Logger.printDebug(() -> "Fetching video streams for: " + videoId + " using client: " + clientType);
+'@
+$newAuthSkip = @'
+            if (!authHeadersIncludes && clientType.useAuth) {
+                Logger.printInfo(() -> "Spoof stream client skipped: " + clientType + " (Authorization header unavailable).");
+                Logger.printDebug(() -> "Skipping client since user is not logged in: " + clientType
+                        + " videoId: " + videoId);
+                return null;
+            }
+
+            Logger.printInfo(() -> "Spoof stream request: client=" + clientType
+                    + " endpoint=" + (clientType.usePlayerEndpoint ? "player" : "reel")
+                    + " authorizationAvailable=" + (playerHeaders.get(AUTHORIZATION_HEADER) != null)
+                    + " authorizationSent=" + authHeadersIncludes
+                    + " visitorIdAvailable=" + (playerHeaders.get("X-Goog-Visitor-Id") != null)
+                    + " apiFormatAvailable=" + (playerHeaders.get("X-GOOG-API-FORMAT-VERSION") != null));
+            Logger.printDebug(() -> "Fetching video streams for: " + videoId + " using client: " + clientType);
+'@
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText $oldAuthSkip $newAuthSkip 'Log spoof request header-presence diagnostics'
+
+$oldResponseCode = '            if (responseCode == 200) return connection;'
+$newResponseCode = @'
+            if (responseCode == 200) {
+                Logger.printInfo(() -> "Spoof stream HTTP 200: client=" + clientType);
+                return connection;
+            }
+'@
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText $oldResponseCode $newResponseCode 'Log successful spoof client HTTP responses'
+
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+        if (connection.getContentLength() == 0) {
+            handleDebugToast("Debug: Ignoring empty spoof stream client (%s)", clientType);
+            return null;
+        }
+'@ @'
+        if (connection.getContentLength() == 0) {
+            Logger.printInfo(() -> "Spoof stream rejected: client=" + clientType + " responseBody=empty contentLength=0");
+            handleDebugToast("Debug: Ignoring empty spoof stream client (%s)", clientType);
+            return null;
+        }
+'@ 'Log empty spoof response bodies'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+            var playabilityStatus = playerResponse.getPlayabilityStatus();
+            if (playabilityStatus.getStatus() != PlayerResponseOuterClass.Status.OK) {
+                handleDebugToast("Debug: Ignoring unplayable video (%s)", clientType);
+                String reason = playabilityStatus.getReason();
+                if (isNotEmpty(reason)) {
+                    Logger.printDebug(() -> String.format("Debug: Ignoring unplayable video (%s), reason: %s", clientType, reason));
+                }
+
+                return null;
+            }
+'@ @'
+            var playabilityStatus = playerResponse.getPlayabilityStatus();
+            if (playabilityStatus.getStatus() != PlayerResponseOuterClass.Status.OK) {
+                String reason = playabilityStatus.getReason();
+                Logger.printInfo(() -> "Spoof stream rejected: client=" + clientType
+                        + " playabilityStatus=" + playabilityStatus.getStatus()
+                        + " reason=" + (isNotEmpty(reason) ? reason : "<empty>"));
+                handleDebugToast("Debug: Ignoring unplayable video (%s)", clientType);
+                if (isNotEmpty(reason)) {
+                    Logger.printDebug(() -> String.format("Debug: Ignoring unplayable video (%s), reason: %s", clientType, reason));
+                }
+
+                return null;
+            }
+'@ 'Log spoof playability rejection reasons'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+            PlayerResponse.Builder responseBuilder = playerResponse.toBuilder();
+            if (!playerResponse.hasStreamingData()) {
+                handleDebugToast("Debug: Ignoring empty streaming data (%s)", clientType);
+                return null;
+            }
+'@ @'
+            PlayerResponse.Builder responseBuilder = playerResponse.toBuilder();
+            if (!playerResponse.hasStreamingData()) {
+                Logger.printInfo(() -> "Spoof stream rejected: client=" + clientType + " streamingData=missing");
+                handleDebugToast("Debug: Ignoring empty streaming data (%s)", clientType);
+                return null;
+            }
+'@ 'Log missing spoof streamingData'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+            if (streamingData.getAdaptiveFormatsCount() == 0) {
+                handleDebugToast("Debug: Ignoring empty adaptiveFormat (%s)", clientType);
+                return null;
+            }
+'@ @'
+            if (streamingData.getAdaptiveFormatsCount() == 0) {
+                Logger.printInfo(() -> "Spoof stream rejected: client=" + clientType + " adaptiveFormats=0");
+                handleDebugToast("Debug: Ignoring empty adaptiveFormat (%s)", clientType);
+                return null;
+            }
+'@ 'Log missing adaptive formats'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+            if (preferMultipleAvcQualities) {
+                responseBuilder.setStreamingData(preferMultipleAvcQualities(streamingData));
+            }
+
+            return responseBuilder.build().toByteArray();
+'@ @'
+            if (preferMultipleAvcQualities) {
+                responseBuilder.setStreamingData(preferMultipleAvcQualities(streamingData));
+            }
+
+            Logger.printInfo(() -> "Spoof stream accepted: client=" + clientType
+                    + " adaptiveFormats=" + streamingData.getAdaptiveFormatsCount());
+            return responseBuilder.build().toByteArray();
+'@ 'Log successful spoof stream extraction'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+        lastSpoofedClientType = null;
+        handleConnectionError("Could not fetch any client streams", null, true);
+'@ @'
+        lastSpoofedClientType = null;
+        Logger.printInfo(() -> "Spoof stream result: no client produced a usable response.");
+        handleConnectionError("Could not fetch any client streams", null, true);
+'@ 'Log final spoof fallback exhaustion'
+Write-Utf8NoBom $streamingDataRequestPath $streamingDataRequestText
+foreach ($marker in @('Spoof stream request: client=','Spoof stream client skipped:','Spoof stream HTTP 200: client=','Spoof stream rejected: client=','Spoof stream accepted: client=','Spoof stream result: no client produced a usable response.')) {
+    if (-not $streamingDataRequestText.Contains($marker)) { throw "Missing Spoof diagnostic source marker: $marker" }
+}
+Add-Report "SPOOF_STREAMING_DATA_REQUEST_SOURCE=$relativeStreamingDataRequest"
+Add-Report "SPOOF_STREAMING_DATA_REQUEST_SOURCE_SHA256=$(Get-Hash $streamingDataRequestPath)"
+Add-Report 'SPOOF_STREAM_PER_CLIENT_DIAGNOSTICS=ENABLED'
+Add-Report 'SPOOF_STREAM_PRIVATE_HEADER_VALUES_LOGGED=False'
+
+# Add authenticated Android Reel only as a last-resort fallback. The request code
+# skips this client when no Authorization header was supplied by YouTube.
+$relativeYoutubeSpoofExtension = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java'
+$youtubeSpoofExtensionPath = Join-Path $PortRoot $relativeYoutubeSpoofExtension
+$youtubeSpoofExtensionText = [IO.File]::ReadAllText($youtubeSpoofExtensionPath)
+$oldClientOrder = @'
+        List<ClientType> availableClients = List.of(
+                ANDROID_CREATOR,
+                ANDROID_VR_1_43_32,
+                VISIONOS
+        );
+'@
+$newClientOrder = @'
+        List<ClientType> availableClients = List.of(
+                ANDROID_CREATOR,
+                ANDROID_VR_1_43_32,
+                VISIONOS,
+                // Last-resort authenticated fallback; skipped when Authorization is unavailable.
+                ANDROID_REEL
+        );
+'@
+$youtubeSpoofExtensionText = Replace-ExactlyOnce $youtubeSpoofExtensionText $oldClientOrder $newClientOrder 'Add authenticated Android Reel last-resort fallback'
+Write-Utf8NoBom $youtubeSpoofExtensionPath $youtubeSpoofExtensionText
+if (-not $youtubeSpoofExtensionText.Contains('ANDROID_REEL')) { throw 'Authenticated Android Reel fallback missing after edit.' }
+Add-Report "YOUTUBE_SPOOF_CLIENT_ORDER_SOURCE=$relativeYoutubeSpoofExtension"
+Add-Report "YOUTUBE_SPOOF_CLIENT_ORDER_SOURCE_SHA256=$(Get-Hash $youtubeSpoofExtensionPath)"
+Add-Report 'YOUTUBE_SPOOF_AUTHENTICATED_ANDROID_REEL_LAST_RESORT=ENABLED'
+
 
 # Targeted compatibility port for the official volume/brightness swipe feature.
 # The patch only wraps the existing MainActivity superclass, routes touch events
@@ -753,7 +931,7 @@ $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=a
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_BEGIN'
 Add-Report $sourceStatus
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_END'
-foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails)) {
+foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails,$relativePlayerRoutes,$relativeStreamingDataRequest,$relativeYoutubeSpoofExtension)) {
     if (-not $sourceStatus.Contains($relative.Replace('\','/'))) {
         throw "Expected restored/ported source file is not dirty in isolated worktree: $relative"
     }
@@ -775,6 +953,24 @@ if ($ValidateOnly) {
             throw "ValidateOnly: Alternative thumbnails is missing target/dependency marker: $requiredMarker"
         }
     }
+    $validatedPlayerRoutesText = [IO.File]::ReadAllText($playerRoutesPath)
+    $validatedStreamingDataRequestText = [IO.File]::ReadAllText($streamingDataRequestPath)
+    $validatedYoutubeSpoofExtensionText = [IO.File]::ReadAllText($youtubeSpoofExtensionPath)
+    if (-not $validatedPlayerRoutesText.Contains('playabilityStatus,streamingData')) {
+        throw 'ValidateOnly: Player response does not include playabilityStatus.'
+    }
+    foreach ($marker in @('Spoof stream request: client=','Spoof stream client skipped:','Spoof stream HTTP 200: client=','Spoof stream rejected: client=','Spoof stream accepted: client=','Spoof stream result: no client produced a usable response.')) {
+        if (-not $validatedStreamingDataRequestText.Contains($marker)) {
+            throw "ValidateOnly: spoof response diagnostic marker missing: $marker"
+        }
+    }
+    if (-not $validatedYoutubeSpoofExtensionText.Contains('ANDROID_REEL')) {
+        throw 'ValidateOnly: authenticated Android Reel last-resort fallback is missing.'
+    }
+    Add-Report 'SPOOF_PLAYER_PLAYABILITY_STATUS_FIELD_MASK_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_STREAM_DIAGNOSTICS_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_AUTHENTICATED_ANDROID_REEL_FALLBACK_SOURCE_CHECK=PASS'
+
     $validatedSettingsText = [IO.File]::ReadAllText($gradleSettingsPath)
     if (-not $validatedSettingsText.Contains('create<org.gradle.authentication.http.BasicAuthentication>("basic")') -or
         -not $validatedSettingsText.Contains('credentials(PasswordCredentials::class)')) {
@@ -844,6 +1040,9 @@ if ($ValidateOnly) {
     Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_FINGERPRINT_SOURCE_CHECK=PASS'
     Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_STRICT_HOOK_SOURCE_CHECK=PASS'
     Add-Report 'ALTERNATIVE_THUMBNAILS_TARGET_COMPATIBILITY_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_PLAYER_PLAYABILITY_STATUS_FIELD_MASK_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_STREAM_DIAGNOSTICS_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_AUTHENTICATED_ANDROID_REEL_FALLBACK_SOURCE_CHECK=PASS'
     Add-Report 'ALTERNATIVE_THUMBNAILS_REQUIRED_HOOKS_SOURCE_CHECK=PASS'
     Add-Report 'SOURCE_PATCH_COMPATIBILITY_VALIDATION=PASS'
     Add-Report 'SOURCE_PATCH_BUILD_SKIPPED=True'
