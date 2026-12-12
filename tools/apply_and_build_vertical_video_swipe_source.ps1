@@ -649,6 +649,11 @@ try {
     Write-Log "CLI_PATCH_EXIT=$($patchResult.ExitCode)"
     foreach ($line in $patchResult.Output) { Write-Log ('CLI_PATCH ' + [string]$line) }
     $patchOutputText = ($patchResult.Output | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+    if ($patchOutputText -notmatch '(?m)PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=APPLIED' -or
+        $patchOutputText -match '(?m)PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH') {
+        throw 'Spoof video streams did not apply the playback-start feature-flag workaround. Refusing to distribute an APK that can remain on the loading spinner.'
+    }
+    Write-Log 'PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=VERIFIED'
     $requiredPatchSuccess = @(
         @{ Name='Vertical video swipe'; Pattern='(?i)"Vertical video swipe"\s+succeeded' },
         @{ Name='GmsCore support'; Pattern='(?i)"GmsCore support"\s+succeeded' },

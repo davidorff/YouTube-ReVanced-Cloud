@@ -451,6 +451,42 @@ if (-not $fingerprintsText.Contains('actualParameterTypes == listOf(') -or
     -not $fingerprintsText.Contains('"Ljava/lang/String;",' + [Environment]::NewLine + '            "I",')) {
     throw 'MediaDataSource dual-signature fingerprint did not pass source verification.'
 }
+$oldPlaybackStartFlagFingerprint = @'
+internal val BytecodePatchContext.playbackStartDescriptorFeatureFlagMethodMatch by composingFirstMethod {
+    parameterTypes()
+    returnType("Z")
+    instructions(45665455L())
+}
+'@
+$newPlaybackStartFlagFingerprint = @'
+internal val BytecodePatchContext.playbackStartDescriptorFeatureFlagMethodMatch by composingFirstMethod {
+    // The 21.39.525 target method changed its signature; the stable long literal
+    // remains the authoritative marker. Do not constrain parameter/return types.
+    instructions(45665455L())
+}
+'@
+if ($fingerprintsText.Contains($oldPlaybackStartFlagFingerprint)) {
+    $fingerprintsText = Replace-ExactlyOnce $fingerprintsText $oldPlaybackStartFlagFingerprint $newPlaybackStartFlagFingerprint '21.39.525 playback-start feature flag fingerprint'
+} elseif (-not $fingerprintsText.Contains($newPlaybackStartFlagFingerprint)) {
+    throw 'Playback-start feature flag fingerprint is missing or has an unexpected shape.'
+}
+Write-Utf8NoBom $fingerprintsPath $fingerprintsText
+$playbackFlagFingerprintStart = $fingerprintsText.IndexOf('internal val BytecodePatchContext.playbackStartDescriptorFeatureFlagMethodMatch')
+$playbackFlagFingerprintEnd = if ($playbackFlagFingerprintStart -ge 0) {
+    $fingerprintsText.IndexOf([Environment]::NewLine + '}', $playbackFlagFingerprintStart)
+} else { -1 }
+if ($playbackFlagFingerprintStart -lt 0 -or $playbackFlagFingerprintEnd -lt 0) {
+    throw 'Playback-start feature flag fingerprint block is missing after modification.'
+}
+$playbackFlagFingerprintText = $fingerprintsText.Substring($playbackFlagFingerprintStart, $playbackFlagFingerprintEnd - $playbackFlagFingerprintStart)
+if (-not $playbackFlagFingerprintText.Contains('instructions(45665455L())') -or
+    $playbackFlagFingerprintText.Contains('parameterTypes()') -or
+    $playbackFlagFingerprintText.Contains('returnType("Z")')) {
+    throw 'Playback-start feature flag fingerprint is still constrained by the outdated method signature.'
+}
+Add-Report "PLAYBACK_START_DESCRIPTOR_FLAG_FINGERPRINT=$relativeFingerprints"
+Add-Report "PLAYBACK_START_DESCRIPTOR_FLAG_FINGERPRINT_SHA256=$(Get-Hash $fingerprintsPath)"
+Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_FINGERPRINT=TARGET_COMPATIBLE_LITERAL_ONLY'
 Add-Report "GMSCORE_MEDIA_DATA_SOURCE_FINGERPRINT=$relativeFingerprints"
 Add-Report "GMSCORE_MEDIA_DATA_SOURCE_FINGERPRINT_SHA256=$(Get-Hash $fingerprintsPath)"
 Add-Report 'GMSCORE_MEDIA_DATA_SOURCE_LEGACY_AND_21_39_525_SIGNATURES_VERIFIED=True'
@@ -640,31 +676,22 @@ $oldPlaybackStartFeatureFlagHook = @'
 '@
 $newPlaybackStartFeatureFlagHook = @'
         if (fixParsePlaybackResponseFeatureFlag()) {
-            val playbackStartDescriptorFeatureFlagMethod = try {
-                playbackStartDescriptorFeatureFlagMethodMatch.method
-            } catch (_: IllegalArgumentException) {
-                null
-            }
-            if (playbackStartDescriptorFeatureFlagMethod != null) {
-                playbackStartDescriptorFeatureFlagMethod.insertLiteralOverride(
-                    playbackStartDescriptorFeatureFlagMethodMatch[0],
-                    "$EXTENSION_CLASS_DESCRIPTOR->usePlaybackStartFeatureFlag(Z)Z",
-                )
-                println("PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=APPLIED")
-            } else {
-                println("PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH")
-            }
+            playbackStartDescriptorFeatureFlagMethodMatch.method.insertLiteralOverride(
+                playbackStartDescriptorFeatureFlagMethodMatch[0],
+                "$EXTENSION_CLASS_DESCRIPTOR->usePlaybackStartFeatureFlag(Z)Z",
+            )
+            println("PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=APPLIED")
         }
 '@
-if (-not $spoofPatchText.Contains('PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH')) {
-    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldPlaybackStartFeatureFlagHook $newPlaybackStartFeatureFlagHook 'Optional playback-start descriptor feature flag hook'
+if (-not $spoofPatchText.Contains('PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=APPLIED')) {
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldPlaybackStartFeatureFlagHook $newPlaybackStartFeatureFlagHook 'Strict playback-start descriptor feature flag hook'
 }
-if (-not $spoofPatchText.Contains('catch (_: IllegalArgumentException)') -or
-    -not $spoofPatchText.Contains('PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH')) {
-    throw 'Optional playback-start descriptor feature flag guard did not pass source verification.'
+if ($spoofPatchText.Contains('PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH') -or
+    -not $spoofPatchText.Contains('PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=APPLIED')) {
+    throw 'Strict playback-start descriptor feature flag hook source verification failed.'
 }
 Write-Utf8NoBom $spoofPatchPath $spoofPatchText
-Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_OPTIONAL_GUARD_SOURCE_VERIFIED=True'
+Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_STRICT_HOOK_SOURCE_VERIFIED=True'
 
 # GitHub Packages can return HTTP 404 instead of an authentication challenge.
 # Force Gradle to send the existing PasswordCredentials using preemptive Basic auth.
@@ -752,9 +779,22 @@ if ($ValidateOnly) {
         -not $validatedSpoofPatchText.Contains('removeVideoPlaybackPostBody(Landroid/net/Uri;I[B)[B')) {
         throw 'ValidateOnly: dynamic MediaDataSource field selection or POST-body hook is incomplete.'
     }
-    if (-not $validatedSpoofPatchText.Contains('catch (_: IllegalArgumentException)') -or
-        -not $validatedSpoofPatchText.Contains('PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH')) {
-        throw 'ValidateOnly: optional playback-start descriptor flag hook is not guarded against an absent target fingerprint.'
+    $playbackFlagFingerprintStart = $validatedFingerprintsText.IndexOf('internal val BytecodePatchContext.playbackStartDescriptorFeatureFlagMethodMatch')
+    $playbackFlagFingerprintEnd = if ($playbackFlagFingerprintStart -ge 0) {
+        $validatedFingerprintsText.IndexOf([Environment]::NewLine + '}', $playbackFlagFingerprintStart)
+    } else { -1 }
+    if ($playbackFlagFingerprintStart -lt 0 -or $playbackFlagFingerprintEnd -lt 0) {
+        throw 'ValidateOnly: playback-start feature flag fingerprint is missing.'
+    }
+    $playbackFlagFingerprintText = $validatedFingerprintsText.Substring($playbackFlagFingerprintStart, $playbackFlagFingerprintEnd - $playbackFlagFingerprintStart)
+    if (-not $playbackFlagFingerprintText.Contains('instructions(45665455L())') -or
+        $playbackFlagFingerprintText.Contains('parameterTypes()') -or
+        $playbackFlagFingerprintText.Contains('returnType("Z")')) {
+        throw 'ValidateOnly: playback-start feature flag fingerprint still contains obsolete signature restrictions.'
+    }
+    if ($validatedSpoofPatchText.Contains('PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH') -or
+        -not $validatedSpoofPatchText.Contains('PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=APPLIED')) {
+        throw 'ValidateOnly: strict playback-start descriptor hook is missing or still allows a skipped hook.'
     }
 
     if ($validatedSpoofPatchText.Contains('$definingClass->c:I') -or
@@ -765,7 +805,8 @@ if ($ValidateOnly) {
     Add-Report 'GITHUB_PACKAGES_PREEMPTIVE_BASIC_AUTH_SOURCE_CHECK=PASS'
     Add-Report 'MEDIA_DATA_SOURCE_DUAL_SIGNATURE_SOURCE_CHECK=PASS'
     Add-Report 'MEDIA_DATA_SOURCE_DYNAMIC_FIELD_MAPPING_SOURCE_CHECK=PASS'
-    Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_OPTIONAL_GUARD_SOURCE_CHECK=PASS'
+    Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_FINGERPRINT_SOURCE_CHECK=PASS'
+    Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_STRICT_HOOK_SOURCE_CHECK=PASS'
     Add-Report 'SOURCE_PATCH_COMPATIBILITY_VALIDATION=PASS'
     Add-Report 'SOURCE_PATCH_BUILD_SKIPPED=True'
     [IO.File]::WriteAllLines($reportPath,$reportLines,(New-Object System.Text.UTF8Encoding($false)))

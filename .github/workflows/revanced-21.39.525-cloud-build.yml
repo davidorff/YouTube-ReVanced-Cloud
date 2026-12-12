@@ -297,7 +297,7 @@ jobs:
           $output = $env:REVANCED_OUTPUT_ROOT
           $baseline = $env:REVANCED_BASELINE_ROOT
           $apks = @(Get-ChildItem -LiteralPath $delivery -Filter "*.apk" -File | Sort-Object Name)
-          if ($apks.Count -ne 7) { throw "Expected two full-feature APKs and five launch-diagnostic APKs; found $($apks.Count)." }
+          if ($apks.Count -ne 8) { throw "Expected two full-feature APKs and six launch-diagnostic APKs; found $($apks.Count)." }
 
           $sourceReports = @(Get-ChildItem -LiteralPath $output -Filter "GMSCORE-SOURCE-RECOVERY-BUILD-*.txt" -File)
           $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
@@ -366,7 +366,7 @@ jobs:
           $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
           $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
           $sumPath = Join-Path $output "SHA256SUMS.txt"
-          if ($apks.Count -ne 7 -or $sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
+          if ($apks.Count -ne 8 -or $sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
             throw "Draft Release inputs are incomplete: APKs=$($apks.Count) source reports=$($sourceReports.Count) package reports=$($packageReports.Count) RVPs=$($rvps.Count)."
           }
           $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($sumPath)
@@ -379,9 +379,9 @@ jobs:
           Package ID: app.revanced.android.youtube
           Signing certificate SHA-256: 3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595
           Existing signing identity was restored from the private GitHub Actions secret and verified by SHA-256. The key is not included in this Release or the Actions artifact.
-          The source RVP and all seven APKs are SHA-256 manifested.
-          Five LAUNCH-DIAG APKs preserve the same app package and signing identity: GmsCore baseline (1561299931), GmsCore+Vertical video swipe without stream spoof (1561299932), GmsCore+Spoof video streams without vertical swipe (1561299933), clean GmsCore core without optional UI/account-text bytecode patches (1561299934), and GmsCore core with the device-compliance warning path returning the same FALSE result as YouTube's own failsafe-disabled branch (1561299935). The next full-feature update candidate is versionCode 1561299937; previously produced candidate 1561299936 is reserved and must not be installed over it. Both full-feature APKs include the target-compatible Disable auto captions preference and its existing ReVanced setting/bytecode implementation. The device-compliance patch does not falsify Play Protect certification or Play Integrity verdicts.
-          This draft Release is for user review. Real-device launch, GmsCore service binding, Google sign-in, vertical swipe behavior and update installation are not certified by CI.
+          The source RVP and all eight APKs are SHA-256 manifested.
+          Six LAUNCH-DIAG APKs preserve the same app package and signing identity: GmsCore baseline (1561299931), GmsCore+Vertical video swipe without stream spoof (1561299932), GmsCore+Spoof video streams without vertical swipe (1561299933), clean GmsCore core without optional UI/account-text bytecode patches (1561299934), GmsCore core with the device-compliance warning path returning the same FALSE result as YouTube's own failsafe-disabled branch (1561299935), and a current-version playback A/B candidate that preserves vertical swipe, GmsCore, Swipe controls and Disable auto captions but intentionally omits Spoof video streams (1561299942). The full-feature update candidate is versionCode 1561299941 and includes a strict patch-time hook that disables YouTube's playback-start feature flag when stream spoofing is enabled; the build now fails if this workaround is not actually applied. Install 1561299941 first. Use 1561299942 only as a diagnostic update if ordinary videos still remain on the loading spinner. Both candidates use the existing signer and package identity. The device-compliance patch does not falsify Play Protect certification or Play Integrity verdicts.
+          This draft Release is for user review. CI verifies APK metadata, signing, required patch application, manifest and bytecode markers; real-device ordinary-video playback, GmsCore service binding and Google sign-in are not certified by CI.
           "@
           gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
           if ($LASTEXITCODE -ne 0) { throw "Could not create draft ReVanced Release." }

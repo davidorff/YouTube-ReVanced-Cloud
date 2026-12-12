@@ -25,9 +25,10 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299935'
+$MinimumInstalledVersionCode = '1561299940'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299939'
+$PreviousFullFeatureUpdateVersionCode = '1561299940'
+$DiagnosticNoSpoofVersionCode = '1561299942'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -86,6 +87,13 @@ function Assert-PatchSucceeded([string]$PatchName,[string]$Output,[string]$Conte
         throw "$Context did not explicitly confirm patch success: $PatchName. Refusing to distribute this APK."
     }
     Add-Report "$Context PATCH_APPLIED_SUCCESSFULLY=$PatchName"
+}
+function Assert-PlaybackStartDescriptorHook([string]$Output,[string]$Context) {
+    if ($Output -notmatch '(?m)PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=APPLIED' -or
+        $Output -match '(?m)PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH') {
+        throw "$Context did not apply the playback-start feature-flag workaround required for stream spoofing."
+    }
+    Add-Report "$Context PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=PASS"
 }
 function Get-CertificateFingerprint([string]$Apk,[string]$ApkSigner) {
     $result = Invoke-Captured "APK SIGNATURE: $([IO.Path]::GetFileName($Apk))" $ApkSigner @('verify','--print-certs',$Apk)
@@ -224,7 +232,8 @@ if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Lea
 }
 foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Spoof video streams','Change package name')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
-    }
+}
+Assert-PlaybackStartDescriptorHook -Output $build.Text -Context 'INITIAL_BUILD'
 Add-Report "OUTPUT_APK=$outApk"
 Add-Report "OUTPUT_APK_SIZE=$((Get-Item -LiteralPath $outApk).Length)"
 
@@ -353,7 +362,8 @@ if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -Pat
 foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
-    }
+}
+Assert-PlaybackStartDescriptorHook -Output $updateBuild.Text -Context 'UPDATE_BUILD'
 Add-Report "UPDATE_CANDIDATE_APK=$updateApk"
 $updateBadging = Invoke-Captured 'VERIFY UPDATE CANDIDATE PACKAGE AND VERSION' $aapt @('dump','badging',$updateApk)
 if ($updateBadging.ExitCode -ne 0 -or $updateBadging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$UpdateVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
@@ -620,6 +630,7 @@ if ($diagnosticSpoofBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagn
 foreach ($patchName in @('GmsCore support','Spoof video streams','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticSpoofBuild.Text -Context 'LAUNCH_DIAG_SPOOF'
 }
+Assert-PlaybackStartDescriptorHook -Output $diagnosticSpoofBuild.Text -Context 'LAUNCH_DIAG_SPOOF'
 $diag3Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 3 METADATA' $aapt @('dump','badging',$diagnosticSpoofApk)
 if ($diag3Badging.ExitCode -ne 0 -or $diag3Badging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$DiagnosticSpoofVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
     throw 'Launch diagnostic 3 package/version metadata mismatch.'
@@ -744,6 +755,76 @@ if ((Get-FileHash -LiteralPath $desktopDiag5 -Algorithm SHA256).Hash -ne (Get-Fi
     throw 'Launch diagnostic 5 Desktop copy hash mismatch.'
 }
 Add-Report "DESKTOP_LAUNCH_DIAGNOSTIC_5_APK=$desktopDiag5"
+
+# DIAG-6 keeps the same package, signer, GmsCore, compliance handling, vertical
+# swipe and the other requested preferences, but deliberately excludes stream
+# spoofing. Use it as an A/B update only if the full-feature 9941 build still
+# cannot start ordinary videos.
+if ([int]$DiagnosticNoSpoofVersionCode -le [int]$UpdateVersionCode) {
+    throw 'No-stream-spoof diagnostic versionCode must be higher than the full-feature update candidate.'
+}
+$diagnosticNoSpoofApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-LAUNCH-DIAG-NO-STREAM-SPOOF-$DiagnosticNoSpoofVersionCode-$stamp.apk"
+if (Test-Path -LiteralPath $diagnosticNoSpoofApk) { throw "Launch diagnostic 6 output already exists: $diagnosticNoSpoofApk" }
+$diagnosticNoSpoofArgs = @(
+    '-jar',$cli,'patch','-b','-p',$rvp,'--exclusive',
+    '-e','Vertical video swipe',
+    '-e','Disable auto captions',
+    '-e','Swipe controls',
+    '-e','GmsCore support',
+    '-e','Suppress GmsCore uncertified-device screen',
+    '-e','Change package name',
+    '-e','Change version code',
+    '-OPackage name=app.revanced.android.youtube',
+    "-OVersion code=$DiagnosticNoSpoofVersionCode",
+    '-OUpdate permissions=true',
+    '-OUpdate providers=true',
+    '--keystore',$backupKey,
+    '--keystore-entry-alias','ReVanced Key',
+    '-o',$diagnosticNoSpoofApk,
+    $stock
+)
+$diagnosticNoSpoofBuild = Invoke-Captured 'BUILD LAUNCH DIAGNOSTIC 6: FULL SETTINGS AND VERTICAL SWIPE WITHOUT STREAM SPOOF' $javaPath $diagnosticNoSpoofArgs
+if ($diagnosticNoSpoofBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $diagnosticNoSpoofApk -PathType Leaf)) {
+    throw 'Launch diagnostic 6 no-stream-spoof build failed.'
+}
+foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Change package name','Change version code')) {
+    Assert-PatchSucceeded -PatchName $patchName -Output $diagnosticNoSpoofBuild.Text -Context 'LAUNCH_DIAG_NO_STREAM_SPOOF'
+}
+if ($diagnosticNoSpoofBuild.Text -match '(?m)"Spoof video streams"\s+succeeded') {
+    throw 'Launch diagnostic 6 unexpectedly included the Spoof video streams patch.'
+}
+Add-Report 'LAUNCH_DIAGNOSTIC_6_PROFILE=FULL_FEATURE_SETTINGS_WITH_VERTICAL_SWIPE_AND_GMSCORE_NO_STREAM_SPOOF'
+Add-Report 'LAUNCH_DIAGNOSTIC_6_STREAM_SPOOFING=INTENTIONALLY_DISABLED'
+$diag6Badging = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 6 METADATA' $aapt @('dump','badging',$diagnosticNoSpoofApk)
+if ($diag6Badging.ExitCode -ne 0 -or $diag6Badging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$DiagnosticNoSpoofVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
+    throw 'Launch diagnostic 6 package/version metadata mismatch.'
+}
+$diag6Cert = Get-CertificateFingerprint $diagnosticNoSpoofApk $apksigner
+if ($diag6Cert -ne $oldCert) { throw 'Launch diagnostic 6 signer differs from the established update identity.' }
+Add-Report 'LAUNCH_DIAGNOSTIC_6_SIGNING_CONTINUITY_RESULT=PASS'
+$diag6Permissions = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 6 PERMISSIONS' $aapt @('dump','permissions',$diagnosticNoSpoofApk)
+if ($diag6Permissions.ExitCode -ne 0 -or
+    $diag6Permissions.Text -match 'com\.google\.android\.youtube\.' -or
+    $diag6Permissions.Text -notmatch 'app\.revanced\.android\.youtube\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' -or
+    $diag6Permissions.Text -notmatch 'app\.revanced\.android\.youtube\.permission\.C2D_MESSAGE') {
+    throw 'Launch diagnostic 6 permission isolation verification failed.'
+}
+Add-Report 'LAUNCH_DIAGNOSTIC_6_PERMISSION_ISOLATION_RESULT=PASS'
+$diag6Manifest = Invoke-Captured 'VERIFY LAUNCH DIAGNOSTIC 6 GMSCORE MANIFEST' $aapt @('dump','xmltree',$diagnosticNoSpoofApk,'AndroidManifest.xml')
+if ($diag6Manifest.ExitCode -ne 0) { throw 'Could not inspect launch diagnostic 6 GmsCore manifest.' }
+Assert-GmsCoreManifest $diag6Manifest.Text 'LAUNCH_DIAGNOSTIC_6'
+$diag6Authorities = @($diag6Manifest.Lines | Where-Object { $_ -match 'android:authorities' -and $_ -match 'com\.google\.android\.youtube' })
+if ($diag6Authorities.Count -gt 0) { throw 'Launch diagnostic 6 contains a stock YouTube provider authority.' }
+Add-Report 'LAUNCH_DIAGNOSTIC_6_PROVIDER_AUTHORITY_RESULT=PASS'
+Add-Report "LAUNCH_DIAGNOSTIC_6_APK=$diagnosticNoSpoofApk"
+Add-Report "LAUNCH_DIAGNOSTIC_6_APK_SHA256=$((Get-FileHash -LiteralPath $diagnosticNoSpoofApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopDiag6 = Join-Path $DesktopRoot ([IO.Path]::GetFileName($diagnosticNoSpoofApk))
+Copy-Item -LiteralPath $diagnosticNoSpoofApk -Destination $desktopDiag6
+if ((Get-FileHash -LiteralPath $desktopDiag6 -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $diagnosticNoSpoofApk -Algorithm SHA256).Hash) {
+    throw 'Launch diagnostic 6 Desktop copy hash mismatch.'
+}
+Add-Report "DESKTOP_LAUNCH_DIAGNOSTIC_6_APK=$desktopDiag6"
+Add-Report "NEXT_FULL_FEATURE_UPDATE_VERSION_CODE=$([int]$DiagnosticNoSpoofVersionCode + 1)"
 
 Add-Report "REPORT=$report"
 Add-Report "LOG=$log"
