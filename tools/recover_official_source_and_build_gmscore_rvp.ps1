@@ -352,10 +352,11 @@ $newAuthSkip = @'
                 return null;
             }
 
+            final boolean authorizationWasSent = authHeadersIncludes;
             Logger.printInfo(() -> "Spoof stream request: client=" + clientType
                     + " endpoint=" + (clientType.usePlayerEndpoint ? "player" : "reel")
                     + " authorizationAvailable=" + (playerHeaders.get(AUTHORIZATION_HEADER) != null)
-                    + " authorizationSent=" + authHeadersIncludes
+                    + " authorizationSent=" + authorizationWasSent
                     + " visitorIdAvailable=" + (playerHeaders.get("X-Goog-Visitor-Id") != null)
                     + " apiFormatAvailable=" + (playerHeaders.get("X-GOOG-API-FORMAT-VERSION") != null));
             Logger.printDebug(() -> "Fetching video streams for: " + videoId + " using client: " + clientType);
@@ -959,6 +960,7 @@ if ($ValidateOnly) {
     if (-not $validatedPlayerRoutesText.Contains('playabilityStatus,streamingData')) {
         throw 'ValidateOnly: Player response does not include playabilityStatus.'
     }
+    if (-not $validatedStreamingDataRequestText.Contains('final boolean authorizationWasSent = authHeadersIncludes;') -or -not $validatedStreamingDataRequestText.Contains('authorizationSent=" + authorizationWasSent')) { throw 'ValidateOnly: request diagnostic lambda captures a mutable local variable.' }
     foreach ($marker in @('Spoof stream request: client=','Spoof stream client skipped:','Spoof stream HTTP 200: client=','Spoof stream rejected: client=','Spoof stream accepted: client=','Spoof stream result: no client produced a usable response.')) {
         if (-not $validatedStreamingDataRequestText.Contains($marker)) {
             throw "ValidateOnly: spoof response diagnostic marker missing: $marker"
