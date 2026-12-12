@@ -200,6 +200,7 @@ $portManagedTargets = @(
     'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/Fingerprints.kt',
     'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt',
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java',
+    'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java',
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java',
     'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java'
 )
