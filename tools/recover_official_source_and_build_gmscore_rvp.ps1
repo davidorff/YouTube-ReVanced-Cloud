@@ -343,13 +343,13 @@ Add-Report 'YOUTUBE_SWIPE_CONTROLS_COMPATIBILITY_21_39_525_ADDED=True'
 $relativeVideoAds = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
 $videoAdsPath = Join-Path $PortRoot $relativeVideoAds
 $videoAdsText = [IO.File]::ReadAllText($videoAdsPath)
-if ($videoAdsText -notmatch '"21\\.39\\.525"') {
+if ($videoAdsText -notmatch '"21\.39\.525"') {
     $videoAdsText = Replace-ExactlyOnce $videoAdsText '            "20.40.45"' (
         '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
     ) 'YouTube Video ads target compatibility version'
 }
 Write-Utf8NoBom $videoAdsPath $videoAdsText
-if ($videoAdsText -notmatch '"21\\.39\\.525"') {
+if ($videoAdsText -notmatch '"21\.39\.525"') {
     throw 'YouTube Video ads target compatibility version missing after edit.'
 }
 Add-Report "YOUTUBE_VIDEO_ADS_PATCH_SOURCE=$relativeVideoAds"
