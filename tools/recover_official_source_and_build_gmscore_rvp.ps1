@@ -519,8 +519,23 @@ $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
                 responseBuilder.setStreamingData(preferMultipleAvcQualities(streamingData));
             }
 
+            int videoFormatCount = 0;
+            int audioFormatCount = 0;
+            for (var format : streamingData.getAdaptiveFormatsList()) {
+                String mimeType = format.getMimeType();
+                if (mimeType.startsWith("video/")) {
+                    videoFormatCount++;
+                } else if (mimeType.startsWith("audio/")) {
+                    audioFormatCount++;
+                }
+            }
+            final int videoFormats = videoFormatCount;
+            final int audioFormats = audioFormatCount;
+            final int adaptiveFormats = streamingData.getAdaptiveFormatsCount();
             Logger.printInfo(() -> "Spoof stream accepted: client=" + clientType
-                    + " adaptiveFormats=" + streamingData.getAdaptiveFormatsCount());
+                    + " adaptiveFormats=" + adaptiveFormats
+                    + " videoFormats=" + videoFormats
+                    + " audioFormats=" + audioFormats);
             return responseBuilder.build().toByteArray();
 '@ 'Log successful spoof stream extraction'
 $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
