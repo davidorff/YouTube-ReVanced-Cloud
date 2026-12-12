@@ -349,6 +349,63 @@ if ($altThumbProbeCert -ne $oldCert) {
 Add-Report 'ALTERNATIVE_THUMBNAILS_TARGET_PROBE_PACKAGE_RESULT=PASS'
 Add-Report 'ALTERNATIVE_THUMBNAILS_TARGET_PROBE_SIGNING_RESULT=PASS'
 
+# Probe potentially compatible official patches independently against the exact 21.39.525 stock APK.
+# No patch is force-applied: only clean standalone successes may enter the combined update.
+$optionalPatchCandidates = @(
+    'Custom playback speed',
+    'Advanced video quality menu',
+    'Enable tap to seek',
+    'Enable slide to seek',
+    'Disable precise seeking gesture',
+    'Hide seekbar',
+    'Seekbar color'
+)
+$verifiedOptionalPatches = [System.Collections.Generic.List[string]]::new()
+foreach ($patchName in $optionalPatchCandidates) {
+    $safePatchName = ($patchName -replace '[^A-Za-z0-9]+','-').Trim('-')
+    $probeApk = Join-Path $WorkRoot ("optional-patch-probe-" + $stamp + "-" + $safePatchName + ".apk")
+    if (Test-Path -LiteralPath $probeApk) {
+        throw "Optional patch probe output already exists; refusing overwrite: $probeApk"
+    }
+    $probeArgs = @(
+        '-jar',$cli,
+        'patch','-b',
+        '-p',$rvp,
+        '--exclusive',
+        '-e',$patchName,
+        '-e','Change package name',
+        '-OPackage name=app.revanced.android.youtube',
+        '-OUpdate permissions=true',
+        '-OUpdate providers=true',
+        '--keystore',$backupKey,
+        '--keystore-entry-alias','ReVanced Key',
+        '-o',$probeApk,
+        $stock
+    )
+    $probe = Invoke-Captured ("PROBE OPTIONAL OFFICIAL PATCH: " + $patchName) $javaPath $probeArgs
+    if ($probe.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $probeApk -PathType Leaf)) {
+        Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "=NOT_APPLICABLE_OR_FINGERPRINT_MISMATCH")
+        continue
+    }
+    try {
+        Assert-PatchSucceeded -PatchName $patchName -Output $probe.Text -Context 'OPTIONAL_PATCH_PROBE'
+        $probeBadging = Invoke-Captured ("VERIFY OPTIONAL PATCH PACKAGE: " + $patchName) $aapt @('dump','badging',$probeApk)
+        if ($probeBadging.ExitCode -ne 0 -or
+            $probeBadging.Text -notmatch "package: name='app\.revanced\.android\.youtube'.*versionCode='1561299928'.*versionName='21\.39\.525'") {
+            throw "Optional patch probe metadata mismatch: $patchName"
+        }
+        $probeCert = Get-CertificateFingerprint $probeApk $apksigner
+        if ($probeCert -ne $oldCert) {
+            throw "Optional patch probe signer mismatch: $patchName"
+        }
+        $verifiedOptionalPatches.Add($patchName)
+        Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "=PASS")
+    } catch {
+        Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "=REJECTED; " + $_.Exception.Message)
+    }
+}
+Add-Report ("OPTIONAL_PATCHES_VERIFIED=" + ($verifiedOptionalPatches -join ';'))
+
 $VersionFloor = [int][Math]::Max([int]$MinimumInstalledVersionCode, [int]$DiagnosticComplianceVersionCode)
 $VersionFloor = [int][Math]::Max($VersionFloor, [int]$PreviousFullFeatureUpdateVersionCode)
 $UpdateVersionCode = ($VersionFloor + 1).ToString()
