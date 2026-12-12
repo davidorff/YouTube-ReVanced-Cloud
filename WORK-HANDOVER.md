@@ -202,3 +202,25 @@ Important candidate next steps after #27:
 - The APK is built, signed, and statically verified. **It has not yet been installed or tested on the user's SM-S931N device.** Never claim device validation success.
 - The next full-feature candidate must use versionCode `1561299938`.
 
+
+## 11. Next feature port — Video ads (in progress)
+
+The next setting selected from the reference inventory is the official `Video ads` patch:
+- Source: `patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt`.
+- Setting key: `revanced_hide_video_ads`.
+- It adds a real Ads preference, hooks the video-ad load method to return early when the setting is enabled, and changes the Shorts Reel client-context OS name through the official `VideoAdsPatch` extension class.
+- Extension class expected in decoded APK: `Lapp/revanced/extension/youtube/patches/VideoAdsPatch;`.
+- The pinned source previously listed compatibility only through `20.40.45`. Current work branch adds 21.39.525 through a narrow source edit; this is an experiment until the patch itself applies successfully to the target APK.
+- The source/resource string inventory was checked: `revanced_hide_video_ads_title`, `revanced_hide_video_ads_summary_on`, and `revanced_hide_video_ads_summary_off` are defined in the official addresources strings.
+- `tools/apply_and_build_vertical_video_swipe_source.ps1` now allows only this exact VideoAdsPatch.kt compatibility-list change.
+- `tools/build_independent_package_test.ps1` selects and requires Video ads in the update candidate, verifies `revanced_hide_video_ads` in decoded resources, and requires the VideoAdsPatch extension class in decoded smali.
+- New next candidate floor changed from 1561299936 to 1561299937, so expected next candidate is `1561299938`.
+- APK output naming updated to `Settings-Video-Ads-GmsCore`.
+
+Cloud runs created by the individual GitHub content commits:
+- #28 `48957272646`, commit `1487833e559ef5d2d5788ebcdcd308da1402abfa`: failed because the initial compatibility verification regex was over-escaped; no build/RVP output.
+- #29 `48957308936`, commit `922aabe86f4e18591fc743b73852920d1f1af6e9`: cancelled.
+- #30 `48957321188`, commit `b95f5a9c4c29a781aa8900ab3ad4297f9ca9adeb`: latest checked in progress during source recovery/RVP build. It was triggered before the updated APK script selection commit and is not the final Video ads candidate build.
+- #31 `48957340279`, commit `f41971de3c5e88a15a6dac4f30c30851e0376b79`: queued/pending and contains the updated build script, next versionCode 1561299938, Video ads selection, runtime-class and resource gates.
+- Check #30 then #31 before starting another build. Do not treat any intermediate run as the final Video ads output.
+
