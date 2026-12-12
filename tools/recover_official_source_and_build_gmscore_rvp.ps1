@@ -780,6 +780,38 @@ $relativeSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/
 $spoofPatchPath = Join-Path $PortRoot $relativeSpoofPatch
 $spoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
 
+# Mark entry into the target's streamingData helper and confirm the protobuf
+# field assignment actually happened. A fetched response alone is insufficient.
+if (-not $spoofPatchText.Contains('logStreamingDataHook()V')) {
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText @'
+                            iget-object v2, p1, $videoDetailsClass->c:Ljava/lang/String;
+                            if-eqz v2, :disabled
+    
+                            # Get streaming data.
+'@ @'
+                            iget-object v2, p1, $videoDetailsClass->c:Ljava/lang/String;
+                            if-eqz v2, :disabled
+                            invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->logStreamingDataHook()V
+    
+                            # Get streaming data.
+'@ 'Add streamingData replacement helper entry marker'
+
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText @'
+                            iput-object v6, p0, $setStreamingDataField
+                            
+                            :disabled
+'@ @'
+                            iput-object v6, p0, $setStreamingDataField
+                            invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->logStreamingDataApplied()V
+                            
+                            :disabled
+'@ 'Add completed streamingData protobuf assignment marker'
+}
+if (-not $spoofPatchText.Contains('logStreamingDataHook()V') -or
+    -not $spoofPatchText.Contains('logStreamingDataApplied()V')) {
+    throw 'StreamingData replacement instrumentation did not apply to the bytecode patch.'
+}
+
 $oldMediaDataSourceHook = @'
         buildMediaDataSourceMethod.apply {
             // Find return-void, not the last instruction, which may be a throw in an error branch
