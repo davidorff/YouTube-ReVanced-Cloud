@@ -33,6 +33,7 @@ $RelativeSharedSpoofFingerprints = 'patches/src/main/kotlin/app/revanced/patches
 $RelativeSharedSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
 $RelativeYoutubeSpoof = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt'
 $RelativeSwipeControls = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/swipecontrols/SwipeControlsPatch.kt'
+$RelativeSwipeHostActivity = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/SwipeControlsHostActivity.kt'
 $RelativeReport = 'VERTICAL-VIDEO-SWIPE-SOURCE-BUILD.md'
 
 foreach ($required in @($PortRoot, $WorkRoot, $JdkRoot, $AndroidSdkRoot, $DownloadsRoot)) {
@@ -186,7 +187,7 @@ try {
     }
 
     $expectedUserPaths = @($RelativeAutoCaptions, $RelativeFingerprints, $RelativeSettingsPatch)
-    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof,$RelativeSwipeControls)
+    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity)
     $statusPaths = @()
     foreach ($entry in $statusLines) {
         if ($entry.Length -lt 4) { throw "Unexpected git status entry: $entry" }
@@ -257,6 +258,53 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt' $RelativePatch
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckFingerprint.kt' $RelativeGmsComplianceFingerprint
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckPatch.kt' $RelativeGmsCompliancePatch
+
+    # Expose the actual gesture detector cancellation point from the official
+    # ReVanced host. The baseline does not provide this API; add a narrow bridge
+    # that resets GestureDetector with ACTION_CANCEL and cancels the downstream
+    # YouTube view stream without re-entering MainActivity.dispatchTouchEvent.
+    $swipeHostPath = Join-Path $PortRoot $RelativeSwipeHostActivity
+    if (-not (Test-Path -LiteralPath $swipeHostPath -PathType Leaf)) {
+        throw "Official ReVanced swipe host source is missing: $swipeHostPath"
+    }
+    $swipeHostText = [IO.File]::ReadAllText($swipeHostPath)
+    $cancelMethodPattern = '(?m)^    fun cancelTouchGestures\(event: MotionEvent\)'
+    $cancelMethodCount = ([regex]::Matches($swipeHostText, $cancelMethodPattern)).Count
+    if ($cancelMethodCount -gt 1) {
+        throw "SwipeControlsHostActivity contains multiple cancelTouchGestures APIs ($cancelMethodCount)."
+    }
+    if ($cancelMethodCount -eq 0) {
+        $dispatchMethodPattern = '(?s)    override fun dispatchTouchEvent\(ev: MotionEvent\?\): Boolean \{.*?^    \}'
+        $dispatchMethodMatch = [regex]::Match($swipeHostText, $dispatchMethodPattern, [System.Text.RegularExpressions.RegexOptions]::Multiline)
+        if (-not $dispatchMethodMatch.Success) {
+            throw 'Could not identify the exact SwipeControlsHostActivity.dispatchTouchEvent method.'
+        }
+        $cancelMethod = @'
+    
+    /**
+     * Cancel the ReVanced swipe detector and downstream player view stream when
+     * vertical video navigation takes ownership of the current touch sequence.
+     */
+    fun cancelTouchGestures(event: MotionEvent) {
+        if (this::gesture.isInitialized) {
+            gesture.submitTouchEvent(event)
+        }
+        dispatchDownstreamTouchEvent(event)
+    }
+'@
+        $swipeHostText = $swipeHostText.Insert(
+            $dispatchMethodMatch.Index + $dispatchMethodMatch.Length,
+            $cancelMethod
+        )
+        Write-Utf8NoBom $swipeHostPath $swipeHostText
+        Write-Log "SOURCE_UPDATED=$RelativeSwipeHostActivity API=cancelTouchGestures(MotionEvent)"
+    } else {
+        if (-not $swipeHostText.Contains('gesture.submitTouchEvent(event)') -or
+            -not $swipeHostText.Contains('dispatchDownstreamTouchEvent(event)')) {
+            throw 'Existing SwipeControlsHostActivity.cancelTouchGestures implementation does not match the required cancellation bridge.'
+        }
+        Write-Log "SOURCE_ALREADY_PRESENT=$RelativeSwipeHostActivity API=cancelTouchGestures(MotionEvent)"
+    }
 
     # Add a separate setting. The legacy SWIPE_CHANGE_VIDEO remains untouched and disabled.
     $settingsPath = Join-Path $PortRoot $RelativeSettings
@@ -403,6 +451,13 @@ try {
     }
     Write-Log 'GMSCORE_DEVICE_COMPLIANCE_FINGERPRINT_SOURCE_VERIFIED=True'
     Write-Log 'GMSCORE_DEVICE_COMPLIANCE_PATCH_SOURCE_VERIFIED=True'
+    $swipeHostFinalText = [IO.File]::ReadAllText($swipeHostPath)
+    if (-not $swipeHostFinalText.Contains('fun cancelTouchGestures(event: MotionEvent)') -or
+        -not $swipeHostFinalText.Contains('gesture.submitTouchEvent(event)') -or
+        -not $swipeHostFinalText.Contains('dispatchDownstreamTouchEvent(event)')) {
+        throw 'SwipeControlsHostActivity gesture-cancellation bridge source verification failed.'
+    }
+    Write-Log 'SWIPE_CONTROLS_HOST_GESTURE_CANCELLATION_BRIDGE=VERIFIED'
 
     $controllerText = [IO.File]::ReadAllText($controllerSource)
     foreach ($forbiddenMarker in @('VideoInformation', 'PlayerType', 'onVideoIdChange')) {
