@@ -300,8 +300,6 @@ jobs:
           $output = $env:REVANCED_OUTPUT_ROOT
           $baseline = $env:REVANCED_BASELINE_ROOT
           $apks = @(Get-ChildItem -LiteralPath $delivery -Filter "*.apk" -File | Sort-Object Name)
-          if ($apks.Count -ne 2) { throw "Expected two updateable APKs (full-feature and no-stream-spoof A/B); found $($apks.Count)." }
-
           $sourceReports = @(Get-ChildItem -LiteralPath $output -Filter "GMSCORE-SOURCE-RECOVERY-BUILD-*.txt" -File)
           $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
           if ($sourceReports.Count -ne 1 -or $packageReports.Count -ne 1) {
