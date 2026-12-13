@@ -97,6 +97,24 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         labels = audit.exact_fingerprint_labels(method, {})
         self.assertIn("Playback speed / speedLimiterMethod", labels)
 
+    def test_litho_converter_buffer_flag_fingerprint(self):
+        method = audit.Method(
+            owner="Lexample/LithoFlags;",
+            path="smali/example/LithoFlags.smali",
+            declaration=".method public final upbFlag()Ljava/lang/Object;",
+            flags="public final",
+            name="upbFlag",
+            descriptor="()Ljava/lang/Object;",
+            lines=[
+                ".method public final upbFlag()Ljava/lang/Object;",
+                "    const-wide/32 v0, 0x2b50c53",
+                "    return-object v1",
+                ".end method",
+            ],
+        )
+        labels = audit.exact_fingerprint_labels(method, {})
+        self.assertIn("Litho dependency / lithoConverterBufferUpbFeatureFlagMethodMatch", labels)
+
     def test_litho_color_fingerprint_requires_path_paint_same_owner(self):
         method = audit.Method(
             owner="Lexample/Bar;",

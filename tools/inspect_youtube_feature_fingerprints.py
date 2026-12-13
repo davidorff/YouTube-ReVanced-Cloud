@@ -491,12 +491,15 @@ def main() -> int:
             }
             add_top_candidate(groups[group], row)
         if hex(45419603) in body or "45419603" in body:
-            if method.descriptor.split(")", 1)[-1].startswith("L") and len(dependency_flag_candidates) < 30:
+            if len(dependency_flag_candidates) < 100:
+                return_type = method.descriptor.split(")", 1)[-1]
                 dependency_flag_candidates.append({
                     "owner": method.owner,
                     "path": method.path,
                     "declaration": method.declaration,
                     "descriptor": method.descriptor,
+                    "return_type": return_type,
+                    "return_type_matches_official_prefix_L": return_type.startswith("L"),
                     "flags": method.flags,
                     "snippet": method.lines[:240],
                 })
