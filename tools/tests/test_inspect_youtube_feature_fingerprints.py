@@ -160,5 +160,70 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
             self.assertEqual(resources["string"]["menu_item_playback_speed"], "0x7f120001")
 
 
+    def test_video_id_parent_method_fingerprint(self):
+        method = audit.Method(
+            owner="Lexample/PlayerResponse;",
+            path="smali/example/PlayerResponse.smali",
+            declaration=".method public final getResponse(Lexample/Request;)[Lexample/Entry;",
+            flags="public final",
+            name="getResponse",
+            descriptor="(Lexample/Request;)[Lexample/Entry;",
+            lines=[
+                ".method public final getResponse(Lexample/Request;)[Lexample/Entry;",
+                "    const-wide/32 v0, 0x80000",
+                "    return-object v1",
+                ".end method",
+            ],
+            class_method_count=16,
+        )
+        labels = audit.exact_fingerprint_labels(method, {})
+        self.assertIn("Video ID / videoIdParentMethodMatch", labels)
+
+    def test_video_id_child_method_fingerprint(self):
+        method = audit.Method(
+            owner="Lexample/PlayerResponse;",
+            path="smali/example/PlayerResponse.smali",
+            declaration=".method public final storeVideoId(Lexample/Response;)V",
+            flags="public final",
+            name="storeVideoId",
+            descriptor="(Lexample/Response;)V",
+            lines=[
+                ".method public final storeVideoId(Lexample/Response;)V",
+                "    invoke-interface {v0}, Lexample/Response;->videoId()Ljava/lang/String;",
+                "    move-result-object v1",
+                "    invoke-interface {v2, v3, v1}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                "    move-result-object v0",
+                "    return-void",
+                ".end method",
+            ],
+            class_method_count=16,
+        )
+        labels = audit.exact_fingerprint_labels(method, {})
+        self.assertIn("Video ID / getVideoIdMethodMatch", labels)
+
+    def test_video_id_background_play_fingerprint(self):
+        method = audit.Method(
+            owner="Lexample/PlayerResponse;",
+            path="smali/example/PlayerResponse.smali",
+            declaration=".method public final declared-synchronized updateBackgroundId(Lexample/Request;)V",
+            flags="public final declared-synchronized",
+            name="updateBackgroundId",
+            descriptor="(Lexample/Request;)V",
+            lines=[
+                ".method public final declared-synchronized updateBackgroundId(Lexample/Request;)V",
+                "    invoke-virtual {v0}, Lexample/Request;->videoId()Ljava/lang/String;",
+                "    move-result-object v1",
+                "    iput-object v1, p0, Lexample/PlayerResponse;->videoId:Ljava/lang/String;",
+                "    monitor-exit v2",
+                "    return-void",
+                "    monitor-exit v2",
+                "    return-void",
+                ".end method",
+            ],
+            class_method_count=16,
+        )
+        labels = audit.exact_fingerprint_labels(method, {})
+        self.assertIn("Video ID / videoIdBackgroundPlayMethodMatch", labels)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
