@@ -884,8 +884,22 @@ internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethod
     $gmsCoreStartupHookFound = $false
     $gmsCoreExtensionFound = $false
     $controllerSmali = $null
+    $videoInformationTimeHookInvokeCount = 0
+    $videoInformationLengthHookInvokeCount = 0
+    $playbackSpeedFactoryClassContents = [System.Collections.Generic.List[string]]::new()
     foreach ($file in $smaliFiles) {
         $content = [IO.File]::ReadAllText($file.FullName)
+        $videoInformationTimeHookInvokeCount += [regex]::Matches(
+            $content,
+            '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->setVideoTime\(J\)V\s*$'
+        ).Count
+        $videoInformationLengthHookInvokeCount += [regex]::Matches(
+            $content,
+            '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->setVideoLength\(J\)V\s*$'
+        ).Count
+        if ($content -match '(?m)^\.class\s+.*\s+Lqjf;$') {
+            $playbackSpeedFactoryClassContents.Add($content)
+        }
         if ($content.Contains('VerticalVideoSwipeController;->registerNavigationCallbacks(Ljava/lang/Object;)V')) {
             $registrationHookFound = $true
         }
@@ -954,6 +968,68 @@ internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethod
     Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
     Write-Log 'YOUTUBE_APK_PATCHED=True'
     Write-Log 'YOUTUBE_APK_SIGNED=True'
+    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
+        if ($videoInformationTimeHookInvokeCount -lt 1) {
+            throw 'Decoded APK is missing the VideoInformation.setVideoTime(J)V invocation.'
+        }
+        if ($videoInformationLengthHookInvokeCount -lt 1) {
+            throw 'Decoded APK is missing the VideoInformation.setVideoLength(J)V invocation.'
+        }
+        if ($playbackSpeedFactoryClassContents.Count -ne 1) {
+            throw "Expected exactly one decoded Lqjf class for playback-speed factory verification; found $($playbackSpeedFactoryClassContents.Count)."
+        }
+
+        $factoryMethodMatches = [regex]::Matches(
+            $playbackSpeedFactoryClassContents[0],
+            '(?s)\.method\s+public\s+static\s+aW\(Lcf;Ljava/lang/String;\)Lqjf;\s*(.*?)\.end method'
+        )
+        if ($factoryMethodMatches.Count -ne 1) {
+            throw "Expected exactly one decoded Lqjf.aW(Context, String) factory method; found $($factoryMethodMatches.Count)."
+        }
+
+        $factoryInstructionLines = @(
+            $factoryMethodMatches[0].Groups[1].Value -split '\r?\n' |
+                ForEach-Object { $_.Trim() } |
+                Where-Object {
+                    $_ -and
+                    -not $_.StartsWith('#') -and
+                    -not $_.StartsWith('.') -and
+                    -not $_.StartsWith(':')
+                }
+        )
+        $factoryReturnIndices = @()
+        $factoryStoreCount = 0
+        for ($instructionIndex = 0; $instructionIndex -lt $factoryInstructionLines.Count; $instructionIndex++) {
+            $instruction = $factoryInstructionLines[$instructionIndex]
+            if ($instruction -match '^return-object\s+v\d+\s*$') {
+                $factoryReturnIndices += $instructionIndex
+            }
+            if ($instruction -match '^sput-object\s+v\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
+                $factoryStoreCount++
+            }
+        }
+        if ($factoryReturnIndices.Count -ne 2) {
+            throw "Expected exactly two Lqjf.aW return-object instructions after patching; found $($factoryReturnIndices.Count)."
+        }
+        if ($factoryStoreCount -ne 2) {
+            throw "Expected exactly two playbackSpeedClass extension stores inside Lqjf.aW; found $factoryStoreCount."
+        }
+        foreach ($returnIndex in $factoryReturnIndices) {
+            if ($returnIndex -eq 0 -or
+                $factoryInstructionLines[$returnIndex - 1] -notmatch '^sput-object\s+v\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
+                throw "A Lqjf.aW return-object path is missing its immediately preceding playbackSpeedClass extension store (instruction index $returnIndex)."
+            }
+        }
+
+        Write-Log "VIDEO_INFORMATION_TIMEHOOK_DEX_INVOKE_COUNT=$videoInformationTimeHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_LENGTH_HOOK_DEX_INVOKE_COUNT=$videoInformationLengthHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_RETURN_OBJECT_COUNT=$($factoryReturnIndices.Count)"
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_EXTENSION_STORE_COUNT=$factoryStoreCount"
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
+    }
+
     Write-Log "APK_PATH=$outApk"
     Write-Log "APK_SHA256=$apkHash"
     Write-Log "APK_SIZE=$($apkInfo.Length)"
