@@ -89,7 +89,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//Fingerprints.kt"
-              GitBlobSha1 = "6225f2cad039f04ec0bfef3db5229e322696b09fd"
+              GitBlobSha1 = "6225f2cad039f04ec0bfef3db5229e322696b09f"
             }
           )
           foreach ($overlay in $overlayFiles) {
