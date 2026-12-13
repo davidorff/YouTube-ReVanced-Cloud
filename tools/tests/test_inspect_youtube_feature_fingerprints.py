@@ -574,8 +574,39 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
                 ".end method",
             ],
         )
+        mutator = audit.Method(
+            owner="Larco;",
+            path="smali/arco.smali",
+            declaration=".method public final m(JJJJ)V",
+            flags="public final",
+            name="m",
+            descriptor="(JJJJ)V",
+            lines=[
+                ".method public final m(JJJJ)V",
+                "    iput-wide p1, p0, Larco;->c:J",
+                "    iput-wide p3, p0, Larco;->e:J",
+                "    iput-wide p5, p0, Larco;->a:J",
+                "    iput-wide p7, p0, Larco;->b:J",
+                "    return-void",
+                ".end method",
+            ],
+        )
+        mutator_caller = audit.Method(
+            owner="Ljno;",
+            path="smali/jno.smali",
+            declaration=".method public o(JJJJJ)V",
+            flags="public",
+            name="o",
+            descriptor="(JJJJJ)V",
+            lines=[
+                ".method public o(JJJJJ)V",
+                "    invoke-virtual {v0, p1, p3, p5, p7}, Larco;->m(JJJJ)V",
+                "    return-void",
+                ".end method",
+            ],
+        )
         report = audit.find_video_length_context_report(
-            [seekbar, seekbar_long, other], Path("/nonexistent")
+            [seekbar, seekbar_long, other, mutator, mutator_caller], Path("/nonexistent")
         )
         self.assertEqual(report["seekbar_owner_method_count"], 2)
         self.assertEqual(report["seekbar_methods_with_traced_calls"][seekbar.declaration], 1)
@@ -593,6 +624,16 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
             report["seekbar_long_return_method_definitions"][0]["declaration"],
             seekbar_long.declaration,
         )
+        mutator_rows = {
+            row["target"]: row for row in report["timeline_field_mutators"]
+        }
+        self.assertIn("Larco;->m(JJJJ)V", mutator_rows)
+        self.assertEqual(
+            len(mutator_rows["Larco;->m(JJJJ)V"]["write_instructions"]), 4
+        )
+        call_sites = report["timeline_field_mutator_call_sites"]["Larco;->m(JJJJ)V"]
+        self.assertEqual(len(call_sites), 1)
+        self.assertEqual(call_sites[0]["caller_owner"], "Ljno;")
 
 
 if __name__ == "__main__":
