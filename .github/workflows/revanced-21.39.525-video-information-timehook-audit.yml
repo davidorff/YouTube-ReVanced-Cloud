@@ -114,8 +114,8 @@ jobs:
                           for i, op in enumerate(ops) if op == "invoke-direct/range"
                       ],
                   }
+                  row["smali"] = body
                   if exact:
-                      row["smali"] = body
                       exact_rows.append(row)
                       if pairs:
                           pair_rows.append(row)
