@@ -616,9 +616,9 @@ def find_video_length_method_candidates(methods: list[Method]) -> dict:
     ]
     owners = sorted({method.owner for method in parent_methods})
     candidates = []
-    for method in methods:
-        if method.owner not in owners:
-            continue
+    near_matches = []
+    class_methods = [method for method in methods if method.owner in owners]
+    for method in class_methods:
         opcodes = instruction_opcodes(method)
         values = [opcode for opcode, _ in opcodes]
         width = len(VIDEO_LENGTH_MATCHER_OPCODES)
@@ -637,6 +637,43 @@ def find_video_length_method_candidates(methods: list[Method]) -> dict:
                 "smali_source_line_index": line_index,
                 "snippet": method.lines[max(0, line_index - 5):line_index + 20],
             })
+
+        # Find the longest ordered subsequence of the upstream opcode chain
+        # in each method. This is diagnostic only, not an automatic match.
+        dp = [0] * (width + 1)
+        matched_positions = [[] for _ in range(width + 1)]
+        for index, opcode in enumerate(values):
+            for pattern_index in range(width - 1, -1, -1):
+                if opcode == VIDEO_LENGTH_MATCHER_OPCODES[pattern_index] and dp[pattern_index] + 1 > dp[pattern_index + 1]:
+                    dp[pattern_index + 1] = dp[pattern_index] + 1
+                    matched_positions[pattern_index + 1] = matched_positions[pattern_index] + [index]
+        score = dp[width]
+        if score >= 6:
+            matched_instruction_indices = matched_positions[score]
+            source_indices = [opcodes[index][1] for index in matched_instruction_indices]
+            near_matches.append({
+                "owner": method.owner,
+                "path": method.path,
+                "declaration": method.declaration,
+                "flags": method.flags,
+                "descriptor": method.descriptor,
+                "class_method_count": method.class_method_count,
+                "matched_opcode_count": score,
+                "required_opcode_count": width,
+                "matched_upstream_opcodes": [
+                    VIDEO_LENGTH_MATCHER_OPCODES[
+                        next((i for i, candidate in enumerate(VIDEO_LENGTH_MATCHER_OPCODES)
+                              if candidate == opcodes[index][0]), 0)
+                    ]
+                    for index in matched_instruction_indices
+                ],
+                "matched_smali_source_line_indices": source_indices,
+                "snippet": method.lines[: min(len(method.lines), 500)],
+            })
+
+    near_matches.sort(
+        key=lambda row: (-row["matched_opcode_count"], row["path"], row["declaration"])
+    )
     return {
         "upstream_parent_anchor": "timed_markers_width",
         "upstream_child_opcode_sequence": list(VIDEO_LENGTH_MATCHER_OPCODES),
@@ -652,8 +689,22 @@ def find_video_length_method_candidates(methods: list[Method]) -> dict:
             for method in parent_methods
         ],
         "parent_owner_classes": owners,
+        "parent_owner_class_method_inventory": [
+            {
+                "owner": method.owner,
+                "path": method.path,
+                "declaration": method.declaration,
+                "flags": method.flags,
+                "descriptor": method.descriptor,
+                "class_method_count": method.class_method_count,
+                "body_lines": len(method.lines),
+                "opcode_count": len(instruction_opcodes(method)),
+            }
+            for method in class_methods
+        ],
         "candidates_same_parent_owner": candidates,
         "candidate_count": len(candidates),
+        "near_matches_same_parent_owner": near_matches[:15],
     }
 
 
@@ -986,9 +1037,17 @@ def main() -> int:
     for item in video_length_method_candidates["parent_methods"]:
         markdown.extend(["### Parent " + item["declaration"], *item["snippet"], ""])
     for item in video_length_method_candidates["candidates_same_parent_owner"]:
-        markdown.extend(["### Candidate " + item["declaration"], *item["snippet"], ""])
+        markdown.extend(["### Exact candidate " + item["declaration"], *item["snippet"], ""])
     if not video_length_method_candidates["candidates_same_parent_owner"]:
         markdown.append("No same-owner method matched the complete 12-opcode sequence.")
+    markdown.extend(["", "### Near matches (ordered subsequence only; diagnostic)", ""])
+    for item in video_length_method_candidates["near_matches_same_parent_owner"]:
+        markdown.extend([
+            "#### " + str(item["matched_opcode_count"]) + "/"
+            + str(item["required_opcode_count"]) + " opcodes: " + item["declaration"],
+            *item["snippet"],
+            "",
+        ])
         markdown.extend(["", "## Litho dependency flag candidates", ""])
     for item in dependency_flag_candidates:
         markdown.extend([
@@ -1042,6 +1101,10 @@ def main() -> int:
                   + "|score=" + str(row["score"]))
     print("VIDEO_LENGTH_PARENT_OWNER_CLASSES=" + ",".join(video_length_method_candidates["parent_owner_classes"]))
     print("VIDEO_LENGTH_METHOD_CANDIDATE_COUNT=" + str(video_length_method_candidates["candidate_count"]))
+    print("VIDEO_LENGTH_PARENT_CLASS_METHOD_COUNT=" + str(len(video_length_method_candidates["parent_owner_class_method_inventory"])))
+    for item in video_length_method_candidates["near_matches_same_parent_owner"][:15]:
+        print("VIDEO_LENGTH_NEAR_MATCH=" + item["owner"] + "|" + item["declaration"]
+              + "|ordered_opcodes=" + str(item["matched_opcode_count"]) + "/" + str(item["required_opcode_count"]))
     for item in video_length_method_candidates["candidates_same_parent_owner"]:
         print("VIDEO_LENGTH_METHOD_CANDIDATE=" + item["owner"] + "|" + item["declaration"])
     print("FEATURE_DEX_AUDIT_RESULT=COMPLETE_CANDIDATES_ONLY")
