@@ -1189,11 +1189,89 @@ Add-Report "LITHO_FILTER_PATCH_SOURCE_SHA256=$(Get-Hash $lithoFilterPatchPath)"
 Add-Report 'LITHO_UPB_FLAG_45419603_OPTIONAL_FOR_TARGET=True'
 Add-Report 'LITHO_UPB_FLAG_45419603_TARGET_DEX_OCCURRENCES=0'
 
+# YouTube 21.39.525 moved the current video ID into Larca.j(Laqmi;)V.
+# Hook the exact first Laknl.M() result that is stored as Larca.g, while leaving
+# the official legacy matcher unchanged for older targets. The background-play
+# fingerprint remains the official matcher and was verified unchanged in target DEX.
+$relativeVideoIdFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/videoid/Fingerprints.kt'
+$videoIdFingerprintsPath = Join-Path $PortRoot $relativeVideoIdFingerprints
+$videoIdFingerprintsText = [IO.File]::ReadAllText($videoIdFingerprintsPath)
+$oldVideoIdVersionImport = 'import com.android.tools.smali.dexlib2.AccessFlags'
+$newVideoIdVersionImport = @'
+import app.revanced.patches.youtube.misc.playservice.is_21_08_or_greater
+import com.android.tools.smali.dexlib2.AccessFlags
+'@
+if (-not $videoIdFingerprintsText.Contains('import app.revanced.patches.youtube.misc.playservice.is_21_08_or_greater')) {
+    $videoIdFingerprintsText = Replace-ExactlyOnce $videoIdFingerprintsText $oldVideoIdVersionImport $newVideoIdVersionImport 'Import target Video ID version gate'
+}
+$oldVideoIdMethodMatch = @'
+context(_: BytecodePatchContext)
+internal fun ClassDef.getVideoIdMethodMatch() = firstMethodComposite {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("V")
+    parameterTypes("L")
+    instructions(
+        allOf(Opcode.INVOKE_INTERFACE(), method { returnType == "Ljava/lang/String;" }),
+        after(Opcode.MOVE_RESULT_OBJECT()), // videoId
+        afterAtMost(6, method { toString() == "Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" }),
+        after(Opcode.RETURN_VOID())
+    )
+}
+'@
+$newVideoIdMethodMatch = @'
+context(_: BytecodePatchContext)
+internal fun ClassDef.getVideoIdMethodMatch() = if (is_21_08_or_greater) {
+    // Target 21.39.525 stores the active video ID in Larca.g before the
+    // associated metadata map is updated. Match the ID-producing call itself.
+    firstMethodComposite {
+        name("j")
+        accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+        returnType("V")
+        parameterTypes("Laqmi;")
+        instructions(
+            allOf(
+                Opcode.INVOKE_INTERFACE(),
+                method { toString() == "Laknl;->M()Ljava/lang/String;" },
+            ),
+            after(Opcode.MOVE_RESULT_OBJECT()), // Current video ID register.
+            after(Opcode.IPUT_OBJECT()), // Stores current ID to Larca.g.
+            after(Opcode.RETURN_VOID()),
+        )
+        custom {
+            immutableClassDef.type == "Larca;" && immutableClassDef.methods.count() == 26
+        }
+    }
+} else {
+    firstMethodComposite {
+        accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+        returnType("V")
+        parameterTypes("L")
+        instructions(
+            allOf(Opcode.INVOKE_INTERFACE(), method { returnType == "Ljava/lang/String;" }),
+            after(Opcode.MOVE_RESULT_OBJECT()), // videoId
+            afterAtMost(6, method { toString() == "Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" }),
+            after(Opcode.RETURN_VOID())
+        )
+    }
+}
+'@
+if (-not $videoIdFingerprintsText.Contains($newVideoIdMethodMatch)) {
+    $videoIdFingerprintsText = Replace-ExactlyOnce $videoIdFingerprintsText $oldVideoIdMethodMatch $newVideoIdMethodMatch 'Port target current Video ID fingerprint'
+}
+foreach ($marker in @('is_21_08_or_greater','name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26')) {
+    if (-not $videoIdFingerprintsText.Contains($marker)) { throw "Target Video ID source marker missing: $marker" }
+}
+Write-Utf8NoBom $videoIdFingerprintsPath $videoIdFingerprintsText
+Add-Report "VIDEO_ID_FINGERPRINT_SOURCE=$relativeVideoIdFingerprints"
+Add-Report "VIDEO_ID_FINGERPRINT_SOURCE_SHA256=$(Get-Hash $videoIdFingerprintsPath)"
+Add-Report 'VIDEO_ID_CURRENT_METHOD_TARGET_PORTED=True'
+Add-Report 'VIDEO_ID_BACKGROUND_METHOD_UPSTREAM_MATCHER_PRESERVED=True'
+
 $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=all')
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_BEGIN'
 Add-Report $sourceStatus
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_END'
-foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails,$relativePlaybackSpeedGroupPatch,$relativeLithoFilterPatch,$relativePlayerRoutes,$relativeSharedSpoofExtension,$relativeStreamingDataRequest,$relativeYoutubeSpoofExtension)) {
+foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails,$relativePlaybackSpeedGroupPatch,$relativeLithoFilterPatch,$relativePlayerRoutes,$relativeSharedSpoofExtension,$relativeStreamingDataRequest,$relativeYoutubeSpoofExtension,$relativeVideoIdFingerprints)) {
     if (-not $sourceStatus.Contains($relative.Replace('\','/'))) {
         throw "Expected restored/ported source file is not dirty in isolated worktree: $relative"
     }
@@ -1217,6 +1295,11 @@ if ($ValidateOnly) {
         if (-not $validatedLithoFilterPatchText.Contains($marker)) { throw "ValidateOnly: target Litho optional-UPB marker missing: $marker" }
     }
     Add-Report 'LITHO_UPB_TARGET_OPTIONAL_SOURCE_CHECK=PASS'
+    $validatedVideoIdFingerprintsText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeVideoIdFingerprints))
+    foreach ($marker in @('is_21_08_or_greater','name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26')) {
+        if (-not $validatedVideoIdFingerprintsText.Contains($marker)) { throw "ValidateOnly: target Video ID fingerprint marker missing: $marker" }
+    }
+    Add-Report 'VIDEO_ID_CURRENT_METHOD_TARGET_SOURCE_CHECK=PASS'
     $validatedFingerprintsText = [IO.File]::ReadAllText($fingerprintsPath)
     $validatedSpoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
     $validatedAlternativeThumbnailsText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeAlternativeThumbnails))
