@@ -128,7 +128,7 @@
         "20.40.45"
       ],
       "target_action": "Port target method fingerprints and all dependent hooks; do not only append 21.39.525 to the compatibility list.",
-      "target_port_status": "Playback speed parent allowlist ported; target Litho UPB flag 45419603 optionalized after full DEX audit; next isolated probe pending",
+      "target_port_status": "Playback speed parent 21.39.525 allowlist ported; first isolated probe invoked the parent but failed in LithoFilterPatch because CompositeMatch.method threw for the absent optional UPB flag; the guard now catches only the known empty-match IllegalArgumentException and rerun is pending.",
       "target_candidate_methods": [
         {
           "official_fingerprint": "speedArrayGeneratorMethodMatch",
@@ -171,8 +171,16 @@
           "literal_hex": "0x2b50c53",
           "target_dex_occurrences": 0,
           "official_matcher": "object-returning method containing literal 45419603",
-          "resolution": "source port skips only this absent optional flag override; remaining Litho hooks continue unchanged"
+          "resolution": "Resolve CompositeMatch.method inside a narrow IllegalArgumentException guard; skip only the known empty-match message 'Required value was null.' and propagate every other exception so remaining Litho hooks continue unchanged."
         }
+      },
+      "last_probe": {
+        "actions_run_id": "49067174498",
+        "result": "blocked_optional_litho_dependency_missing_match_guard",
+        "target_version": "21.39.525",
+        "fingerprint_compatibility_conclusion": "not_reached",
+        "runtime_conclusion": "not_reached",
+        "note": "The Playback speed parent was selected and invoked. It failed in the shared LithoFilterPatch dependency before its own fingerprints or runtime hooks could be evaluated. The missing UPB flag is optional in the 21.39.525 DEX audit; the source guard fix is committed on a validation branch and requires a new target probe."
       }
     },
     {
@@ -327,7 +335,7 @@
     "resources": "all referenced resources and preference keys resolve",
     "package_identity": "app.revanced.android.youtube",
     "signing": "certificate matches established update identity",
-    "update": "versionCode >= 1561299948; in-place update only; app data retained",
+    "update": "versionCode >= 1561299949; in-place update only; app data retained",
     "runtime": "each feature verified on a real device",
     "playback": "ordinary videos across multiple IDs; fetch success alone is insufficient",
     "release": "CI/static build success is not real-device runtime certification"

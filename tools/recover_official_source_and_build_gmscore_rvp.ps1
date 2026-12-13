@@ -1161,18 +1161,26 @@ $oldLithoUpbBlock = @'
 $newLithoUpbBlock = @'
         // YouTube 21.39.525 no longer contains the UPB feature flag literal 45419603.
         // The pinned stock DEX audit scanned all methods and found no matching instruction.
-        // Keep the override for older targets, but skip it when the target method is absent.
-        runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }.getOrNull()?.let {
-            it.method.insertLiteralOverride(
-                it[0],
+        // Resolve the actual method inside the guard: CompositeMatch.method throws when
+        // the optional fingerprint has no result, even if the match object itself exists.
+        val lithoUpbFlagMethod = try {
+            lithoConverterBufferUpbFeatureFlagMethodMatch.method
+        } catch (exception: IllegalArgumentException) {
+            // Skip only the known empty-match result. Other patch errors must still fail closed.
+            if (exception.message != "Required value was null.") throw exception
+            null
+        }
+        if (lithoUpbFlagMethod != null) {
+            lithoUpbFlagMethod.insertLiteralOverride(
+                lithoConverterBufferUpbFeatureFlagMethodMatch[0],
                 false,
             )
         }
 '@
-if (-not $lithoFilterPatchText.Contains('runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }')) {
-    $lithoFilterPatchText = Replace-ExactlyOnce $lithoFilterPatchText $oldLithoUpbBlock $newLithoUpbBlock 'Make removed Litho UPB flag optional for 21.39.525'
+if (-not $lithoFilterPatchText.Contains('val lithoUpbFlagMethod = try {')) {
+    $lithoFilterPatchText = Replace-ExactlyOnce $lithoFilterPatchText $oldLithoUpbBlock $newLithoUpbBlock 'Guard missing Litho UPB CompositeMatch method for 21.39.525'
 }
-foreach ($marker in @('45419603','runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }.getOrNull()?.let')) {
+foreach ($marker in @('45419603','val lithoUpbFlagMethod = try {','exception.message != "Required value was null."','lithoUpbFlagMethod.insertLiteralOverride')) {
     if (-not $lithoFilterPatchText.Contains($marker)) { throw "Target Litho optional-UPB source marker missing: $marker" }
 }
 Write-Utf8NoBom $lithoFilterPatchPath $lithoFilterPatchText
@@ -1205,7 +1213,7 @@ if ($ValidateOnly) {
     }
     Add-Report 'PLAYBACK_SPEED_GROUP_PARENT_SOURCE_CHECK=PASS'
     $validatedLithoFilterPatchText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeLithoFilterPatch))
-    foreach ($marker in @('45419603','runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }.getOrNull()?.let')) {
+    foreach ($marker in @('45419603','val lithoUpbFlagMethod = try {','exception.message != "Required value was null."','lithoUpbFlagMethod.insertLiteralOverride')) {
         if (-not $validatedLithoFilterPatchText.Contains($marker)) { throw "ValidateOnly: target Litho optional-UPB marker missing: $marker" }
     }
     Add-Report 'LITHO_UPB_TARGET_OPTIONAL_SOURCE_CHECK=PASS'
