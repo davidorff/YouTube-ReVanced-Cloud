@@ -205,7 +205,7 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
         and "->size()I" in body
         and "Ljava/text/DecimalFormat;" in body
         and '"0.0#"' in body
-        and re.search(r"const-wide(?:/\d+)?\s+\w+,\s*(?:0x0*7|7)L?\b", body)
+        and re.search(r"const(?:/\w+)?\s+\w+,\s*(?:0x0*7|7)L?\b", body)
         and "new-array" in body
         and "[F" in body
     ):
