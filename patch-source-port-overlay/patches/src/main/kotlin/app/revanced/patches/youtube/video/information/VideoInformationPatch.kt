@@ -345,13 +345,58 @@ val videoInformationPatch = bytecodePatch(
             )
         }
 
-        playbackSpeedClassMethod.apply {
-            val playbackSpeedClass = this.returnType
+        // Resolve the audited factory by its full DEX descriptor and class shape.
+        // Do not rely on the declarative instructions() matcher here: the stock
+        // DEX audit proves the exact method, but the matcher returned null in CLI.
+        val playbackSpeedFactoryClass = firstClassDef("Lqjf;")
+        val playbackSpeedFactoryCandidates = playbackSpeedFactoryClass.methods.filter {
+            it.name == "aW"
+        }
+        val playbackSpeedFactoryClassMethodCount = playbackSpeedFactoryClass.methods.count()
+        val playbackSpeedFactoryHasOnItemClick = playbackSpeedFactoryClass.methods.any {
+            it.name == "onItemClick"
+        }
+
+        fun playbackSpeedFactoryReturnObjectCount(method: Method) =
+            method.implementation?.instructions?.count {
+                it.opcode == Opcode.RETURN_OBJECT
+            } ?: 0
+
+        val playbackSpeedFactoryCandidatesMatching = playbackSpeedFactoryCandidates.filter { method ->
+            method.definingClass == "Lqjf;" &&
+                (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
+                (method.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                method.returnType == "Lqjf;" &&
+                method.parameterTypes == listOf("Lcf;", "Ljava/lang/String;") &&
+                playbackSpeedFactoryReturnObjectCount(method) == 2 &&
+                playbackSpeedFactoryClassMethodCount == 8 &&
+                playbackSpeedFactoryHasOnItemClick
+        }
+
+        if (playbackSpeedFactoryCandidatesMatching.size != 1) {
+            val candidateDiagnostics = playbackSpeedFactoryCandidates.joinToString(" | ") { method ->
+                "owner=${method.definingClass}, flags=0x${method.accessFlags.toString(16)}, " +
+                    "public=${(method.accessFlags and AccessFlags.PUBLIC.value) != 0}, " +
+                    "static=${(method.accessFlags and AccessFlags.STATIC.value) != 0}, " +
+                    "return=${method.returnType}, parameters=${method.parameterTypes}, " +
+                    "returnObjectCount=${playbackSpeedFactoryReturnObjectCount(method)}"
+            }.ifEmpty { "<no method named aW in Lqjf;>" }
+
+            throw PatchException(
+                "Expected exactly one audited Lqjf.aW(Lcf;Ljava/lang/String;)Lqjf; factory; " +
+                    "found ${playbackSpeedFactoryCandidatesMatching.size}. " +
+                    "classMethodCount=$playbackSpeedFactoryClassMethodCount, " +
+                    "hasOnItemClick=$playbackSpeedFactoryHasOnItemClick. " +
+                    "DEX candidate diagnostics: $candidateDiagnostics",
+            )
+        }
+
+        playbackSpeedFactoryCandidatesMatching.single().apply {
+            val playbackSpeedClass = returnType
             val returnObjectIndices = instructions.mapIndexedNotNull { index, instruction ->
                 index.takeIf { instruction.opcode == Opcode.RETURN_OBJECT }
             }
-            // Lqjf.aW has two validated return paths: existing fragment and new fragment.
-            // Patch both; selecting only the first would miss the newly created menu instance.
+            // Both audited factory return paths must be patched: existing fragment and new fragment.
             if (returnObjectIndices.size != 2) {
                 throw PatchException(
                     "Expected exactly two Lqjf playback-speed factory return paths, found ${returnObjectIndices.size}.",
