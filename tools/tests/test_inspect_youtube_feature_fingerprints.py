@@ -399,7 +399,7 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         report = audit.find_video_length_method_candidates([parent, child])
         candidate = report["near_matches_same_parent_owner"][0]
         self.assertEqual(candidate["matched_opcode_count"], 12)
-        self.assertEqual(candidate["injection_register_instruction"], "cmp-long v1, v0, v2")
+        self.assertEqual(candidate["injection_register_instruction"], "move-result-wide v0")
         self.assertEqual(len(candidate["matched_contexts"]), 12)
         self.assertTrue(candidate["final_match_instruction_window"])
 
