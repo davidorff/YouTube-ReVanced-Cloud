@@ -805,6 +805,103 @@ def find_video_length_dependency_methods(
     }
 
 
+def find_video_length_interface_implementations(
+    methods: list[Method], dependency_report: dict, decoded_root: Path
+) -> dict:
+    """Resolve concrete class methods for interface calls made by duration dependencies."""
+    owner_metadata = dependency_report.get("referenced_owner_metadata", {})
+    interface_owners = set()
+    for owner, metadata in owner_metadata.items():
+        class_line = next(
+            (line for line in metadata.get("class_header_and_fields", [])
+             if line.startswith(".class ")),
+            "",
+        )
+        if "interface" in class_line.split():
+            interface_owners.add(owner)
+
+    invoke_re = re.compile(
+        r"(?P<owner>L[^,\s{}]+;)->(?P<name>[^\s(]+)(?P<descriptor>\(.*)$"
+    )
+    interface_targets: dict[tuple[str, str, str], list[dict]] = {}
+    for dependency in dependency_report.get("referenced_method_definitions", []):
+        for definition in dependency.get("definitions", []):
+            for line_number, line in enumerate(definition.get("snippet", []), 1):
+                stripped = line.strip()
+                if not stripped.startswith("invoke-"):
+                    continue
+                match = invoke_re.search(stripped)
+                if not match or match.group("owner") not in interface_owners:
+                    continue
+                key = (match.group("owner"), match.group("name"), match.group("descriptor"))
+                interface_targets.setdefault(key, []).append({
+                    "dependency_target": dependency["target"],
+                    "dependency_method": definition.get("declaration"),
+                    "line_in_method": line_number,
+                    "instruction": stripped,
+                })
+
+    implementers: dict[str, set[str]] = {owner: set() for owner in interface_owners}
+    class_re = re.compile(r"^\.class\s+.*?\s(L[^\s]+;)")
+    for path in sorted(decoded_root.glob("smali*/**/*.smali")):
+        try:
+            header = path.read_text(encoding="utf-8", errors="replace").splitlines()[:80]
+        except OSError:
+            continue
+        class_match = next(
+            (class_re.match(line) for line in header
+             if line.startswith(".class ") and class_re.match(line)),
+            None,
+        )
+        if class_match is None:
+            continue
+        class_owner = class_match.group(1)
+        implemented = {
+            line.split(None, 1)[1].strip()
+            for line in header if line.startswith(".implements ")
+        }
+        for interface_owner in interface_owners.intersection(implemented):
+            implementers[interface_owner].add(class_owner)
+
+    methods_by_owner: dict[str, list[Method]] = {}
+    for method in methods:
+        if method.owner in {owner for values in implementers.values() for owner in values}:
+            methods_by_owner.setdefault(method.owner, []).append(method)
+
+    resolved = []
+    for interface_owner, name, descriptor in sorted(interface_targets):
+        owners = sorted(implementers.get(interface_owner, set()))
+        matches = [
+            method
+            for class_owner in owners
+            for method in methods_by_owner.get(class_owner, [])
+            if method.name == name and method.descriptor == descriptor
+        ]
+        resolved.append({
+            "interface_target": f"{interface_owner}->{name}{descriptor}",
+            "call_sites": interface_targets[(interface_owner, name, descriptor)],
+            "implementer_classes": owners,
+            "implementation_count": len(matches),
+            "implementations": [
+                {
+                    "owner": method.owner,
+                    "path": method.path,
+                    "declaration": method.declaration,
+                    "flags": method.flags,
+                    "descriptor": method.descriptor,
+                    "snippet": method.lines[:240],
+                }
+                for method in matches[:12]
+            ],
+        })
+
+    return {
+        "scope": "interface calls inside resolved video-length dependency methods; concrete overrides only",
+        "interface_owners": sorted(interface_owners),
+        "referenced_interface_methods": resolved,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--decoded-root", type=Path, required=True)
@@ -1032,6 +1129,9 @@ def main() -> int:
     video_length_dependency_methods = find_video_length_dependency_methods(
         all_methods, video_length_method_candidates, args.decoded_root
     )
+    video_length_interface_implementations = find_video_length_interface_implementations(
+        all_methods, video_length_dependency_methods, args.decoded_root
+    )
     report = {
         "report_schema_version": 2,
         "source_policy": "candidate discovery only; no automatic patch application",
@@ -1056,6 +1156,7 @@ def main() -> int:
         },
         "video_length_method_candidates": video_length_method_candidates,
         "video_length_dependency_methods": video_length_dependency_methods,
+        "video_length_interface_implementations": video_length_interface_implementations,
         "candidate_limit_per_group": 25,
         "groups": groups,
         "literal_occurrences": occurrences,
@@ -1140,6 +1241,21 @@ def main() -> int:
         markdown.extend(["### Exact candidate " + item["declaration"], *item["snippet"], ""])
     if not video_length_method_candidates["candidates_same_parent_owner"]:
         markdown.append("No same-owner method matched the complete 12-opcode sequence.")
+    markdown.extend(["", "### Interface implementations referenced by dependency methods", ""])
+    if not video_length_interface_implementations["referenced_interface_methods"]:
+        markdown.append("No concrete interface implementation references were resolved.")
+    for item in video_length_interface_implementations["referenced_interface_methods"]:
+        markdown.extend([
+            "#### " + item["interface_target"],
+            "Implementing classes: " + ", ".join(item["implementer_classes"]),
+            "Matching implementations: " + str(item["implementation_count"]),
+        ])
+        for implementation in item["implementations"]:
+            markdown.extend([
+                "##### " + implementation["owner"] + " " + implementation["declaration"],
+                *implementation["snippet"],
+                "",
+            ])
     markdown.extend(["", "### Near matches (ordered subsequence only; diagnostic)", ""])
     for item in video_length_method_candidates["near_matches_same_parent_owner"]:
         markdown.extend([

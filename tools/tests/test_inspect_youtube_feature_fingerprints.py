@@ -415,5 +415,67 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         self.assertEqual(targets["Lexample/Base;->isReady()Z"]["definition_count"], 1)
         self.assertTrue(any("return-wide v0" in line for line in targets["Lexample/Base;->hb()J"]["definitions"][0]["snippet"]))
 
+
+    def test_video_length_interface_methods_resolve_to_concrete_implementations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            implementation_path = root / "smali" / "example" / "TimelineImpl.smali"
+            implementation_path.parent.mkdir(parents=True)
+            implementation_path.write_text(
+                ".class public final Lexample/TimelineImpl;\n"
+                ".super Ljava/lang/Object;\n"
+                ".implements Lexample/Timeline;\n"
+                ".method public final e()J\n"
+                "    iget-wide v0, p0, Lexample/TimelineImpl;->end:J\n"
+                "    return-wide v0\n"
+                ".end method\n",
+                encoding="utf-8",
+            )
+            implementation = audit.Method(
+                owner="Lexample/TimelineImpl;",
+                path="smali/example/TimelineImpl.smali",
+                declaration=".method public final e()J",
+                flags="public final",
+                name="e",
+                descriptor="()J",
+                lines=[
+                    ".method public final e()J",
+                    "    iget-wide v0, p0, Lexample/TimelineImpl;->end:J",
+                    "    return-wide v0",
+                    ".end method",
+                ],
+            )
+            dependency_report = {
+                "referenced_owner_metadata": {
+                    "Lexample/Timeline;": {
+                        "class_header_and_fields": [
+                            ".class public interface abstract Lexample/Timeline;"
+                        ]
+                    }
+                },
+                "referenced_method_definitions": [{
+                    "target": "Lexample/Base;->duration()J",
+                    "definitions": [{
+                        "declaration": ".method protected final duration()J",
+                        "snippet": [
+                            ".method protected final duration()J",
+                            "    invoke-interface {v0}, Lexample/Timeline;->e()J",
+                            "    move-result-wide v0",
+                            "    return-wide v0",
+                            ".end method",
+                        ],
+                    }],
+                }],
+            }
+            result = audit.find_video_length_interface_implementations(
+                [implementation], dependency_report, root
+            )
+            rows = result["referenced_interface_methods"]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["interface_target"], "Lexample/Timeline;->e()J")
+            self.assertEqual(rows[0]["implementer_classes"], ["Lexample/TimelineImpl;"])
+            self.assertEqual(rows[0]["implementation_count"], 1)
+            self.assertTrue(any("return-wide v0" in line for line in rows[0]["implementations"][0]["snippet"]))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
