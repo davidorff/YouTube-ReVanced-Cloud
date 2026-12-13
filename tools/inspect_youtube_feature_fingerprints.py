@@ -75,6 +75,7 @@ def parse_methods(root: Path):
                             if line.startswith(".class ") and class_re.match(line)), None)
         owner = class_match.group(1) if class_match else "UNKNOWN"
         relative = str(path.relative_to(root))
+        class_method_count = sum(1 for line in lines if line.startswith(".method "))
         index = 0
         while index < len(lines):
             match = method_re.match(lines[index])
@@ -88,7 +89,6 @@ def parse_methods(root: Path):
             if end == len(lines):
                 end = min(len(lines) - 1, start + 120)
             body = lines[start:end + 1]
-            class_method_count = sum(1 for line in lines if line.startswith(".method "))
             yield Method(owner, relative, lines[start], match.group(1),
                          match.group(2), match.group(3), body, class_method_count)
             index = end + 1
