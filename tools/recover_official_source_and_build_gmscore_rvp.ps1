@@ -1064,6 +1064,37 @@ Add-Report 'GITHUB_PACKAGES_EXPLICIT_ENV_CREDENTIALS=VERIFIED'
 # retaining Maven Central as the last fallback.
 $centralMirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
 $pluginModuleMarker = 'useModule("app.revanced:revanced-patches-gradle-plugin:${requested.version}")'
+
+# The workflow preflight downloads and verifies the exact official plugin POM/JAR
+# from GitHub Packages using the same token used by the build. Stage those bytes
+# into a local Maven layout so Gradle does not depend on an intermittently rate-
+# limited Maven Central lookup for this non-Central artifact.
+$verifiedPluginFiles = @{
+    'pom' = Join-Path $env:RUNNER_TEMP 'revanced-gradle-plugin-pom'
+    'jar' = Join-Path $env:RUNNER_TEMP 'revanced-gradle-plugin-jar'
+}
+$localPluginRepositoryPath = Join-Path $env:RUNNER_TEMP 'revanced-plugin-local-maven'
+$localPluginModulePath = Join-Path $localPluginRepositoryPath 'app/revanced/revanced-patches-gradle-plugin/1.0.0-dev.10'
+New-Item -ItemType Directory -Force -Path $localPluginModulePath | Out-Null
+foreach ($extension in @('pom','jar')) {
+    $sourcePluginFile = $verifiedPluginFiles[$extension]
+    if (-not (Test-Path -LiteralPath $sourcePluginFile -PathType Leaf)) {
+        throw "Verified ReVanced plugin $extension is missing from preflight: $sourcePluginFile"
+    }
+    if ((Get-Item -LiteralPath $sourcePluginFile).Length -le 0) {
+        throw "Verified ReVanced plugin $extension is empty: $sourcePluginFile"
+    }
+    $destinationPluginFile = Join-Path $localPluginModulePath "revanced-patches-gradle-plugin-1.0.0-dev.10.$extension"
+    Copy-Item -LiteralPath $sourcePluginFile -Destination $destinationPluginFile -Force
+    if ((Get-FileHash -LiteralPath $sourcePluginFile -Algorithm SHA256).Hash -ne
+        (Get-FileHash -LiteralPath $destinationPluginFile -Algorithm SHA256).Hash) {
+        throw "Local Maven staging hash mismatch for verified ReVanced plugin $extension."
+    }
+    Add-Report "REVANCED_PLUGIN_LOCAL_MAVEN_$($extension.ToUpperInvariant())_SHA256=$(Get-Hash $destinationPluginFile)"
+}
+$env:REVANCED_LOCAL_PLUGIN_MAVEN_REPO = $localPluginRepositoryPath
+Add-Report 'REVANCED_PLUGIN_LOCAL_MAVEN_STAGING=VERIFIED'
+
 if (-not $gradleSettingsText.Contains($pluginModuleMarker)) {
     $oldPluginRepositories = @'
 pluginManagement {
@@ -1073,6 +1104,10 @@ pluginManagement {
     $newPluginRepositories = @'
 pluginManagement {
     repositories {
+        maven {
+            name = "verifiedRevancedLocalPlugin"
+            url = uri(System.getenv("REVANCED_LOCAL_PLUGIN_MAVEN_REPO"))
+        }
         maven {
             name = "revancedPluginMavenCentralMirror"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
@@ -1118,6 +1153,7 @@ dependencyResolutionManagement.repositories.apply {
 }
 
 if (-not $gradleSettingsText.Contains($pluginModuleMarker) -or
+    -not $gradleSettingsText.Contains('verifiedRevancedLocalPlugin') -or
     -not $gradleSettingsText.Contains('revancedPluginMavenCentralMirror') -or
     -not $gradleSettingsText.Contains('revancedMavenCentralMirror') -or
     -not $gradleSettingsText.Contains('findByName("MavenRepo")?.let { remove(it) }')) {
