@@ -69,7 +69,7 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
                 "    invoke-interface {p0}, Ljava/util/List;->size()I",
                 "    new-instance v0, Ljava/text/DecimalFormat;",
                 '    const-string v1, "0.0#"',
-                "    const-wide/16 v2, 0x7",
+                "    const/4 v2, 0x7",
                 "    new-array v3, v3, [F",
                 "    sput-object v3, Lexample/Speeds;->speeds:[F",
                 ".end method",

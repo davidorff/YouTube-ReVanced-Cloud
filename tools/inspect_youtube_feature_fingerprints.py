@@ -236,7 +236,7 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
         labels.append("Playback speed / serverSideMaxSpeedFeatureFlagMethod")
 
     unavailable_message_id = resource_ids.get("varispeed_unavailable_message")
-    if unavailable_message_id and unavailable_message_id in body:
+    if unavailable_message_id and (unavailable_message_id in body or "->varispeed_unavailable_message:I" in body):
         labels.append("Playback speed / showOldPlaybackSpeedMenu resource anchor")
 
     if (
@@ -258,12 +258,12 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
         labels.append("Video quality / videoQualityItemOnClickParentMethod")
 
     advanced_description_id = resource_ids.get("video_quality_quick_menu_advanced_menu_description")
-    if advanced_description_id and advanced_description_id in body:
+    if advanced_description_id and (advanced_description_id in body or "->video_quality_quick_menu_advanced_menu_description:I" in body):
         if "static" in flags and desc.split(")", 1)[-1].startswith("[L"):
             labels.append("Video quality / videoQualityMenuOptionsMethodMatch resource anchor")
 
     quality_title_id = resource_ids.get("video_quality_bottom_sheet_list_fragment_title")
-    if quality_title_id and quality_title_id in body and {"public", "final"}.issubset(flags):
+    if quality_title_id and (quality_title_id in body or "->video_quality_bottom_sheet_list_fragment_title:I" in body) and {"public", "final"}.issubset(flags):
         labels.append("Video quality / videoQualityMenuViewInflateMethodMatch resource anchor")
 
     # Shared video quality changed hook.
