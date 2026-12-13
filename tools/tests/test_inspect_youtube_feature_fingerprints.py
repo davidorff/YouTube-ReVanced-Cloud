@@ -617,8 +617,8 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         self.assertIn("add-long/2addr v4, v6", call["result_register_uses"])
         field = next(row for row in report["timeline_field_usage"] if row["owner"] == "Larco;" and row["field"] == "a")
         self.assertEqual(field["read_count"], 1)
-        self.assertEqual(field["write_count"], 1)
-        self.assertEqual(len(field["samples"]), 2)
+        self.assertEqual(field["write_count"], 2)
+        self.assertEqual(len(field["samples"]), 3)
         self.assertEqual(len(report["seekbar_long_return_method_definitions"]), 1)
         self.assertEqual(
             report["seekbar_long_return_method_definitions"][0]["declaration"],
