@@ -637,6 +637,40 @@ def main() -> int:
                     "snippet": method.lines[:250],
                 })
 
+    # The official VideoIdPatch resolves getVideoIdMethodMatch on the
+    # immutable ClassDef selected by videoIdParentMethodMatch. Global matches
+    # are insufficient, so emit every method in each parent-owner class and
+    # mark which methods satisfy the child fingerprint in that same owner.
+    video_id_parent_rows = fingerprint_matches.get("Video ID / videoIdParentMethodMatch", [])
+    video_id_parent_owners = sorted({row["owner"] for row in video_id_parent_rows})
+    video_id_parent_owner_classes: dict[str, list[dict]] = {
+        owner: [] for owner in video_id_parent_owners
+    }
+    for method in parse_methods(args.decoded_root):
+        if method.owner not in video_id_parent_owner_classes:
+            continue
+        labels = exact_fingerprint_labels(method, all_resource_ids)
+        relevant = [
+            line.strip() for line in method.lines
+            if any(token in line for token in (
+                "invoke-interface", "Ljava/lang/String;", "Ljava/util/Map;->put",
+                "move-result-object", "return-void", "videoId", "video_id",
+                "watchEndpoint", "playerResponse", "getVideoId",
+            ))
+        ]
+        video_id_parent_owner_classes[method.owner].append({
+            "owner": method.owner,
+            "path": method.path,
+            "declaration": method.declaration,
+            "flags": method.flags,
+            "descriptor": method.descriptor,
+            "class_method_count": method.class_method_count,
+            "body_lines": len(method.lines),
+            "matches_getVideoIdMethodMatch": "Video ID / getVideoIdMethodMatch" in labels,
+            "relevant_instruction_lines": relevant[:160],
+            "snippet": method.lines[:240],
+        })
+
     feature_resources = []
     wanted = set().union(*RESOURCE_NAMES.values())
     for rtype, values in sorted(resources.items()):
@@ -654,6 +688,15 @@ def main() -> int:
         "r_class_resource_count": sum(len(values) for values in r_class_resources.values()),
         "feature_resources": feature_resources,
         "fingerprint_matches": fingerprint_matches,
+        "video_id_parent_owner_classes": video_id_parent_owner_classes,
+        "video_id_child_candidates_same_parent_owner": {
+            owner: [
+                method["declaration"]
+                for method in methods
+                if method["matches_getVideoIdMethodMatch"]
+            ]
+            for owner, methods in video_id_parent_owner_classes.items()
+        },
         "candidate_limit_per_group": 25,
         "groups": groups,
         "literal_occurrences": occurrences,
@@ -702,6 +745,20 @@ def main() -> int:
                 *item["snippet"],
                 "",
             ])
+    markdown.extend(["", "## Video ID parent-owner class inventory", ""])
+    if not video_id_parent_owner_classes:
+        markdown.append("No parent-owner class was found by the Video ID parent fingerprint.")
+    for owner, methods in video_id_parent_owner_classes.items():
+        markdown.extend(["### " + owner + " (" + str(len(methods)) + " declared methods)", ""])
+        for item in methods:
+            markdown.extend([
+                "- " + item["declaration"],
+                "  - child matcher in this owner: " + str(item["matches_getVideoIdMethodMatch"]),
+                "  - descriptor: " + item["descriptor"],
+                "  - relevant instructions:",
+                *["    " + line for line in item["relevant_instruction_lines"]],
+                "",
+            ])
     markdown.extend(["", "## Litho dependency flag candidates", ""])
     for item in dependency_flag_candidates:
         markdown.extend([
@@ -738,6 +795,12 @@ def main() -> int:
         print("UPSTREAM_FINGERPRINT_CANDIDATE=" + label + "|" + str(len(rows)))
         for row in rows[:5]:
             print("UPSTREAM_FINGERPRINT_MATCH=" + row["owner"] + "|" + row["declaration"])
+    for owner, methods in video_id_parent_owner_classes.items():
+        print("VIDEO_ID_PARENT_OWNER_CLASS_METHODS=" + owner + "|" + str(len(methods)))
+        child_matches = [item for item in methods if item["matches_getVideoIdMethodMatch"]]
+        print("VIDEO_ID_CHILD_MATCHES_IN_PARENT_OWNER=" + owner + "|" + str(len(child_matches)))
+        for item in child_matches:
+            print("VIDEO_ID_CHILD_MATCH_IN_PARENT_OWNER=" + owner + "|" + item["declaration"])
     for group, candidates in groups.items():
         print(group.upper() + "_CANDIDATE_COUNT=" + str(len(candidates)))
         for row in candidates[:5]:
