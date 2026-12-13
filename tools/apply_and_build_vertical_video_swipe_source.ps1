@@ -531,18 +531,38 @@ try {
                 $gradleArguments += '--info'
                 Write-Log 'GRADLE_DIAGNOSTIC_INFO=ENABLED'
             }
-            $gradleOutput = @(& $gradlew @gradleArguments 2>&1)
-            $buildExit = $LASTEXITCODE
+            $buildExit = 1
+            $maximumGradleAttempts = 3
+            for ($gradleAttempt = 1; $gradleAttempt -le $maximumGradleAttempts; $gradleAttempt++) {
+                Write-Log "GRADLE_BUILD_ATTEMPT=$gradleAttempt/$maximumGradleAttempts"
+                $gradleOutput = @(& $gradlew @gradleArguments 2>&1)
+                $buildExit = $LASTEXITCODE
+                foreach ($line in $gradleOutput) { Write-Log ('GRADLE ' + [string]$line) }
+                Write-Log "GRADLE_BUILD_ATTEMPT_EXIT=$buildExit"
+                if ($buildExit -eq 0) { break }
+
+                $gradleAttemptText = ($gradleOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+                $transientRepositoryFailure = $gradleAttemptText -match '(?i)(HTTP(?:/1\.1)?\s+429|Too Many Requests|HTTP(?:/1\.1)?\s+50[234]|temporarily unavailable|temporary failure in name resolution|connection reset|read timed out|connect timed out)'
+                if (-not $transientRepositoryFailure) {
+                    Write-Log 'GRADLE_RETRY_SKIPPED=NON_TRANSIENT_BUILD_FAILURE'
+                    break
+                }
+                if ($gradleAttempt -lt $maximumGradleAttempts) {
+                    $retryDelaySeconds = 30 * $gradleAttempt
+                    Write-Log "GRADLE_RETRY_REASON=TRANSIENT_REPOSITORY_FAILURE"
+                    Write-Log "GRADLE_RETRY_DELAY_SECONDS=$retryDelaySeconds"
+                    Start-Sleep -Seconds $retryDelaySeconds
+                }
+            }
         } finally {
             $ErrorActionPreference = $oldPreference
         }
     } finally {
         Pop-Location
     }
-    foreach ($line in $gradleOutput) { Write-Log ('GRADLE ' + [string]$line) }
     Write-Log "GRADLE_BUILD_ANDROID_EXIT=$buildExit"
     if ($buildExit -ne 0) {
-        throw "Gradle :patches:buildAndroid failed with exit code $buildExit."
+        throw "Gradle :patches:buildAndroid failed with exit code $buildExit after up to $maximumGradleAttempts attempts."
     }
 
     if (-not (Test-Path -LiteralPath $libs -PathType Container)) {
