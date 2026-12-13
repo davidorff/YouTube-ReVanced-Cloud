@@ -242,6 +242,12 @@ jobs:
             echo "GRADLE_PLUGIN_PACKAGE_DIAGNOSTIC=FAILED"
             exit 1
           fi
+          # The source recovery script stages these verified official module files into a local Maven layout.
+          cp "$RUNNER_TEMP/PLUGIN_MODULE_POM.response" "$RUNNER_TEMP/revanced-gradle-plugin-pom"
+          cp "$RUNNER_TEMP/PLUGIN_MODULE_JAR.response" "$RUNNER_TEMP/revanced-gradle-plugin-jar"
+          test -s "$RUNNER_TEMP/revanced-gradle-plugin-pom"
+          test -s "$RUNNER_TEMP/revanced-gradle-plugin-jar"
+          echo "REVANCED_PLUGIN_PREFLIGHT_ARTIFACTS=READY"
           echo "GRADLE_PLUGIN_PACKAGE_DIAGNOSTIC=PASS"
 
       - name: Build official patch module, RVP, and focused patch candidate only
