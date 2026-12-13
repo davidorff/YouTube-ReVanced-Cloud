@@ -938,6 +938,179 @@ def find_video_length_interface_implementations(
     }
 
 
+
+def find_video_length_context_report(methods: list[Method], decoded_root: Path) -> dict:
+    """Trace seekbar duration-related callers and timeline fields; analysis only."""
+    traced_owners = {"Larcm;", "Larco;", "Larct;", "Larcy;"}
+    seekbar_owner = "Ljol;"
+    invoke_re = re.compile(
+        r"(?P<owner>L[^,\s{}]+;)->(?P<name>[^\s(]+)(?P<descriptor>\(.*)$"
+    )
+    field_re = re.compile(r"(?P<owner>L[^,\s]+;)->(?P<field>[A-Za-z0-9_$]+):(?P<type>[JZ])")
+    call_sites: list[dict] = []
+    field_uses: dict[str, dict] = {}
+    calls_by_seekbar_method: dict[str, int] = {}
+    max_call_sites = 800
+
+    def executable(line: str) -> bool:
+        stripped = line.strip()
+        return bool(stripped) and not stripped.startswith((".", ":", "#"))
+
+    for method in methods:
+        executable_indexes = [
+            index for index, line in enumerate(method.lines) if executable(line)
+        ]
+        position_by_line = {line_index: pos for pos, line_index in enumerate(executable_indexes)}
+
+        for line_index, line in enumerate(method.lines):
+            stripped = line.strip()
+            field_match = field_re.search(stripped)
+            if field_match and field_match.group("owner") == "Larco;":
+                owner_field = field_match.group("field")
+                field_type = field_match.group("type")
+                key = owner_field + ":" + field_type
+                row = field_uses.setdefault(key, {
+                    "field": owner_field,
+                    "type": field_type,
+                    "read_count": 0,
+                    "write_count": 0,
+                    "other_reference_count": 0,
+                    "samples": [],
+                })
+                if stripped.startswith(("iget", "sget")):
+                    row["read_count"] += 1
+                    access = "read"
+                elif stripped.startswith(("iput", "sput")):
+                    row["write_count"] += 1
+                    access = "write"
+                else:
+                    row["other_reference_count"] += 1
+                    access = "reference"
+                if len(row["samples"]) < 120:
+                    row["samples"].append({
+                        "access": access,
+                        "caller_owner": method.owner,
+                        "caller_declaration": method.declaration,
+                        "path": method.path,
+                        "source_line_index": line_index,
+                        "instruction": stripped,
+                        "context": method.lines[max(0, line_index - 3):min(len(method.lines), line_index + 4)],
+                    })
+
+            if not stripped.startswith("invoke-"):
+                continue
+            match = invoke_re.search(stripped)
+            if not match:
+                continue
+            target_owner = match.group("owner")
+            if target_owner not in traced_owners:
+                continue
+            descriptor = match.group("descriptor")
+            return_type = descriptor.split(")", 1)[-1]
+            if return_type not in {"J", "Z"}:
+                continue
+
+            pos = position_by_line.get(line_index)
+            following = executable_indexes[pos + 1:pos + 19] if pos is not None else []
+            following_instructions = [method.lines[index].strip() for index in following]
+            result_instruction = following_instructions[0] if following_instructions else None
+            result_register = None
+            result_kind = None
+            if result_instruction:
+                result_match = re.match(r"(move-result-wide|move-result)\s+([vp]\d+)", result_instruction)
+                if result_match:
+                    result_kind, result_register = result_match.groups()
+
+            register_uses = []
+            if result_register:
+                register_index = int(result_register[1:])
+                partner = result_register[0] + str(register_index + 1) if result_kind == "move-result-wide" else None
+                for instruction in following_instructions[1:]:
+                    if re.search(rf"(?<![A-Za-z0-9_]){re.escape(result_register)}(?![A-Za-z0-9_])", instruction) or (
+                        partner and re.search(rf"(?<![A-Za-z0-9_]){re.escape(partner)}(?![A-Za-z0-9_])", instruction)
+                    ):
+                        register_uses.append(instruction)
+                    if len(register_uses) >= 12:
+                        break
+
+            row = {
+                "target": target_owner + "->" + match.group("name") + descriptor,
+                "return_type": return_type,
+                "caller_owner": method.owner,
+                "caller_declaration": method.declaration,
+                "caller_path": method.path,
+                "source_line_index": line_index,
+                "invoke_instruction": stripped,
+                "result_instruction": result_instruction,
+                "result_register": result_register,
+                "result_register_kind": result_kind,
+                "subsequent_instructions": following_instructions[:18],
+                "result_register_uses": register_uses,
+                "context": method.lines[max(0, line_index - 5):min(len(method.lines), line_index + 13)],
+            }
+            if len(call_sites) < max_call_sites:
+                call_sites.append(row)
+            if method.owner == seekbar_owner:
+                key = method.declaration
+                calls_by_seekbar_method[key] = calls_by_seekbar_method.get(key, 0) + 1
+
+    class_metadata: dict[str, list[str]] = {}
+    for owner in sorted(traced_owners | {seekbar_owner}):
+        source_method = next((method for method in methods if method.owner == owner), None)
+        if source_method is None:
+            continue
+        source_path = decoded_root / source_method.path
+        if not source_path.is_file():
+            continue
+        try:
+            source_lines = source_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        class_metadata[owner] = [
+            line.strip() for line in source_lines
+            if line.startswith((".class ", ".super ", ".implements ", ".field "))
+        ][:240]
+
+    target_definitions = []
+    for method in methods:
+        if method.owner not in traced_owners:
+            continue
+        return_type = method.descriptor.split(")", 1)[-1]
+        if return_type not in {"J", "Z"}:
+            continue
+        if len(target_definitions) >= 160:
+            break
+        target_definitions.append({
+            "owner": method.owner,
+            "path": method.path,
+            "declaration": method.declaration,
+            "descriptor": method.descriptor,
+            "body_lines": len(method.lines),
+            "snippet": method.lines[:240],
+        })
+
+    ordered_fields = sorted(
+        field_uses.values(),
+        key=lambda row: (-(row["read_count"] + row["write_count"] + row["other_reference_count"]), row["field"]),
+    )
+    return {
+        "scope": "report-only trace of Ljol seekbar calls, Larcm/Larco/Larct/Larcy long/boolean methods, and all Larco J/Z field references",
+        "seekbar_owner_method_count": sum(1 for method in methods if method.owner == seekbar_owner),
+        "seekbar_methods_with_traced_calls": calls_by_seekbar_method,
+        "relevant_call_site_count": len(call_sites),
+        "relevant_call_sites": call_sites,
+        "larco_field_count": len(ordered_fields),
+        "larco_field_usage": ordered_fields,
+        "target_owner_class_metadata": class_metadata,
+        "target_owner_long_boolean_method_definitions": target_definitions,
+        "not_proven": [
+            "semantic meaning of Larco fields is not inferred from names or arithmetic alone",
+            "a register use is contextual evidence, not full control-flow or SSA proof",
+            "no patch target is selected and no APK is modified",
+        ],
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--decoded-root", type=Path, required=True)
