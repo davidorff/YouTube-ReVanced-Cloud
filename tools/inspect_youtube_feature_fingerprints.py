@@ -671,6 +671,64 @@ def main() -> int:
             "snippet": method.lines[:240],
         })
 
+    # Resolve call sites and class metadata for plausible Video ID paths.
+    # This is still report-only: call graph evidence must be reviewed before
+    # changing the upstream hook semantics.
+    video_id_reference_targets = [
+        "Larca;->p(Larst;)[Lbtqh;",
+        "Larca;->j(Laqmi;)V",
+        "Larca;->q(Ljava/lang/String;Lasdb;)V",
+        "Lapni;->e(Lapnh;)V",
+        "Ljmo;->h(Laqmi;)V",
+        "Ljmo;->kw(Lgfi;)V",
+        "Lncm;->l(Lapjs;)V",
+    ]
+    video_id_call_sites: dict[str, list[dict]] = {
+        target: [] for target in video_id_reference_targets
+    }
+    for method in parse_methods(args.decoded_root):
+        for line_number, line in enumerate(method.lines, 1):
+            if "->" not in line:
+                continue
+            for target in video_id_reference_targets:
+                if target in line and len(video_id_call_sites[target]) < 80:
+                    video_id_call_sites[target].append({
+                        "caller_owner": method.owner,
+                        "caller_declaration": method.declaration,
+                        "caller_path": method.path,
+                        "line_in_method": line_number,
+                        "instruction": line.strip(),
+                    })
+
+    video_id_class_metadata: dict[str, dict] = {}
+    for owner in sorted(set(video_id_parent_owners) | {"Lapni;", "Ljmo;", "Lncm;"}):
+        methods_for_owner = (
+            video_id_parent_owner_classes.get(owner, [])
+        )
+        source_path = next(
+            (args.decoded_root / item["path"] for item in methods_for_owner),
+            None,
+        )
+        if source_path is None:
+            for method in parse_methods(args.decoded_root):
+                if method.owner == owner:
+                    source_path = args.decoded_root / method.path
+                    break
+        if source_path is None or not source_path.is_file():
+            continue
+        try:
+            source_lines = source_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        metadata_lines = [
+            line.strip() for line in source_lines
+            if line.startswith((".class ", ".super ", ".implements ", ".field "))
+        ]
+        video_id_class_metadata[owner] = {
+            "path": str(source_path.relative_to(args.decoded_root)),
+            "header_and_fields": metadata_lines[:180],
+        }
+
     feature_resources = []
     wanted = set().union(*RESOURCE_NAMES.values())
     for rtype, values in sorted(resources.items()):
@@ -689,6 +747,8 @@ def main() -> int:
         "feature_resources": feature_resources,
         "fingerprint_matches": fingerprint_matches,
         "video_id_parent_owner_classes": video_id_parent_owner_classes,
+        "video_id_class_metadata": video_id_class_metadata,
+        "video_id_call_sites": video_id_call_sites,
         "video_id_child_candidates_same_parent_owner": {
             owner: [
                 method["declaration"]
@@ -759,6 +819,19 @@ def main() -> int:
                 *["    " + line for line in item["relevant_instruction_lines"]],
                 "",
             ])
+    markdown.extend(["", "## Video ID call-site analysis", ""])
+    for owner, item in video_id_class_metadata.items():
+        markdown.extend(["### Class " + owner, ""])
+        markdown.extend(item["header_and_fields"])
+        markdown.append("")
+    for target, call_sites in video_id_call_sites.items():
+        markdown.extend(["### References to " + target + " (" + str(len(call_sites)) + ")", ""])
+        for call_site in call_sites:
+            markdown.append(
+                "- " + call_site["caller_owner"] + " " + call_site["caller_declaration"]
+                + " :: " + call_site["instruction"]
+            )
+        markdown.append("")
     markdown.extend(["", "## Litho dependency flag candidates", ""])
     for item in dependency_flag_candidates:
         markdown.extend([
@@ -795,6 +868,10 @@ def main() -> int:
         print("UPSTREAM_FINGERPRINT_CANDIDATE=" + label + "|" + str(len(rows)))
         for row in rows[:5]:
             print("UPSTREAM_FINGERPRINT_MATCH=" + row["owner"] + "|" + row["declaration"])
+    for target, call_sites in video_id_call_sites.items():
+        print("VIDEO_ID_CALL_SITE_COUNT=" + target + "|" + str(len(call_sites)))
+        for item in call_sites[:10]:
+            print("VIDEO_ID_CALL_SITE=" + target + "|" + item["caller_owner"] + "|" + item["caller_declaration"])
     for owner, methods in video_id_parent_owner_classes.items():
         print("VIDEO_ID_PARENT_OWNER_CLASS_METHODS=" + owner + "|" + str(len(methods)))
         child_matches = [item for item in methods if item["matches_getVideoIdMethodMatch"]]
