@@ -174,13 +174,21 @@ internal val ClassDef.playbackSpeedMenuSpeedChangedMethodMatch by ClassDefCompos
     instructions(allOf(Opcode.IGET(), field { type == "F" }))
 }
 
-internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethodDeclaratively(
-    "PLAYBACK_RATE_MENU_BOTTOM_SHEET_FRAGMENT",
-) {
+internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethodDeclaratively {
+    // YouTube 21.39.525 routes both the regular and Reel playback-rate menu
+    // through this shared BottomSheet factory. The menu identifier is passed
+    // to aW(Context, String), while the concrete returned class is Lqjf;.
+    definingClass("Lqjf;")
+    name("aW")
     accessFlags(AccessFlags.PUBLIC, AccessFlags.STATIC)
-    returnType("L")
-    parameterTypes("L")
+    returnType("Lqjf;")
+    parameterTypes("Lcf;", "Ljava/lang/String;")
     opcodes(Opcode.RETURN_OBJECT)
+    custom {
+        immutableClassDef.type == "Lqjf;" &&
+            immutableClassDef.methods.count() == 8 &&
+            immutableClassDef.methods.any { it.name == "onItemClick" }
+    }
 }
 
 /**
