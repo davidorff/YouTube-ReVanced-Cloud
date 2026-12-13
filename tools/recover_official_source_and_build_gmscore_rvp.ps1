@@ -1258,7 +1258,44 @@ internal fun ClassDef.getVideoIdMethodMatch() = if (is_21_08_or_greater) {
 if (-not $videoIdFingerprintsText.Contains($newVideoIdMethodMatch)) {
     $videoIdFingerprintsText = Replace-ExactlyOnce $videoIdFingerprintsText $oldVideoIdMethodMatch $newVideoIdMethodMatch 'Port target current Video ID fingerprint'
 }
-foreach ($marker in @('is_21_08_or_greater','name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26')) {
+
+$oldVideoIdParentMethodMatch = @'
+internal val BytecodePatchContext.videoIdParentMethodMatch by composingFirstMethod {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("[L")
+    parameterTypes("L")
+    instructions(
+        524288L(),
+    )
+}
+'@
+$newVideoIdParentMethodMatch = @'
+internal val BytecodePatchContext.videoIdParentMethodMatch by composingFirstMethod {
+    if (is_21_08_or_greater) {
+        // Exact parent class and signature observed in the pinned 21.39.525 DEX.
+        // This avoids relying on the old wide-literal matcher for the new target.
+        definingClass("Larca;")
+        name("p")
+        accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+        returnType("[L")
+        parameterTypes("Larst;")
+        custom {
+            immutableClassDef.type == "Larca;" && immutableClassDef.methods.count() == 26
+        }
+    } else {
+        accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+        returnType("[L")
+        parameterTypes("L")
+        instructions(
+            524288L(),
+        )
+    }
+}
+'@
+if (-not $videoIdFingerprintsText.Contains($newVideoIdParentMethodMatch)) {
+    $videoIdFingerprintsText = Replace-ExactlyOnce $videoIdFingerprintsText $oldVideoIdParentMethodMatch $newVideoIdParentMethodMatch 'Port target Video ID parent fingerprint'
+}
+foreach ($marker in @('is_21_08_or_greater','name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26','name("p")','definingClass("Larca;")','parameterTypes("Larst;")')) {
     if (-not $videoIdFingerprintsText.Contains($marker)) { throw "Target Video ID source marker missing: $marker" }
 }
 Write-Utf8NoBom $videoIdFingerprintsPath $videoIdFingerprintsText
@@ -1296,7 +1333,7 @@ if ($ValidateOnly) {
     }
     Add-Report 'LITHO_UPB_TARGET_OPTIONAL_SOURCE_CHECK=PASS'
     $validatedVideoIdFingerprintsText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeVideoIdFingerprints))
-    foreach ($marker in @('is_21_08_or_greater','name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26')) {
+    foreach ($marker in @('is_21_08_or_greater','name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26','name("p")','definingClass("Larca;")','parameterTypes("Larst;")')) {
         if (-not $validatedVideoIdFingerprintsText.Contains($marker)) { throw "ValidateOnly: target Video ID fingerprint marker missing: $marker" }
     }
     Add-Report 'VIDEO_ID_CURRENT_METHOD_TARGET_SOURCE_CHECK=PASS'
