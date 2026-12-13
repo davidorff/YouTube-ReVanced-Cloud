@@ -320,7 +320,7 @@ internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethod
     accessFlags(AccessFlags.PUBLIC, AccessFlags.STATIC)
     returnType("Lqjf;")
     parameterTypes("Lcf;", "Ljava/lang/String;")
-    opcodes(Opcode.RETURN_OBJECT)
+    instructions(Opcode.RETURN_OBJECT)
     custom {
         immutableClassDef.type == "Lqjf;" &&
             immutableClassDef.methods.count() == 8 &&
