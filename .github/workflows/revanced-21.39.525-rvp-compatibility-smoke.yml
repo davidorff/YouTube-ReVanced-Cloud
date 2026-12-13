@@ -8,6 +8,7 @@ on:
       - work/revanced-video-length-timehook-literal-fix-20261214
       - work/revanced-video-information-playbackspeed-factory-hook-20261214
       - work/revanced-video-information-playbackspeed-opcode-body-fix-20261214
+      - work/revanced-video-information-preflight-comment-sync-20261214
     paths:
       - .github/workflows/revanced-21.39.525-rvp-compatibility-smoke.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
