@@ -717,7 +717,7 @@ def find_video_length_dependency_methods(
         for row in candidate_report.get("near_matches_same_parent_owner", [])[:10]
     }
     invoke_re = re.compile(
-        r"(?P<owner>L[^,\\s{}]+;)->(?P<name>[^\\s(]+)(?P<descriptor>\\(.*)$"
+        r"(?P<owner>L[^,\s{}]+;)->(?P<name>[^\s(]+)(?P<descriptor>\(.*)$"
     )
     targets: dict[tuple[str, str, str], list[dict]] = {}
     candidate_rows = []
