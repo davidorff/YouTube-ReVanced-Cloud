@@ -21,8 +21,6 @@ RESOURCE_NAMES = {
     "video_quality": {
         "video_quality_quick_menu_advanced_menu_description",
         "video_quality_bottom_sheet_list_fragment_title",
-        "VIDEO_QUALITIES_MENU_BOTTOM_SHEET_FRAGMENT",
-        "currentVideoFormat",
     },
     "seekbar": {
         "inline_time_bar_played_not_highlighted_color",
@@ -30,8 +28,8 @@ RESOURCE_NAMES = {
         "reel_time_bar_played_color",
         "inline_time_bar_live_seekable_range",
         "ytStaticBrandRed",
-        "yt_youtube_magenta",
     },
+    "theme_and_seekbar_color": {"yt_youtube_magenta"},
 }
 FLAG_LITERALS = {
     45379021: "swiping_up_gesture",
@@ -166,6 +164,172 @@ def score(method: Method, group: str) -> tuple[int, list[str]]:
     return len(evidence), evidence
 
 
+
+def parse_r_class_resources(root: Path) -> dict[str, dict[str, str]]:
+    """Read generated R$*.smali fields, including non-public resource identifiers."""
+    resources: dict[str, dict[str, str]] = {}
+    field_re = re.compile(r"^\s*\.field\s+.*?\s([A-Za-z0-9_]+):I\s*=\s*(0x[0-9a-fA-F]+)")
+    for path in root.glob("smali*/**/R$*.smali"):
+        resource_type = path.stem.split("$", 1)[-1]
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            match = field_re.match(line)
+            if match:
+                resources.setdefault(resource_type, {})[match.group(1)] = match.group(2).lower()
+    return resources
+
+
+def merge_resources(*sources: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
+    merged: dict[str, dict[str, str]] = {}
+    for source in sources:
+        for resource_type, values in source.items():
+            merged.setdefault(resource_type, {}).update(values)
+    return merged
+
+
+def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> list[str]:
+    """Identify methods that closely satisfy specific pinned upstream fingerprint predicates."""
+    body = method.text
+    desc = method.descriptor
+    flags = set(method.flags.split())
+    labels: list[str] = []
+
+    # Playback speed: official custom speed array generator and limiter.
+    if (
+        {"public", "static"}.issubset(flags)
+        and desc.startswith("(L")
+        and desc.split(")", 1)[-1].startswith("[L")
+        and "->size()I" in body
+        and "Ljava/text/DecimalFormat;" in body
+        and '"0.0#"' in body
+        and re.search(r"const-wide(?:/\d+)?\s+\w+,\s*(?:0x0*7|7)L?\b", body)
+        and "new-array" in body
+        and "[F" in body
+    ):
+        labels.append("Playback speed / speedArrayGeneratorMethodMatch")
+
+    if (
+        {"public", "final"}.issubset(flags)
+        and desc.startswith("(F")
+        and desc.endswith(")V")
+        and '"setPlaybackRate"' in body
+        and "0x3e800000" in body
+        and "0x40800000" in body
+    ):
+        labels.append("Playback speed / speedLimiterMethod")
+
+    if (
+        "menu_item_playback_speed" in body
+        and re.search(r"\(\[L[^)]*;I\)V", desc)
+    ):
+        labels.append("Playback speed / getOldPlaybackSpeedsMethod + initializePlaybackSpeedValuesMethod")
+
+    server_flag_hex = hex(45719140)
+    if (
+        {"public", "final"}.issubset(flags)
+        and desc == "()Z"
+        and (server_flag_hex in body or "45719140" in body)
+    ):
+        labels.append("Playback speed / serverSideMaxSpeedFeatureFlagMethod")
+
+    if (
+        method.name == "run"
+        and {"public", "final"}.issubset(flags)
+        and desc == "()V"
+        and "Landroid/os/Handler;" in body
+        and "Landroid/os/Handler;->removeCallbacks(Ljava/lang/Runnable;)V" in body
+        and "Lj$/util/Optional;" in body
+        and "2.0f" in body
+    ):
+        labels.append("Playback speed / getTapAndHoldSpeedMethodMatch")
+
+    # Video quality: high-confidence resource and player-format anchors.
+    if method.name == "toString" and desc == "()Ljava/lang/String;" and "currentVideoFormat=" in body:
+        labels.append("Video quality / currentVideoFormatToStringMethod")
+
+    if "VIDEO_QUALITIES_MENU_BOTTOM_SHEET_FRAGMENT" in body and desc.endswith(")V"):
+        labels.append("Video quality / videoQualityItemOnClickParentMethod")
+
+    advanced_description_id = resource_ids.get("video_quality_quick_menu_advanced_menu_description")
+    if advanced_description_id and advanced_description_id in body:
+        if "static" in flags and desc.split(")", 1)[-1].startswith("[L"):
+            labels.append("Video quality / videoQualityMenuOptionsMethodMatch resource anchor")
+
+    quality_title_id = resource_ids.get("video_quality_bottom_sheet_list_fragment_title")
+    if quality_title_id and quality_title_id in body and "public" in flags and "final" in flags:
+        labels.append("Video quality / videoQualityMenuViewInflateMethodMatch resource anchor")
+
+    # Seekbar: tap-to-seek and slide-to-seek fingerprints.
+    if (
+        method.name == "onTouchEvent"
+        and {"public", "final"}.issubset(flags)
+        and desc == "(Landroid/view/MotionEvent;)Z"
+        and "0x7fffffff" in body
+        and "Landroid/graphics/Point;-><init>(II)V" in body
+        and "Lj$/util/Optional;->of(Ljava/lang/Object;)Lj$/util/Optional;" in body
+        and "Lj$/util/Optional;" in body
+        and "iput-object" in body
+    ):
+        labels.append("Seekbar / tapToSeekMethodMatch")
+
+    if (
+        {"private", "final"}.issubset(flags)
+        and desc == "(Landroid/view/View;F)V"
+        and "67108864" in body or (
+            {"private", "final"}.issubset(flags)
+            and desc == "(Landroid/view/View;F)V"
+            and "0x4000000" in body
+        )
+    ):
+        if all(token in body for token in ("invoke-virtual", "move-result", "if-eqz", "goto/16")):
+            labels.append("Seekbar / slideToSeekMethodMatch")
+
+    legacy_fast_forward_hex = hex(45411330)
+    if method.return_type if False else False:
+        pass
+    if desc == "()Z" and ("move-result" in body) and (legacy_fast_forward_hex in body or "45411330" in body):
+        labels.append("Seekbar / disableFastForwardLegacyMethodMatch")
+
+    if "NextGenWatchLayout" in method.owner and desc == "()Z" and all(token in body for token in ("if-eqz", "invoke-virtual", "move-result")) and len(method.lines) > 30:
+        labels.append("Seekbar / disableFastForwardGestureMethodMatch candidate")
+
+    if desc == "()Z" and (hex(45691569) in body or "45691569" in body):
+        labels.append("Seekbar / fullscreenLargeSeekbarFeatureFlagMethodMatch")
+
+    if method.return_type if False else False:
+        pass
+    if "timed_markers_width" in body and desc.endswith(")V"):
+        labels.append("Seekbar / seekbarMethod")
+
+    # Theme: exact Litho path/paint same-owner sequence and seekbar resources.
+    if (
+        method.name == "onBoundsChange"
+        and {"protected", "final"}.issubset(flags)
+        and desc == "(Landroid/graphics/Rect;)V"
+        and re.search(r"iput-object\s+[^,]+,\s*[^,]+,\s*" + re.escape(method.owner) + r"->[^:]+:Landroid/graphics/Path;", body)
+        and re.search(r"iget-object\s+[^,]+,\s*[^,]+,\s*" + re.escape(method.owner) + r"->[^:]+:Landroid/graphics/Paint;", body)
+        and "Landroid/graphics/Paint;->setColor(I)V" in body
+    ):
+        labels.append("Theme / lithoOnBoundsChangeMethodMatch")
+
+    for name in (
+        "inline_time_bar_played_not_highlighted_color",
+        "inline_time_bar_colorized_bar_played_color_dark",
+        "reel_time_bar_played_color",
+        "inline_time_bar_live_seekable_range",
+        "ytStaticBrandRed",
+        "yt_youtube_magenta",
+    ):
+        rid = resource_ids.get(name)
+        if rid and rid in body:
+            labels.append("Theme / SeekbarColorPatch resource " + name)
+
+    return labels
+
+
 def add_top_candidate(rows: list[dict], candidate: dict, limit: int = 25) -> None:
     rows.append(candidate)
     rows.sort(key=lambda row: (-row["score"], row["path"], row["declaration"]))
@@ -190,13 +354,22 @@ def main() -> int:
                          + ", got " + actual_hash)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    resources = parse_public_resources(args.decoded_root)
-    resource_ids = {
+    public_resources = parse_public_resources(args.decoded_root)
+    r_class_resources = parse_r_class_resources(args.decoded_root)
+    resources = merge_resources(public_resources, r_class_resources)
+    resource_ids_by_group = {
+        group: {
+            name: rid
+            for name in names
+            for values in resources.values()
+            if (rid := values.get(name))
+        }
+        for group, names in RESOURCE_NAMES.items()
+    }
+    all_resource_ids = {
         name: rid
-        for names in RESOURCE_NAMES.values()
-        for name in names
-        for values in resources.values()
-        if (rid := values.get(name))
+        for resource_map in resource_ids_by_group.values()
+        for name, rid in resource_map.items()
     }
     groups = {
         "playback_speed": [],
@@ -217,16 +390,21 @@ def main() -> int:
         "yt_youtube_magenta",
     ]
     occurrences = {anchor: [] for anchor in literal_anchors}
+    fingerprint_matches: dict[str, list[dict]] = {}
     method_count = 0
     for method in parse_methods(args.decoded_root):
         method_count += 1
         body = method.text
-        id_hits = [name for name, rid in resource_ids.items() if rid in body]
+        id_hits_by_group = {
+            group: [name for name, rid in resource_map.items() if rid in body]
+            for group, resource_map in resource_ids_by_group.items()
+        }
         for group in groups:
             points, evidence = score(method, group)
-            if group in ("video_quality", "theme_and_seekbar_color"):
-                evidence.extend("resource ID reference: " + name for name in id_hits)
-                points += len(id_hits)
+            scoped_hits = id_hits_by_group.get(group, [])
+            if group in ("video_quality", "seekbar", "theme_and_seekbar_color"):
+                evidence.extend("resource ID reference: " + name for name in scoped_hits)
+                points += len(scoped_hits)
             if points < thresholds[group]:
                 continue
             row = {
@@ -239,15 +417,31 @@ def main() -> int:
                 "body_lines": len(method.lines),
                 "score": points,
                 "evidence": evidence,
-                "snippet": method.lines[:90],
+                "snippet": method.lines[:180],
             }
             add_top_candidate(groups[group], row)
+        labels = exact_fingerprint_labels(method, all_resource_ids)
+        for label in labels:
+            rows = fingerprint_matches.setdefault(label, [])
+            if len(rows) < 12:
+                rows.append({
+                    "owner": method.owner,
+                    "path": method.path,
+                    "declaration": method.declaration,
+                    "flags": method.flags,
+                    "descriptor": method.descriptor,
+                    "body_lines": len(method.lines),
+                    "snippet": method.lines[:600],
+                })
         for anchor in literal_anchors:
             if anchor in body and len(occurrences[anchor]) < 100:
                 occurrences[anchor].append({
                     "owner": method.owner,
                     "path": method.path,
                     "declaration": method.declaration,
+                    "descriptor": method.descriptor,
+                    "flags": method.flags,
+                    "snippet": method.lines[:250],
                 })
 
     feature_resources = []
@@ -263,8 +457,10 @@ def main() -> int:
         "stock_apk": args.stock_apk.name,
         "stock_apk_sha256": actual_hash,
         "smali_method_count": method_count,
-        "public_resource_count": sum(len(values) for values in resources.values()),
+        "public_resource_count": sum(len(values) for values in public_resources.values()),
+        "r_class_resource_count": sum(len(values) for values in r_class_resources.values()),
         "feature_resources": feature_resources,
+        "fingerprint_matches": fingerprint_matches,
         "candidate_limit_per_group": 25,
         "groups": groups,
         "literal_occurrences": occurrences,
@@ -291,6 +487,20 @@ def main() -> int:
     ]
     for item in feature_resources:
         markdown.append("- " + item["type"] + " " + item["name"] + " -> " + item["id"])
+    markdown.extend(["", "## Candidate methods close to pinned upstream fingerprints", ""])
+    if not fingerprint_matches:
+        markdown.append("No method matched the strict initial predicates.")
+    for label, rows in sorted(fingerprint_matches.items()):
+        for index, item in enumerate(rows, 1):
+            markdown.extend([
+                "### " + label + " / match " + str(index),
+                "Owner: " + item["owner"],
+                "File: " + item["path"],
+                "Method: " + item["declaration"],
+                "SMALI:",
+                *item["snippet"],
+                "",
+            ])
     for group, candidates in groups.items():
         markdown.extend(["", "## " + group, ""])
         if not candidates:
@@ -312,6 +522,11 @@ def main() -> int:
     print("STOCK_APK_SHA256=" + actual_hash)
     print("SMALI_METHOD_COUNT=" + str(method_count))
     print("PUBLIC_RESOURCE_COUNT=" + str(report["public_resource_count"]))
+    print("R_CLASS_RESOURCE_COUNT=" + str(report["r_class_resource_count"]))
+    for label, rows in sorted(fingerprint_matches.items()):
+        print("UPSTREAM_FINGERPRINT_CANDIDATE=" + label + "|" + str(len(rows)))
+        for row in rows[:5]:
+            print("UPSTREAM_FINGERPRINT_MATCH=" + row["owner"] + "|" + row["declaration"])
     for group, candidates in groups.items():
         print(group.upper() + "_CANDIDATE_COUNT=" + str(len(candidates)))
         for row in candidates[:5]:
