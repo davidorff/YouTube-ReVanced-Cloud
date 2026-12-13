@@ -1271,7 +1271,8 @@ internal fun ClassDef.getVideoIdMethodMatch() = firstMethodComposite {
         ),
         after(Opcode.MOVE_RESULT_OBJECT()), // Current video ID register.
         after(Opcode.IPUT_OBJECT()), // Stores current ID to Larca.g.
-        after(Opcode.RETURN_VOID()),
+        // The target method branches to a shared epilogue after this assignment;
+        // RETURN_VOID is not the immediately following instruction.
     )
     custom {
         immutableClassDef.type == "Larca;" && immutableClassDef.methods.count() == 26
@@ -1311,7 +1312,7 @@ internal val BytecodePatchContext.videoIdParentMethodMatch by composingFirstMeth
 if (-not $videoIdFingerprintsText.Contains($newVideoIdParentMethodMatch)) {
     $videoIdFingerprintsText = Replace-ExactlyOnce $videoIdFingerprintsText $oldVideoIdParentMethodMatch $newVideoIdParentMethodMatch 'Port target Video ID parent fingerprint'
 }
-foreach ($marker in @('name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26','name("p")','definingClass("Larca;")','parameterTypes("Larst;")')) {
+foreach ($marker in @('name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','after(Opcode.IPUT_OBJECT()), // Stores current ID to Larca.g.','RETURN_VOID is not the immediately following instruction.','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26','name("p")','definingClass("Larca;")','parameterTypes("Larst;")')) {
     if (-not $videoIdFingerprintsText.Contains($marker)) { throw "Target Video ID source marker missing: $marker" }
 }
 Write-Utf8NoBom $videoIdFingerprintsPath $videoIdFingerprintsText
@@ -1319,6 +1320,7 @@ Add-Report "VIDEO_ID_FINGERPRINT_SOURCE=$relativeVideoIdFingerprints"
 Add-Report "VIDEO_ID_FINGERPRINT_SOURCE_SHA256=$(Get-Hash $videoIdFingerprintsPath)"
 Add-Report 'VIDEO_ID_CURRENT_METHOD_TARGET_PORTED=True'
 Add-Report 'VIDEO_ID_TARGET_PINNED_MATCHERS_UNGATED=True'
+Add-Report 'VIDEO_ID_CHILD_MATCH_BRANCH_EPILOGUE_HANDLED=True'
 Add-Report 'VIDEO_ID_BACKGROUND_METHOD_UPSTREAM_MATCHER_PRESERVED=True'
 
 $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=all')
