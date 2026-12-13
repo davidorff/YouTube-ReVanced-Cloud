@@ -353,7 +353,14 @@ val videoInformationPatch = bytecodePatch(
             it.name == "aW"
         }
         val playbackSpeedFactoryClassMethodCount = playbackSpeedFactoryClass.methods.count()
-        val playbackSpeedFactoryHasOnItemClick = playbackSpeedFactoryClass.methods.any {
+        // The matched immutable class is the stock, pre-injection DEX snapshot.
+        // The preceding playback-speed hook adds exactly one overridePlaybackSpeed method to Lqjf.
+        val playbackSpeedFactoryStockClass = onPlaybackSpeedItemClickParentMethod.immutableClassDef
+        val playbackSpeedFactoryStockClassMethodCount = playbackSpeedFactoryStockClass.methods.count()
+        val playbackSpeedFactoryInjectedOverrideMethodCount = playbackSpeedFactoryClass.methods.count {
+            it.name == "overridePlaybackSpeed"
+        }
+        val playbackSpeedFactoryHasOnItemClick = playbackSpeedFactoryStockClass.methods.any {
             it.name == "onItemClick"
         }
 
@@ -369,7 +376,10 @@ val videoInformationPatch = bytecodePatch(
                 method.returnType == "Lqjf;" &&
                 method.parameterTypes == listOf("Lcf;", "Ljava/lang/String;") &&
                 playbackSpeedFactoryReturnObjectCount(method) == 2 &&
-                playbackSpeedFactoryClassMethodCount == 8 &&
+                playbackSpeedFactoryStockClass.type == "Lqjf;" &&
+                playbackSpeedFactoryStockClassMethodCount == 8 &&
+                playbackSpeedFactoryClassMethodCount == playbackSpeedFactoryStockClassMethodCount + 1 &&
+                playbackSpeedFactoryInjectedOverrideMethodCount == 1 &&
                 playbackSpeedFactoryHasOnItemClick
         }
 
@@ -385,8 +395,10 @@ val videoInformationPatch = bytecodePatch(
             throw PatchException(
                 "Expected exactly one audited Lqjf.aW(Lcf;Ljava/lang/String;)Lqjf; factory; " +
                     "found ${playbackSpeedFactoryCandidatesMatching.size}. " +
-                    "classMethodCount=$playbackSpeedFactoryClassMethodCount, " +
-                    "hasOnItemClick=$playbackSpeedFactoryHasOnItemClick. " +
+                    "liveClassMethodCount=$playbackSpeedFactoryClassMethodCount, " +
+                    "stockClassMethodCount=$playbackSpeedFactoryStockClassMethodCount, " +
+                    "injectedOverrideMethodCount=$playbackSpeedFactoryInjectedOverrideMethodCount, " +
+                    "stockHasOnItemClick=$playbackSpeedFactoryHasOnItemClick. " +
                     "DEX candidate diagnostics: $candidateDiagnostics",
             )
         }
