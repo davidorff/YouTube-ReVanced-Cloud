@@ -614,7 +614,19 @@ foreach ($marker in $requiredSpoofDiagnosticMarkers) {
 }
 Add-Report 'SPOOF_STREAM_DIAGNOSTIC_BYTECODE=VERIFIED'
 $optionalRuntimeHooks = @{
-    'Custom playback speed' = @('CustomPlaybackSpeedPatch;->getTapAndHoldSpeed()F','CustomPlaybackSpeedPatch;->customPlaybackSpeeds:[F')
+    # Playback speed is a parent patch. Verify all dependent extension entry points,
+    # not a child selector that is never returned by the isolated top-level probe.
+    'Playback speed' = @(
+        'CustomPlaybackSpeedPatch;->getTapAndHoldSpeed()F',
+        'CustomPlaybackSpeedPatch;->customPlaybackSpeeds:[F',
+        'CustomPlaybackSpeedPatch;->showOldPlaybackSpeedMenu()V',
+        'CustomPlaybackSpeedPatch;->showModernCustomPlaybackSpeedDialog(Landroid/content/Context;)V',
+        'RememberPlaybackSpeedPatch;->newVideoStarted(',
+        'RememberPlaybackSpeedPatch;->userSelectedPlaybackSpeed(F)V',
+        'RememberPlaybackSpeedPatch;->getPlaybackSpeedOverride()F',
+        'PlaybackSpeedDialogButton;->initializeButton(Landroid/view/View;)V',
+        'PlaybackSpeedDialogButton;->videoSpeedChanged(F)V'
+    )
     'Advanced video quality menu' = @('AdvancedVideoQualityMenuPatch;->forceAdvancedVideoQualityMenuCreation(Z)Z')
     'Enable tap to seek' = @('TapToSeekPatch;->tapToSeekEnabled()Z')
     'Enable slide to seek' = @('SlideToSeekPatch;->isSlideToSeekDisabled(Z)Z')
@@ -661,7 +673,18 @@ $settingsMarkers = @(
     'revanced_alt_thumbnail_stills_time'
 )
 $optionalSettingMarkers = @{
-    'Custom playback speed' = @('revanced_custom_speed_menu','revanced_restore_old_speed_menu','revanced_custom_playback_speeds','revanced_speed_tap_and_hold')
+    # Match the exact top-level selector used by feature-profile.json and require
+    # the settings added by every Playback speed dependency.
+    'Playback speed' = @(
+        'revanced_custom_speed_menu',
+        'revanced_restore_old_speed_menu',
+        'revanced_custom_playback_speeds',
+        'revanced_speed_tap_and_hold',
+        'revanced_playback_speed_default',
+        'revanced_remember_playback_speed_last_selected',
+        'revanced_remember_playback_speed_last_selected_toast',
+        'revanced_playback_speed_dialog_button'
+    )
     'Advanced video quality menu' = @('revanced_advanced_video_quality_menu')
     'Enable tap to seek' = @('revanced_tap_to_seek')
     'Enable slide to seek' = @('revanced_slide_to_seek')
