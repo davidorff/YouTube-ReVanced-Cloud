@@ -184,7 +184,7 @@ internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethod
     returnType("Lqjf;")
     parameterTypes("Lcf;", "Ljava/lang/String;")
     // RETURN_OBJECT occurs inside this factory, not at its first instruction.
-    instructions(Opcode.RETURN_OBJECT)
+    instructions(Opcode.RETURN_OBJECT())
     custom {
         immutableClassDef.type == "Lqjf;" &&
             immutableClassDef.methods.count() == 8 &&
