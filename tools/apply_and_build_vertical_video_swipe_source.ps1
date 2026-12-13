@@ -32,6 +32,8 @@ $RelativeAccountCredentials = 'patches/src/main/kotlin/app/revanced/patches/yout
 $RelativeSharedSpoofFingerprints = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/Fingerprints.kt'
 $RelativeSharedSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
 $RelativeVideoIdFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/videoid/Fingerprints.kt'
+$RelativeVideoInformationPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt'
+$RelativeVideoInformationMatcherSmokePatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationMatcherSmokePatch.kt'
 $RelativeYoutubeSpoof = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt'
 $RelativeSwipeControls = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/swipecontrols/SwipeControlsPatch.kt'
 $RelativeSwipeHostActivity = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/SwipeControlsHostActivity.kt'
@@ -140,7 +142,7 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
         $sourceHash = Get-Hash $source
         $destinationHash = Get-Hash $destination
         if ($sourceHash -ne $destinationHash) {
-            if ($DestinationRelative -notin @($RelativeController, $RelativePatch)) {
+            if ($DestinationRelative -notin @($RelativeController, $RelativePatch, $RelativeVideoInformationPatch, $RelativeVideoInformationMatcherSmokePatch)) {
                 throw "Refusing to overwrite a differing existing source file: $destination"
             }
             Copy-Item -LiteralPath $source -Destination $destination -Force
@@ -188,7 +190,7 @@ try {
     }
 
     $expectedUserPaths = @($RelativeAutoCaptions, $RelativeFingerprints, $RelativeSettingsPatch)
-    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
+    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
     $statusPaths = @()
     foreach ($entry in $statusLines) {
         if ($entry.Length -lt 4) { throw "Unexpected git status entry: $entry" }
@@ -284,6 +286,11 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt' $RelativePatch
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckFingerprint.kt' $RelativeGmsComplianceFingerprint
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckPatch.kt' $RelativeGmsCompliancePatch
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt' $RelativeVideoInformationPatch
+    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
+        Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationMatcherSmokePatch.kt' $RelativeVideoInformationMatcherSmokePatch
+        Write-Log 'VIDEO_INFORMATION_MATCHER_SMOKE_SOURCE_COPIED=True'
+    }
 
     # Expose the actual gesture detector cancellation point from the official
     # ReVanced host. The baseline does not provide this API; add a narrow bridge
@@ -675,7 +682,7 @@ try {
     $outApk = Join-Path $OutputRoot 'youtube-21.39.525-revanced-vertical-swipe.apk'
     if (Test-Path -LiteralPath $outApk -PathType Leaf) { Remove-Item -LiteralPath $outApk -Force }
     Write-Log '=== APPLY REQUIRED VERTICAL SWIPE, GMSCORE, SPOOF, AND PACKAGE PATCHES ==='
-    $patchResult = Invoke-Native $javaPath @(
+    $patchArguments = @(
         '-jar', $cliPath, 'patch', '-b', '-p', $selectedRvp.FullName,
         '--exclusive',
         '-e', 'Vertical video swipe',
@@ -691,6 +698,11 @@ try {
         '--keystore-entry-alias', 'ReVanced Key',
         '-o', $outApk, $stockPath
     )
+    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
+        $patchArguments += @('-e', 'Video information matcher smoke')
+        Write-Log 'VIDEO_INFORMATION_MATCHER_SMOKE_REQUESTED=True'
+    }
+    $patchResult = Invoke-Native $javaPath $patchArguments
     Write-Log "SIGNING_KEY_SHA256=$SigningKeyHash"
     Write-Log "CLI_PATCH_EXIT=$($patchResult.ExitCode)"
     foreach ($line in $patchResult.Output) { Write-Log ('CLI_PATCH ' + [string]$line) }
@@ -707,11 +719,20 @@ try {
         @{ Name='Spoof video streams'; Pattern='(?i)"Spoof video streams"\s+succeeded' },
         @{ Name='Change package name'; Pattern='(?i)"Change package name"\s+succeeded' }
     )
+    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
+        $requiredPatchSuccess += @{
+            Name='Video information matcher smoke'
+            Pattern='(?i)"Video information matcher smoke"\s+succeeded'
+        }
+    }
     foreach ($requiredPatch in $requiredPatchSuccess) {
         if ($patchOutputText -notmatch $requiredPatch.Pattern) {
             throw "Official ReVanced CLI did not confirm required patch success: $($requiredPatch.Name). Refusing to validate or distribute this APK."
         }
         Write-Log "REQUIRED_PATCH_SUCCESS=$($requiredPatch.Name)"
+    }
+    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
+        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_PATCH_APPLIED=True'
     }
     if ($patchResult.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
         throw 'Official ReVanced CLI failed or did not produce an APK. Refusing to validate or distribute a partial patch run.'
