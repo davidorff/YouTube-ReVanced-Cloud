@@ -48,6 +48,7 @@ class Method:
     name: str
     descriptor: str
     lines: list[str]
+    class_method_count: int = 0
 
     @property
     def text(self) -> str:
@@ -87,8 +88,9 @@ def parse_methods(root: Path):
             if end == len(lines):
                 end = min(len(lines) - 1, start + 120)
             body = lines[start:end + 1]
+            class_method_count = sum(1 for line in lines if line.startswith(".method "))
             yield Method(owner, relative, lines[start], match.group(1),
-                         match.group(2), match.group(3), body)
+                         match.group(2), match.group(3), body, class_method_count)
             index = end + 1
 
 
@@ -191,12 +193,120 @@ def merge_resources(*sources: dict[str, dict[str, str]]) -> dict[str, dict[str, 
     return merged
 
 
+def parse_parameter_descriptors(descriptor: str) -> list[str]:
+    """Parse JVM/DEX parameter descriptors without splitting object names."""
+    if not descriptor.startswith("(") or ")" not in descriptor:
+        return []
+    signature = descriptor[1:descriptor.index(")")]
+    result: list[str] = []
+    index = 0
+    while index < len(signature):
+        start = index
+        while index < len(signature) and signature[index] == "[":
+            index += 1
+        if index >= len(signature):
+            return []
+        if signature[index] == "L":
+            end = signature.find(";", index)
+            if end < 0:
+                return []
+            index = end + 1
+        else:
+            index += 1
+        result.append(signature[start:index])
+    return result
+
+
+def has_invoke_returning_string(body: str, opcode_prefix: str = "invoke-interface") -> bool:
+    return any(
+        line.strip().startswith(opcode_prefix)
+        and "->" in line
+        and line.rstrip().endswith("Ljava/lang/String;")
+        for line in body.splitlines()
+    )
+
+
 def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> list[str]:
     """Find methods that satisfy a substantial part of the pinned upstream matcher predicates."""
     body = method.text
     desc = method.descriptor
     flags = set(method.flags.split())
+    parameters = parse_parameter_descriptors(desc)
     labels: list[str] = []
+
+    # Video ID hooks are shared dependencies of Playback speed, player response,
+    # and other player patches. Discover them separately from the four UI groups.
+    # Parent matcher: public final method, one reference parameter, [L return,
+    # and the exact 524288L marker.
+    if (
+        {"public", "final"}.issubset(flags)
+        and len(parameters) == 1
+        and parameters[0].startswith("L")
+        and desc.split(")", 1)[-1].startswith("[L")
+        and re.search(r"(?<![0-9A-Fa-f])(?:0x0*80000|524288)L?\b", body, re.IGNORECASE)
+    ):
+        labels.append("Video ID / videoIdParentMethodMatch")
+
+    # Child matcher is resolved in the owner class selected by the parent matcher.
+    # This standalone label reports all structurally matching class methods;
+    # the owner must be cross-checked against a parent candidate before porting.
+    instructions = [
+        line.strip() for line in method.lines
+        if line.strip() and not line.strip().startswith((".", ":"))
+        and not line.strip().startswith("#")
+    ]
+    invoke_string_index = next((
+        i for i, line in enumerate(instructions)
+        if line.startswith("invoke-interface")
+        and "->" in line and line.endswith("Ljava/lang/String;")
+    ), -1)
+    child_match = False
+    if (
+        {"public", "final"}.issubset(flags)
+        and len(parameters) == 1
+        and parameters[0].startswith("L")
+        and desc.endswith(")V")
+        and invoke_string_index >= 0
+    ):
+        move_result_index = next((
+            i for i in range(invoke_string_index + 1, min(len(instructions), invoke_string_index + 3))
+            if instructions[i].startswith("move-result-object")
+        ), -1)
+        if move_result_index >= 0:
+            map_put_index = next((
+                i for i in range(move_result_index + 1, min(len(instructions), move_result_index + 8))
+                if "Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" in instructions[i]
+            ), -1)
+            child_match = (
+                map_put_index >= 0
+                and any(line.startswith("return-void") for line in instructions[map_put_index + 1:])
+            )
+    if child_match:
+        labels.append("Video ID / getVideoIdMethodMatch")
+
+    # Background playback matcher supports regular videos when no video is visible.
+    if (
+        {"public", "final", "declared-synchronized"}.issubset(flags)
+        and len(parameters) == 1
+        and parameters[0].startswith("L")
+        and desc.endswith(")V")
+        and method.class_method_count in (16, 17)
+    ):
+        background_sequence = (
+            "move-result-object", "iput-object", "monitor-exit", "return-void",
+            "monitor-exit", "return-void",
+        )
+        positions = []
+        cursor = 0
+        for token in background_sequence:
+            found = next((i for i in range(cursor, len(instructions)) if instructions[i].startswith(token)), -1)
+            if found < 0:
+                positions = []
+                break
+            positions.append(found)
+            cursor = found + 1
+        if positions and has_invoke_returning_string(body, "invoke-"):
+            labels.append("Video ID / videoIdBackgroundPlayMethodMatch")
 
     # Playback speed: official custom speed array generator and limiter.
     if (
