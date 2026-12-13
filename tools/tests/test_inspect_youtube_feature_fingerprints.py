@@ -201,6 +201,28 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         labels = audit.exact_fingerprint_labels(method, {})
         self.assertIn("Video ID / getVideoIdMethodMatch", labels)
 
+    def test_player_parameter_builder_method_fingerprint(self):
+        parameters = (
+            "Ljava/lang/String;[BLjava/lang/String;Ljava/lang/String;IZIL"
+            "Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;LZZZLj$/time/Duration;"
+        )
+        method = audit.Method(
+            owner="Lexample/PlayerResponseBuilder;",
+            path="smali/example/PlayerResponseBuilder.smali",
+            declaration=".method public final buildPlayerParameters" + parameters + "Lexample/Result;",
+            flags="public final",
+            name="buildPlayerParameters",
+            descriptor="(" + parameters + ")Lexample/Result;",
+            lines=[
+                ".method public final buildPlayerParameters" + parameters + "Lexample/Result;",
+                "    return-object v0",
+                ".end method",
+            ],
+            class_method_count=16,
+        )
+        labels = audit.exact_fingerprint_labels(method, {})
+        self.assertIn("Player response / playerParameterBuilderMethod 20.46+", labels)
+
     def test_video_id_background_play_fingerprint(self):
         method = audit.Method(
             owner="Lexample/PlayerResponse;",
