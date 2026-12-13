@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 ANCHOR = "PLAYBACK_RATE_MENU_BOTTOM_SHEET_FRAGMENT"
+FACTORY_CALL = "Lqjf;->aW(Lcf;Ljava/lang/String;)Lqjf;"
 CLASS_RE = re.compile(r"(?m)^\.class\s+.*?\s+(L[^ ]+;)\s*$")
 METHOD_RE = re.compile(r"(?ms)^\.method\b.*?^\.end method\s*$")
 DECL_RE = re.compile(r"^\.method\s+(.+?)\s+([^\s(]+)\((.*?)\)(\S+)\s*$")
@@ -44,6 +45,7 @@ def main() -> int:
 
     total_methods = 0
     anchor_rows, anchor_shape_rows, shape_rows, malformed_anchor_methods = [], [], [], []
+    qjf_methods, qjf_factory_methods, qjf_factory_callsites = [], [], []
 
     for path in sorted(root.glob("smali*/**/*.smali")):
         source = path.read_text(encoding="utf-8", errors="replace")
@@ -56,6 +58,13 @@ def main() -> int:
             strings = STRING_RE.findall(body)
             has_anchor = ANCHOR in strings
             opcodes = OP_RE.findall(body)
+            if owner == "Lqjf;":
+                qjf_methods.append({"owner": owner, "declaration": declaration, "path": str(path.relative_to(root))})
+            if FACTORY_CALL in body:
+                qjf_factory_callsites.append({
+                    "owner": owner, "declaration": declaration,
+                    "path": str(path.relative_to(root)), "smali": body,
+                })
             parsed = DECL_RE.match(declaration)
             if not parsed:
                 if has_anchor:
@@ -71,6 +80,12 @@ def main() -> int:
             name = parsed.group(2)
             parameters = parse_types(parsed.group(3))
             return_type = parsed.group(4)
+            if owner == "Lqjf;" and name == "aW":
+                qjf_factory_methods.append({
+                    "owner": owner, "declaration": declaration,
+                    "parameter_types": parameters, "return_type": return_type,
+                    "access_flags": sorted(flags), "smali": body,
+                })
             shape_match = (
                 "public" in flags
                 and "static" in flags
@@ -126,6 +141,9 @@ def main() -> int:
         "anchor_shape_matches": anchor_shape_rows,
         "shape_methods": shape_rows,
         "malformed_anchor_methods": malformed_anchor_methods,
+        "qjf_class_methods": qjf_methods,
+        "qjf_factory_methods": qjf_factory_methods,
+        "qjf_factory_callsites": qjf_factory_callsites,
         "report_only": True,
         "no_patch_applied": True,
         "no_apk_modified": True,
@@ -164,6 +182,12 @@ def main() -> int:
                 "SMALI END",
                 "",
             ]
+    markdown += ["## Lqjf factory method inventory", ""]
+    for row in qjf_methods:
+        markdown.append(f"- {row['declaration']}")
+    for heading, rows in (("Lqjf aW factory definitions", qjf_factory_methods), ("Lqjf aW call sites", qjf_factory_callsites)):
+        for index, row in enumerate(rows, 1):
+            markdown += [f"## {heading} {index}", "", f"- Owner: {row['owner']}", f"- Method: {row['declaration']}", "", "SMALI BEGIN", row.get("smali", ""), "SMALI END", ""]
     (args.output_dir / "playback-speed-class-fingerprint-audit.md").write_text(
         "\n".join(markdown), encoding="utf-8"
     )
