@@ -64,17 +64,17 @@ jobs:
 
       - name: Decode DEX and resources
         shell: bash
-          run: |
+        run: |
           set -euo pipefail
           curl --fail --location --retry 3 --retry-delay 2 \
-            "https://github.com/iBotPaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar" \
-            -o "$RUNNER_TEMP/apktool_2.11.1.jqr"
-          test "$(stat -c %s "$RUNNER_TEMP/apktool_2.11.1.jqr)" -gt 1000000
+            "https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar" \
+            -o "$RUNNER_TEMP/apktool_2.11.1.jar"
+          test "$(stat -c %s "$RUNNER_TEMP/apktool_2.11.1.jar")" -gt 1000000
           java -jar "$RUNNER_TEMP/apktool_2.11.1.jar" d -f \
-            -o "$RUNNER_TEMP/ported-decoded" \
+            -o "$RUNNER_TEMP/youtube-21.39.525-decoded" \
             "$RUNNER_TEMP/youtube-21.39.525-stock.apk"
-          find "$RUNNER_TEMP/ported-decoded" -maxdepth 1 -type d -name 'smali*' -print
-          test -f "$RUNNER_TEMP/ported-decoded/res/values/public.xml"
+          find "$RUNNER_TEMP/youtube-21.39.525-decoded" -maxdepth 1 -type d -name 'smali*' -print
+          test -f "$RUNNER_TEMP/youtube-21.39.525-decoded/res/values/public.xml"
           echo "FEATURE_DEX_AND_RESOURCES_DECODE=PASS"
 
       - name: Extract feature fingerprint candidates
@@ -83,7 +83,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/feature-audit"
           python3 tools/inspect_youtube_feature_fingerprints.py \
-            --decoded-root "$RUNNER_TEMP/ported-decoded" \
+            --decoded-root "$RUNNER_TEMP/youtube-21.39.525-decoded" \
             --stock-apk "$RUNNER_TEMP/youtube-21.39.525-stock.apk" \
             --expected-stock-sha256 "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807" \
             --output-dir "$RUNNER_TEMP/feature-audit"

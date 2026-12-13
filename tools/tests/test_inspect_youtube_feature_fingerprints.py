@@ -31,9 +31,9 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
             methods = list(audit.parse_methods(root))
             self.assertEqual(len(methods), 1)
             self.assertEqual(methods[0].owner, "Lcom/example/Player;")
-            score, reasons = audit.score_playback(methods[0])
-            self.assertGreaterEqual(score, 3)
-            self.assertIn("menu_item_playback_speed", reasons)
+            points, reasons = audit.score(methods[0], "playback_speed")
+            self.assertGreaterEqual(points, 3)
+            self.assertIn("speed menu resource", reasons)
 
     def test_seekbar_candidate_requires_multiple_anchors(self):
         method = audit.Method(
@@ -43,7 +43,7 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
             flags="public final",
             name="onTouchEvent",
             descriptor="(Landroid/view/MotionEvent;)Z",
-            body=[
+            lines=[
                 ".method public final onTouchEvent(Landroid/view/MotionEvent;)Z",
                 "    new-instance v0, Landroid/graphics/Point;",
                 "    invoke-static {}, Lj$/util/Optional;->empty()Lj$/util/Optional;",
@@ -51,10 +51,10 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
                 ".end method",
             ],
         )
-        score, reasons = audit.score_seekbar(method)
-        self.assertGreaterEqual(score, 3)
-        self.assertIn("touch event method", reasons)
-        self.assertIn("Point allocation/reference", reasons)
+        points, reasons = audit.score(method, "seekbar")
+        self.assertGreaterEqual(points, 3)
+        self.assertIn("touch handler", reasons)
+        self.assertIn("Point allocation", reasons)
 
     def test_public_resource_ids_are_indexed(self):
         with tempfile.TemporaryDirectory() as temp:
