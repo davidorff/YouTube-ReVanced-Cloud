@@ -347,7 +347,6 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
         and desc == "(Laqmi;)V"
         and {"public", "final"}.issubset(flags)
         and target_current_video_id_sequence
-        and "Lar ca;->q(Ljava/lang/String;Lasdb;)V" not in body
         and "Larca;->q(Ljava/lang/String;Lasdb;)V" in body
     ):
         labels.append("Video ID / getVideoIdMethodMatch 21.39.525 current-ID state")
@@ -739,7 +738,10 @@ def main() -> int:
             "descriptor": method.descriptor,
             "class_method_count": method.class_method_count,
             "body_lines": len(method.lines),
-            "matches_getVideoIdMethodMatch": "Video ID / getVideoIdMethodMatch" in labels,
+            "matches_getVideoIdMethodMatch": (
+                "Video ID / getVideoIdMethodMatch" in labels
+                or "Video ID / getVideoIdMethodMatch 21.39.525 current-ID state" in labels
+            ),
             "relevant_instruction_lines": relevant[:160],
             "snippet": method.lines[:240],
         })
