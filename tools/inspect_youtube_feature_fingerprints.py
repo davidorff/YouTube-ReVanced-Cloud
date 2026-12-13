@@ -1094,6 +1094,64 @@ def find_video_length_context_report(methods: list[Method], decoded_root: Path) 
             "snippet": method.lines[:240],
         })
 
+    timeline_field_mutators: dict[tuple[str, str, str], dict] = {}
+    for method in methods:
+        write_instructions = []
+        for line_index, line in enumerate(method.lines):
+            stripped = line.strip()
+            field_match = field_re.search(stripped)
+            if (
+                field_match
+                and field_match.group("owner") == "Larco;"
+                and field_match.group("type") == "J"
+                and stripped.startswith(("iput-wide", "sput-wide"))
+            ):
+                write_instructions.append({
+                    "source_line_index": line_index,
+                    "instruction": stripped,
+                })
+        if not write_instructions:
+            continue
+        key = (method.owner, method.name, method.descriptor)
+        timeline_field_mutators[key] = {
+            "target": method.owner + "->" + method.name + method.descriptor,
+            "owner": method.owner,
+            "path": method.path,
+            "declaration": method.declaration,
+            "descriptor": method.descriptor,
+            "write_instructions": write_instructions,
+            "snippet": method.lines[:800],
+        }
+
+    mutator_invoke_re = re.compile(
+        r"(?P<owner>L[^,\s{}]+;)->(?P<name>[^\s(]+)(?P<descriptor>\(.*)$"
+    )
+    timeline_field_mutator_call_sites: dict[str, list[dict]] = {
+        row["target"]: [] for row in timeline_field_mutators.values()
+    }
+    mutator_targets = set(timeline_field_mutator_call_sites)
+    for method in methods:
+        for line_index, line in enumerate(method.lines):
+            stripped = line.strip()
+            if not stripped.startswith("invoke-"):
+                continue
+            match = mutator_invoke_re.search(stripped)
+            if not match:
+                continue
+            target = match.group("owner") + "->" + match.group("name") + match.group("descriptor")
+            if target not in mutator_targets:
+                continue
+            rows = timeline_field_mutator_call_sites[target]
+            if len(rows) < 80:
+                rows.append({
+                    "caller_owner": method.owner,
+                    "caller_declaration": method.declaration,
+                    "caller_path": method.path,
+                    "source_line_index": line_index,
+                    "instruction": stripped,
+                    "context": method.lines[max(0, line_index - 5):min(len(method.lines), line_index + 9)],
+                })
+
     ordered_fields = sorted(
         field_uses.values(),
         key=lambda row: (-(row["read_count"] + row["write_count"] + row["other_reference_count"]), row["field"]),
@@ -1118,6 +1176,8 @@ def find_video_length_context_report(methods: list[Method], decoded_root: Path) 
         "relevant_call_sites": call_sites,
         "timeline_field_count": len(ordered_fields),
         "timeline_field_usage": ordered_fields,
+        "timeline_field_mutators": list(timeline_field_mutators.values()),
+        "timeline_field_mutator_call_sites": timeline_field_mutator_call_sites,
         "seekbar_long_return_method_definitions": seekbar_long_methods,
         "target_owner_class_metadata": class_metadata,
         "target_owner_long_boolean_method_definitions": target_definitions,
@@ -1508,6 +1568,22 @@ def main() -> int:
             + " writes=" + str(item["write_count"])
             + " other_refs=" + str(item["other_reference_count"])
         )
+    markdown.append("### Timeline field-mutating methods")
+    for item in video_length_context_report["timeline_field_mutators"]:
+        markdown.extend([
+            "#### " + item["target"],
+            "Writes: " + "; ".join(row["instruction"] for row in item["write_instructions"]),
+            *item["snippet"],
+            "",
+        ])
+        for call_site in video_length_context_report["timeline_field_mutator_call_sites"].get(item["target"], []):
+            markdown.extend([
+                "Call site: " + call_site["caller_owner"] + " " + call_site["caller_declaration"],
+                call_site["instruction"],
+                *call_site["context"],
+                "",
+            ])
+
     markdown.append("### Ljol long-returning methods")
     for item in video_length_context_report["seekbar_long_return_method_definitions"]:
         markdown.extend([
