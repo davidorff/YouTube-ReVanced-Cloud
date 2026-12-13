@@ -56,6 +56,79 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         self.assertIn("touch handler", reasons)
         self.assertIn("Point allocation", reasons)
 
+    def test_upstream_speed_array_fingerprint_matcher(self):
+        method = audit.Method(
+            owner="Lexample/Speeds;",
+            path="smali/example/Speeds.smali",
+            declaration=".method public static makeSpeeds(Lexample/Config;)[Lexample/Speed;",
+            flags="public static",
+            name="makeSpeeds",
+            descriptor="(Lexample/Config;)[Lexample/Speed;",
+            lines=[
+                ".method public static makeSpeeds(Lexample/Config;)[Lexample/Speed;",
+                "    invoke-interface {p0}, Ljava/util/List;->size()I",
+                "    new-instance v0, Ljava/text/DecimalFormat;",
+                '    const-string v1, "0.0#"',
+                "    const-wide/16 v2, 0x7",
+                "    new-array v3, v3, [F",
+                "    sput-object v3, Lexample/Speeds;->speeds:[F",
+                ".end method",
+            ],
+        )
+        labels = audit.exact_fingerprint_labels(method, {})
+        self.assertIn("Playback speed / speedArrayGeneratorMethodMatch", labels)
+
+    def test_upstream_speed_limiter_fingerprint_matcher(self):
+        method = audit.Method(
+            owner="Lexample/Player;",
+            path="smali/example/Player.smali",
+            declaration=".method public final setRate(FLexample/Context;)V",
+            flags="public final",
+            name="setRate",
+            descriptor="(FLexample/Context;)V",
+            lines=[
+                ".method public final setRate(FLexample/Context;)V",
+                '    const-string v0, "setPlaybackRate"',
+                "    const/high16 v1, 0x3e800000",
+                "    const/high16 v2, 0x40800000",
+                ".end method",
+            ],
+        )
+        labels = audit.exact_fingerprint_labels(method, {})
+        self.assertIn("Playback speed / speedLimiterMethod", labels)
+
+    def test_litho_color_fingerprint_requires_path_paint_same_owner(self):
+        method = audit.Method(
+            owner="Lexample/Bar;",
+            path="smali/example/Bar.smali",
+            declaration=".method protected final onBoundsChange(Landroid/graphics/Rect;)V",
+            flags="protected final",
+            name="onBoundsChange",
+            descriptor="(Landroid/graphics/Rect;)V",
+            lines=[
+                ".method protected final onBoundsChange(Landroid/graphics/Rect;)V",
+                "    iput-object v0, p0, Lexample/Bar;->path:Landroid/graphics/Path;",
+                "    iget-object v1, p0, Lexample/Bar;->paint:Landroid/graphics/Paint;",
+                "    invoke-virtual {v1, p1}, Landroid/graphics/Paint;->setColor(I)V",
+                ".end method",
+            ],
+        )
+        labels = audit.exact_fingerprint_labels(method, {})
+        self.assertIn("Theme / lithoOnBoundsChangeMethodMatch", labels)
+
+    def test_r_class_resource_symbols_are_indexed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            rclass = root / "smali" / "com" / "google" / "android" / "youtube" / "R$string.smali"
+            rclass.parent.mkdir(parents=True)
+            rclass.write_text(
+                ".class public final Lcom/google/android/youtube/R$string;\\n"
+                ".field public static final video_quality_quick_menu_advanced_menu_description:I = 0x7f141006\\n",
+                encoding="utf-8",
+            )
+            resources = audit.parse_r_class_resources(root)
+            self.assertEqual(resources["string"]["video_quality_quick_menu_advanced_menu_description"], "0x7f141006")
+
     def test_public_resource_ids_are_indexed(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
