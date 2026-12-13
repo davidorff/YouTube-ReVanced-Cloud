@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - cloud/revanced-ubuntu24-port-20261211
+      - work/revanced-video-length-hook-smoke-20261213
     paths:
       - .github/workflows/revanced-21.39.525-rvp-compatibility-smoke.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -31,7 +32,7 @@ jobs:
       - name: Checkout pinned cloud branch source inputs
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
 
       - name: Set up Temurin JDK 17
@@ -72,6 +73,14 @@ jobs:
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
               GitBlobSha1 = "cb29d578c8a2138fb04f21894741c87551a2c3c6"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//VideoInformationPatch.kt"
+              GitBlobSha1 = "1d3074b99e0ef826fb9bd293902bf4848f572956"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//VideoInformationMatcherSmokePatch.kt"
+              GitBlobSha1 = "046809fe0d048956b5abef5f01f3746c1cdd4381"
             }
           )
           foreach ($overlay in $overlayFiles) {
@@ -240,6 +249,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REVANCED_GRADLE_INFO: "1"
+          REVANCED_VIDEO_INFORMATION_SMOKE: "1"
         run: |
           $ErrorActionPreference = "Stop"
           $script = Join-Path $env:GITHUB_WORKSPACE "tools/recover_official_source_and_build_gmscore_rvp.ps1"
@@ -282,6 +292,10 @@ jobs:
             "REQUIRED_PATCH_SUCCESS=GmsCore support",
             "REQUIRED_PATCH_SUCCESS=Spoof video streams",
             "REQUIRED_PATCH_SUCCESS=Change package name",
+            "REQUIRED_PATCH_SUCCESS=Video information matcher smoke",
+            "VIDEO_INFORMATION_MATCHER_SMOKE_REQUESTED=True",
+            "VIDEO_INFORMATION_MATCHER_SMOKE_SOURCE_COPIED=True",
+            "VIDEO_INFORMATION_LENGTH_HOOK_PATCH_APPLIED=True",
             "GMSCORE_STARTUP_HOOK=VERIFIED",
             "GMSCORE_EXTENSION_BYTECODE=VERIFIED",
             "VERTICAL_SWIPE_EXTENSION_BYTECODE=VERIFIED",
