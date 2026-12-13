@@ -310,6 +310,40 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
             throw 'YouTube 21.39.525 time-hook fingerprint does not preserve the exact target literal and opcode pair.'
         }
         Write-Log 'VIDEO_INFORMATION_TIMEHOOK_FINGERPRINT_SOURCE_VERIFIED=True'
+        $expectedPlaybackSpeedFingerprint = @'
+internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethodDeclaratively {
+    // YouTube 21.39.525 routes both the regular and Reel playback-rate menu
+    // through this shared BottomSheet factory. The menu identifier is passed
+    // to aW(Context, String), while the concrete returned class is Lqjf;.
+    definingClass("Lqjf;")
+    name("aW")
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.STATIC)
+    returnType("Lqjf;")
+    parameterTypes("Lcf;", "Ljava/lang/String;")
+    opcodes(Opcode.RETURN_OBJECT)
+    custom {
+        immutableClassDef.type == "Lqjf;" &&
+            immutableClassDef.methods.count() == 8 &&
+            immutableClassDef.methods.any { it.name == "onItemClick" }
+    }
+}
+'@
+        if (-not $timeFingerprintText.Contains($expectedPlaybackSpeedFingerprint)) {
+            throw 'YouTube 21.39.525 playback-speed factory fingerprint source does not match the audited Lqjf factory.'
+        }
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_SOURCE_VERIFIED=True'
+        $videoInformationPatchPath = Join-Path $PortRoot $RelativeVideoInformationPatch
+        $videoInformationPatchText = [IO.File]::ReadAllText($videoInformationPatchPath)
+        foreach ($marker in @(
+            'val returnObjectIndices = instructions.mapIndexedNotNull',
+            'returnObjectIndices.size != 2',
+            'returnObjectIndices.asReversed().forEach'
+        )) {
+            if (-not $videoInformationPatchText.Contains($marker)) {
+                throw "Target playback-speed factory return-path guard missing: $marker"
+            }
+        }
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_TWO_RETURN_PATHS_GUARDED=True'
         Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationMatcherSmokePatch.kt' $RelativeVideoInformationMatcherSmokePatch
         Write-Log 'VIDEO_INFORMATION_MATCHER_SMOKE_SOURCE_COPIED=True'
     }
