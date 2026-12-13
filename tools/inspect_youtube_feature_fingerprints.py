@@ -956,7 +956,10 @@ def find_video_length_context_report(methods: list[Method], decoded_root: Path) 
         stripped = line.strip()
         return bool(stripped) and not stripped.startswith((".", ":", "#"))
 
+    trace_markers = tuple(owner + "->" for owner in traced_owners)
     for method in methods:
+        if not any(marker in line for marker in trace_markers for line in method.lines):
+            continue
         executable_indexes = [
             index for index, line in enumerate(method.lines) if executable(line)
         ]
@@ -1108,7 +1111,7 @@ def find_video_length_context_report(methods: list[Method], decoded_root: Path) 
         if method.owner == seekbar_owner and method.descriptor.split(")", 1)[-1] == "J"
     ]
     return {
-        "scope": "report-only trace of Ljol seekbar calls, Larcm/Larco/Larct/Larcy long/boolean methods, and all Larco J/Z field references",
+        "scope": "report-only trace of Ljol seekbar calls, Larcm/Larco/Larct/Larcy long/boolean methods, and timeline-owner J/Z field references",
         "seekbar_owner_method_count": sum(1 for method in methods if method.owner == seekbar_owner),
         "seekbar_methods_with_traced_calls": calls_by_seekbar_method,
         "relevant_call_site_count": len(call_sites),
