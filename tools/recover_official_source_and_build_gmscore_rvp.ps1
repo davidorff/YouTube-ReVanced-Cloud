@@ -192,8 +192,10 @@ Add-Report 'USER_RESOURCE_STRINGS_SNAPSHOT_RESTORED=True'
 # before applying transformations. This removes residues from interrupted
 # attempts; the user's original checkout remains untouched.
 $relativeAlternativeThumbnails = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt'
+$relativePlaybackSpeedGroupPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt'
 $portManagedTargets = @(
     $relativeAlternativeThumbnails,
+    $relativePlaybackSpeedGroupPatch,
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt',
@@ -1117,11 +1119,27 @@ Add-Report 'MAVEN_CENTRAL_GCS_MIRROR_DEPENDENCIES=ENABLED'
 Add-Report 'MAVEN_CENTRAL_FALLBACK=ENABLED'
 Add-Report "GITHUB_PACKAGES_SETTINGS_SHA256=$(Get-Hash $gradleSettingsPath)"
 
+$playbackSpeedPatchPath = Join-Path $PortRoot $relativePlaybackSpeedGroupPatch
+$playbackSpeedPatchText = [IO.File]::ReadAllText($playbackSpeedPatchPath)
+if (-not $playbackSpeedPatchText.Contains('"21.39.525"')) {
+    $playbackSpeedPatchText = Replace-ExactlyOnce $playbackSpeedPatchText '            "20.40.45"' (
+        '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+    ) 'Playback speed parent group target compatibility'
+}
+foreach ($marker in @('name = "Playback speed"','"21.39.525"','customPlaybackSpeedPatch','rememberPlaybackSpeedPatch','playbackSpeedButtonPatch')) {
+    if (-not $playbackSpeedPatchText.Contains($marker)) { throw "Playback speed parent source marker missing: $marker" }
+}
+Write-Utf8NoBom $playbackSpeedPatchPath $playbackSpeedPatchText
+Add-Report "PLAYBACK_SPEED_GROUP_PARENT_SOURCE=$relativePlaybackSpeedGroupPatch"
+Add-Report "PLAYBACK_SPEED_GROUP_PARENT_SOURCE_SHA256=$(Get-Hash $playbackSpeedPatchPath)"
+Add-Report 'PLAYBACK_SPEED_GROUP_PARENT_21_39_525_PORTED=True'
+Add-Report 'PLAYBACK_SPEED_GROUP_CHILD_FINGERPRINTS_NOT_FORCE_MODIFIED=True'
+
 $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=all')
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_BEGIN'
 Add-Report $sourceStatus
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_END'
-foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails,$relativePlayerRoutes,$relativeSharedSpoofExtension,$relativeStreamingDataRequest,$relativeYoutubeSpoofExtension)) {
+foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails,$relativePlaybackSpeedGroupPatch,$relativePlayerRoutes,$relativeSharedSpoofExtension,$relativeStreamingDataRequest,$relativeYoutubeSpoofExtension)) {
     if (-not $sourceStatus.Contains($relative.Replace('\','/'))) {
         throw "Expected restored/ported source file is not dirty in isolated worktree: $relative"
     }
@@ -1135,6 +1153,11 @@ Add-Report 'ISOLATED_SOURCE_OVERLAY_STATUS_VERIFIED=True'
 Add-Report 'RESTORED_LONG_PATH_BASELINE_FILES_VERIFIED=True'
 
 if ($ValidateOnly) {
+    $validatedPlaybackSpeedPatchText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativePlaybackSpeedGroupPatch))
+    foreach ($marker in @('name = "Playback speed"','"21.39.525"','customPlaybackSpeedPatch','rememberPlaybackSpeedPatch','playbackSpeedButtonPatch')) {
+        if (-not $validatedPlaybackSpeedPatchText.Contains($marker)) { throw "ValidateOnly: Playback speed group marker missing: $marker" }
+    }
+    Add-Report 'PLAYBACK_SPEED_GROUP_PARENT_SOURCE_CHECK=PASS'
     $validatedFingerprintsText = [IO.File]::ReadAllText($fingerprintsPath)
     $validatedSpoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
     $validatedAlternativeThumbnailsText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeAlternativeThumbnails))
@@ -1379,6 +1402,7 @@ Add-Report "SOURCE_RVP_COPIED_TO=$rvpCopy"
 Add-Report "SOURCE_RVP_COPY_SHA256=$(Get-Hash $rvpCopy)"
 Add-Report 'SOURCE_RVP_COPY_VERIFIED=True'
 Add-Report 'OFFICIAL_VERTICAL_SWIPE_SOURCE_PRESERVED=True'
+Add-Report 'OFFICIAL_PLAYBACK_SPEED_GROUP_PARENT_PORTED=True'
 Add-Report 'OFFICIAL_GMSCORE_SOURCE_PATCH_PORTED=True'
 Add-Report 'ACCOUNT_CREDENTIAL_OPTIONAL_MATCH_PORTED=True'
 Add-Report 'DEVICE_INSTALL_OR_RUNTIME_TEST_PERFORMED=False'

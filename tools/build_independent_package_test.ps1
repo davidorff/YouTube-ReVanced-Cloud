@@ -27,7 +27,7 @@ $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
 $MinimumInstalledVersionCode = '1561299947'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299947'
+$PreviousFullFeatureUpdateVersionCode = '1561299948'
 $DiagnosticNoSpoofVersionCode = '1561299946'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
@@ -38,7 +38,7 @@ $FeatureProfilePath = Join-Path $RepositoryRoot 'compatibility/21.39.525/feature
 if (-not (Test-Path -LiteralPath $FeatureProfilePath -PathType Leaf)) { throw "Reusable feature profile is missing: $FeatureProfilePath" }
 try { $FeatureProfile = Get-Content -LiteralPath $FeatureProfilePath -Raw | ConvertFrom-Json -ErrorAction Stop } catch { throw "Could not parse reusable feature profile: $($_.Exception.Message)" }
 if ($FeatureProfile.schema_version -ne 1 -or $FeatureProfile.target.youtube_version -ne $ExpectedVersionName -or $FeatureProfile.target.stock_version_code -ne $ExpectedVersionCode -or $FeatureProfile.target.stock_apk_sha256 -ne $StockHash -or $FeatureProfile.target.revanced_package -ne $ExpectedPackage) { throw 'Reusable feature profile does not match the pinned YouTube 21.39.525 target identity.' }
-if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299948') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
+if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299949') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
 $optionalPatchCandidates = @($FeatureProfile.isolated_probe_groups | ForEach-Object { [string]$_.selector })
 $allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme')
 if ($optionalPatchCandidates.Count -ne 4 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 4) { throw 'Feature profile must declare each exact top-level probe selector once: Playback speed, Video quality, Seekbar, Theme.' }
@@ -389,8 +389,18 @@ foreach ($patchName in $optionalPatchCandidates) {
         $stock
     )
     $probe = Invoke-Captured ("PROBE OPTIONAL OFFICIAL PATCH: " + $patchName) $javaPath $probeArgs
+    $versionCapPattern = '(?m)WARNING:\s+"' + [regex]::Escape($patchName) +
+        '" incompatible with com\.google\.android\.youtube 21\.39\.525 but compatible with com\.google\.android\.youtube (?<versions>[^"\r\n]+)'
+    $versionCapMatch = [regex]::Match($probe.Text, $versionCapPattern)
+    if ($versionCapMatch.Success) {
+        $supportedVersions = $versionCapMatch.Groups['versions'].Value.Trim()
+        Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "=BLOCKED_UPSTREAM_VERSION_CAP")
+        Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "_UPSTREAM_SUPPORTED_VERSIONS=" + $supportedVersions)
+        Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "_RESULT_IS_NOT_FINGERPRINT_OR_RUNTIME_EVIDENCE=True")
+        continue
+    }
     if ($probe.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $probeApk -PathType Leaf)) {
-        Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "=BLOCKED_REQUIRES_COMPATIBILITY_OR_PORT_REVIEW; EXIT_CODE=" + $probe.ExitCode)
+        Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "=BLOCKED_APPLY_OR_BUILD_FAILURE; EXIT_CODE=" + $probe.ExitCode)
         Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "_RESULT_IS_NOT_COMPATIBILITY_EVIDENCE=True")
         continue
     }
@@ -402,16 +412,16 @@ foreach ($patchName in $optionalPatchCandidates) {
             throw "Optional patch probe metadata mismatch: $patchName"
         }
         $probeCert = Get-CertificateFingerprint $probeApk $apksigner
-        if ($probeCert -ne $oldCert) {
-            throw "Optional patch probe signer mismatch: $patchName"
-        }
+        if ($probeCert -ne $oldCert) { throw "Optional patch probe signer mismatch: $patchName" }
         $verifiedOptionalPatches.Add($patchName)
         Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "=PASS")
     } catch {
-        Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "=REJECTED; " + $_.Exception.Message)
+        Add-Report ("OPTIONAL_PATCH_PROBE_" + $safePatchName + "=NO_EXPLICIT_SUCCESS_OR_VALIDATION_FAILURE; " + $_.Exception.Message)
     }
 }
 Add-Report ("OPTIONAL_PATCHES_VERIFIED=" + ($verifiedOptionalPatches -join ';'))
+if ($verifiedOptionalPatches.Count -eq 0) { throw "No new official feature group passed its isolated 21.39.525 probe; refusing to build a duplicate daily-use update." }
+Add-Report "NEW_FEATURE_GROUP_PROBE_GATE=PASS"
 
 $VersionFloor = [int][Math]::Max([int]$MinimumInstalledVersionCode, [int]$DiagnosticComplianceVersionCode)
 $VersionFloor = [int][Math]::Max($VersionFloor, [int]$PreviousFullFeatureUpdateVersionCode)

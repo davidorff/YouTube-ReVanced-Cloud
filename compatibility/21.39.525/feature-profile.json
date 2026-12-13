@@ -22,21 +22,24 @@
   },
   "current_baseline": {
     "branch": "work/revanced-full-feature-ports-20261213",
-    "head": "a258c005d5a7a7def711764327cb62341a999bdd",
-    "actions_run_number": 64,
-    "actions_run_id": "49016253471",
-    "apk_version_code": "1561299947",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-d2c9b7912874b661c533",
+    "head": "fa8550d46b33b48b106a80300e3582320d07f52b",
+    "actions_run_number": 65,
+    "actions_run_id": "49022148948",
+    "apk_version_code": "1561299948",
+    "apk_sha256": "b6adee3d65097a03990ccdc3785e383ab1df6bef6e020f2bb8ea0bcf571e02e5",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/youtube-21.39.525-cloud-49022148948",
     "build_result": "success",
-    "device_playback_result": "known_unresolved"
+    "device_playback_result": "not_tested_for_9948; 9947_playback_known_unresolved",
+    "feature_scope_note": "9948 repeats the 9947 patch set; no additional reference feature groups integrated."
   },
   "update_version_policy": {
     "current_highest_daily_use_version_code": "1561299947",
-    "minimum_next_update_version_code": "1561299948",
+    "minimum_next_update_version_code": "1561299949",
     "minimum_installed_version_code_for_builder": "1561299947",
-    "previous_full_feature_update_version_code": "1561299947",
+    "previous_full_feature_update_version_code": "1561299948",
     "update_strategy": "in_place_update_only",
-    "uninstall_or_clear_data": false
+    "uninstall_or_clear_data": false,
+    "current_highest_built_candidate_version_code": "1561299948"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
@@ -124,7 +127,41 @@
         "20.37.48",
         "20.40.45"
       ],
-      "target_action": "Port target method fingerprints and all dependent hooks; do not only append 21.39.525 to the compatibility list."
+      "target_action": "Port target method fingerprints and all dependent hooks; do not only append 21.39.525 to the compatibility list.",
+      "target_port_status": "parent_allowlist_ported_for_isolated_probe; dependent fingerprints and runtime behavior pending",
+      "target_candidate_methods": [
+        {
+          "official_fingerprint": "speedArrayGeneratorMethodMatch",
+          "owner": "Laqkg;",
+          "method": "a(Laknl;)[Lbnkj;",
+          "audit_run_id": "49065182233",
+          "evidence": "DecimalFormat 0.0#, const/4 0x7, 7-item array, collection conversion"
+        },
+        {
+          "official_fingerprint": "speedLimiterMethod",
+          "owner": "Laoga;",
+          "method": "x(FLaknb;)V",
+          "audit_run_id": "49065182233"
+        },
+        {
+          "official_fingerprint": "getOldPlaybackSpeedsMethod",
+          "owner": "Lnun;",
+          "method": "c([Lbnkj;I)V",
+          "audit_run_id": "49065182233"
+        },
+        {
+          "official_fingerprint": "serverSideMaxSpeedFeatureFlagMethod",
+          "owner": "Laotl;",
+          "method": "aU()Z",
+          "audit_run_id": "49065182233"
+        },
+        {
+          "official_fingerprint": "getTapAndHoldSpeedMethodMatch",
+          "owner": "Lobe;",
+          "method": "run()V",
+          "audit_run_id": "49065182233"
+        }
+      ]
     },
     {
       "id": "video_quality",
@@ -152,7 +189,16 @@
         "20.37.48",
         "20.40.45"
       ],
-      "target_action": "Port target DEX/resource mappings and dependency hooks; do not force-apply the capped parent patch."
+      "target_action": "Port target DEX/resource mappings and dependency hooks; do not force-apply the capped parent patch.",
+      "last_probe": {
+        "actions_run_id": "49022148948",
+        "result": "blocked_upstream_version_cap",
+        "target_version": "21.39.525",
+        "upstream_supported_through": "20.40.45",
+        "fingerprint_compatibility_conclusion": "none",
+        "runtime_conclusion": "none",
+        "note": "Pinned CLI blocks capped parent before target fingerprint matching; not evidence of target fingerprint mismatch."
+      }
     },
     {
       "id": "seekbar",
@@ -173,7 +219,16 @@
         "20.37.48",
         "20.40.45"
       ],
-      "target_action": "Port parent group and dependent hooks as one feature family."
+      "target_action": "Port parent group and dependent hooks as one feature family.",
+      "last_probe": {
+        "actions_run_id": "49022148948",
+        "result": "blocked_upstream_version_cap",
+        "target_version": "21.39.525",
+        "upstream_supported_through": "20.40.45",
+        "fingerprint_compatibility_conclusion": "none",
+        "runtime_conclusion": "none",
+        "note": "Pinned CLI blocks capped parent before target fingerprint matching; not evidence of target fingerprint mismatch."
+      }
     },
     {
       "id": "theme_and_seekbar_color",
@@ -198,7 +253,16 @@
         "20.37.48",
         "20.40.45"
       ],
-      "target_action": "Port shared Litho color hooks, resource mappings and target seekbar color fingerprints together."
+      "target_action": "Port shared Litho color hooks, resource mappings and target seekbar color fingerprints together.",
+      "last_probe": {
+        "actions_run_id": "49022148948",
+        "result": "blocked_upstream_version_cap",
+        "target_version": "21.39.525",
+        "upstream_supported_through": "20.40.45",
+        "fingerprint_compatibility_conclusion": "none",
+        "runtime_conclusion": "none",
+        "note": "Pinned CLI blocks capped parent before target fingerprint matching; not evidence of target fingerprint mismatch."
+      }
     }
   ],
   "additional_port_targets": [

@@ -10,7 +10,7 @@ The 21.39.525 full-feature build is the first pinned baseline for a reusable ReV
 - Branch/commit: `work/revanced-full-feature-ports-20261213` / `a258c005d5a7a7def711764327cb62341a999bdd`
 - Last successful build: Actions #64 / `49016253471`
 - Existing full-feature APK: versionCode `1561299947`
-- Next update floor: **`1561299948`**
+- Next update floor: **`1561299949`**
 - Stock APK: YouTube `21.39.525 / 1561299928`
 - Stock SHA-256: `6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807`
 - Official source pin: `jleider/revanced-patches@5590017e457db37e5eddd69c8f8efc465da87155`
@@ -50,3 +50,7 @@ Separate alternate-client HTTP response, protobuf/playability parsing, Future/ca
 
 ## Definition of done
 A patch is complete only when its source, dependencies, resources, DEX injection and device behavior are checked. CI build success, static validation, installation/update success and runtime success remain separate states.
+
+
+## Target DEX audit and port progress
+The report-only stock DEX audit passed at Actions #9 / 49065182233. Candidate method identities for the official Playback speed family are stored in `compatibility/21.39.525/feature-profile.json`. Only that parent group's compatibility declaration is being ported for isolated testing. Other capped feature groups remain pending. APK 9948 has been built; the next update versionCode floor is 1561299949.

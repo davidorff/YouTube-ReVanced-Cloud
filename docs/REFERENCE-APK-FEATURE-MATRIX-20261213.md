@@ -7,6 +7,7 @@ Generated: 2026-12-13 (Asia/Seoul)
 - Target stock APK: YouTube 21.39.525, versionCode `1561299928`, package `com.google.android.youtube`; SHA-256 `6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807`.
 - Reference ReVanced APK: `YouTube_ReVanced_v21.10.496_(1561059358)`; SHA-256 `fe7746549c2f6c42823c3cf7586aaa15091ddc4dc65b9cd3f13059fed29df72a`.
 - 9947 update APK: versionCode `1561299947`; Actions #64 / `49016253471`, branch `work/revanced-full-feature-ports-20261213`, commit `a258c005d5a7a7def711764327cb62341a999bdd`. [Draft Release](https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-d2c9b7912874b661c533).
+- 9948 candidate: versionCode `1561299948`; Actions #65 / `49022148948`; SHA-256 `b6adee3d65097a03990ccdc3785e383ab1df6bef6e020f2bb8ea0bcf571e02e5`. [Draft Release](https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/youtube-21.39.525-cloud-49022148948). Same patch scope as 9947; not device-tested.
 - Historical 9945 APK: versionCode `1561299945`; SHA-256 `29f863c2738171e8fd9e04cef5c4e158975c95f0478701d0acf124a205dcd125`.
 - Official patch source pin: `jleider/revanced-patches@5590017e457db37e5eddd69c8f8efc465da87155`.
 - This inventory uses the already committed APK decompilation / resource comparison in `davidorff/youtube-apk-compare` branch `work/revanced-21.39.525-reference-audit-20261208`, report file `.analysis/revanced-v21.10.496-vs-stock-v21.39.525/reference-relevant-source-excerpts.md` (blob `e5a325882f83bc8d14fd030e6ad65ebb7cf60664`). The reference APK binary itself was not re-downloaded during this turn; the static analysis report already in the repository was used.
@@ -140,7 +141,7 @@ The 9947 Actions #64 run (`49016253471`) succeeded and build log confirms applic
 - Change package name
 - Change version code
 
-The APK was decoded and CI checked relevant extension classes/resources and Alternative thumbnails hooks (`overrideImageURL`, Cronet success and failure callback hooks). The user independently confirmed vertical video swipe works on the real device. **General video playback and all other runtime functions remain unverified / known unstable.**
+The APK was decoded and CI checked relevant extension classes/resources and Alternative thumbnails hooks (`overrideImageURL`, Cronet success and failure callback hooks). The user independently confirmed vertical video swipe works on the real device. **9948 passed static/package/signing checks but was not device-tested and adds no new feature family. General video playback remains unresolved.**
 
 ## Playback diagnosis — separate fetch success from application success
 
@@ -161,6 +162,9 @@ The 9947 `Spoof stream accepted` event proves step 3 only. It does **not** prove
 - Keep vertical swipe, GmsCore and Spoof video streams enabled.
 - Preserve the user-modified AutoCaptions source and all prior custom port overlays.
 - Keep package `app.revanced.android.youtube`, GmsCore `app.revanced.android.gms`, existing signing identity, and in-place data-preserving updates.
-- Next full-feature update versionCode must be **1561299948 or greater**; do not create another no-Spoof daily-use candidate.
+- Next full-feature update versionCode must be **1561299949 or greater**; do not create another no-Spoof daily-use candidate.
 - No Anddea/Morphe/RVX patch borrowing.
 - A patch is complete only after source, resources, hooks, bytecode and real-device runtime checks.
+
+## Target DEX evidence (Actions #9 / 49065182233)
+The pinned 21.39.525 stock APK audit matched official Playback speed fingerprint candidates: speed array generator `Laqkg.a(Laknl;)[Lbnkj;`, limiter `Laoga.x(FLaknb;)V`, menu handler `Lnun.c([Lbnkj;I)V`, server-side flag `Laotl.aU()Z`, tap-and-hold `Lobe.run()V`. Seekbar candidates include `Ljol.onTouchEvent(MotionEvent)` and `Lobh.b(View,F)`. These are structural candidates, not patch-application or runtime proof. Only Playback speed is being ported first.
