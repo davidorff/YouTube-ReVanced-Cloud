@@ -214,7 +214,7 @@ val videoInformationPatch = bytecodePatch(
             // Insert after move-result-wide, preserving the following Rect.width()/move-result pair.
             videoLengthMethod.addInstruction(
                 moveResultIndex + 1,
-                "invoke-static {v$videoLengthRegister, v$dummyRegisterForLong}, " +
+                "invoke-static/range {v$videoLengthRegister .. v$dummyRegisterForLong}, " +
                         "$EXTENSION_CLASS_DESCRIPTOR->setVideoLength(J)V",
             )
         }
