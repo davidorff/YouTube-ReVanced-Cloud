@@ -308,6 +308,20 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
         if positions and has_invoke_returning_string(body, "invoke-"):
             labels.append("Video ID / videoIdBackgroundPlayMethodMatch")
 
+    # Player response hook for 20.46+. This method directly receives the
+    # video ID and the is-Short-and-current boolean used by Hook.VideoId.
+    player_parameter_builder_parameters = [
+        "Ljava/lang/String;", "[B", "Ljava/lang/String;", "Ljava/lang/String;",
+        "I", "Z", "I", "L", "Ljava/util/Set;", "Ljava/lang/String;",
+        "Ljava/lang/String;", "L", "Z", "Z", "Z", "Lj$/time/Duration;",
+    ]
+    if (
+        {"public", "final"}.issubset(flags)
+        and desc.split(")", 1)[-1].startswith("L")
+        and parameters == player_parameter_builder_parameters
+    ):
+        labels.append("Player response / playerParameterBuilderMethod 20.46+")
+
     # Playback speed: official custom speed array generator and limiter.
     if (
         {"public", "static"}.issubset(flags)
