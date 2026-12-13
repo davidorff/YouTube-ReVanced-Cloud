@@ -1341,6 +1341,9 @@ def main() -> int:
     video_length_interface_implementations = find_video_length_interface_implementations(
         all_methods, video_length_dependency_methods, args.decoded_root
     )
+    video_length_context_report = find_video_length_context_report(
+        all_methods, args.decoded_root
+    )
     report = {
         "report_schema_version": 2,
         "source_policy": "candidate discovery only; no automatic patch application",
@@ -1366,6 +1369,7 @@ def main() -> int:
         "video_length_method_candidates": video_length_method_candidates,
         "video_length_dependency_methods": video_length_dependency_methods,
         "video_length_interface_implementations": video_length_interface_implementations,
+        "video_length_context_report": video_length_context_report,
         "candidate_limit_per_group": 25,
         "groups": groups,
         "literal_occurrences": occurrences,
@@ -1465,6 +1469,29 @@ def main() -> int:
                 *implementation["snippet"],
                 "",
             ])
+    markdown.extend(["", "## Seekbar duration callsites and timeline field trace", ""])
+    markdown.append("Relevant call sites: " + str(video_length_context_report["relevant_call_site_count"]))
+    for call_site in video_length_context_report["relevant_call_sites"]:
+        if call_site["caller_owner"] != "Ljol;":
+            continue
+        markdown.extend([
+            "### " + call_site["caller_declaration"],
+            "Target: " + call_site["target"],
+            "Result: " + str(call_site["result_instruction"]),
+            "Register uses: " + ", ".join(call_site["result_register_uses"]),
+            *call_site["context"],
+            "",
+        ])
+    markdown.append("### Larco field accesses")
+    for item in video_length_context_report["larco_field_usage"]:
+        markdown.append(
+            "- " + item["field"] + ":" + item["type"]
+            + " reads=" + str(item["read_count"])
+            + " writes=" + str(item["write_count"])
+            + " other_refs=" + str(item["other_reference_count"])
+        )
+    markdown.append("No semantic field mapping or patch target is inferred by this report.")
+
     markdown.extend(["", "### Near matches (ordered subsequence only; diagnostic)", ""])
     for item in video_length_method_candidates["near_matches_same_parent_owner"]:
         markdown.extend([
@@ -1526,6 +1553,13 @@ def main() -> int:
                   + "|score=" + str(row["score"]))
     print("VIDEO_LENGTH_PARENT_OWNER_CLASSES=" + ",".join(video_length_method_candidates["parent_owner_classes"]))
     print("VIDEO_LENGTH_METHOD_CANDIDATE_COUNT=" + str(video_length_method_candidates["candidate_count"]))
+    print("VIDEO_LENGTH_RELEVANT_CALL_SITE_COUNT=" + str(video_length_context_report["relevant_call_site_count"]))
+    for method, count in sorted(video_length_context_report["seekbar_methods_with_traced_calls"].items()):
+        print("VIDEO_LENGTH_SEEKBAR_METHOD_CALLS=" + method + "|" + str(count))
+    for field in video_length_context_report["larco_field_usage"]:
+        print("LARCO_FIELD_USAGE=" + field["field"] + ":" + field["type"]
+              + "|reads=" + str(field["read_count"])
+              + "|writes=" + str(field["write_count"]))
     print("VIDEO_LENGTH_PARENT_CLASS_METHOD_COUNT=" + str(len(video_length_method_candidates["parent_owner_class_method_inventory"])))
     for item in video_length_method_candidates["near_matches_same_parent_owner"][:15]:
         print("VIDEO_LENGTH_NEAR_MATCH=" + item["owner"] + "|" + item["declaration"]
