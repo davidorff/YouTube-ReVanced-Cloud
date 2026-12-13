@@ -78,7 +78,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//VideoInformationPatch.kt"
-              GitBlobSha1 = "498375be9dd7b26019b7f5e76ed6b7d035429c5c"
+              GitBlobSha1 = "994ba7c660f7cc024612078b8a18285267aab033"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//VideoInformationMatcherSmokePatch.kt"
@@ -86,7 +86,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//Fingerprints.kt"
-              GitBlobSha1 = "3f1ac0df1bdaa65fa29e65fb472cb9bf1a5450d1"
+              GitBlobSha1 = "d0195465b4a6930f033224abb6d5e7dfe58d5623"
             }
           )
           foreach ($overlay in $overlayFiles) {
