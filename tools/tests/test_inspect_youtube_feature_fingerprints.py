@@ -545,6 +545,21 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
                 ".end method",
             ],
         )
+        seekbar_long = audit.Method(
+            owner="Ljol;",
+            path="smali/jol.smali",
+            declaration=".method public final b()J",
+            flags="public final",
+            name="b",
+            descriptor="()J",
+            lines=[
+                ".method public final b()J",
+                "    invoke-virtual {v0}, Larcm;->hb()J",
+                "    move-result-wide v0",
+                "    return-wide v0",
+                ".end method",
+            ],
+        )
         other = audit.Method(
             owner="Lexample/Updater;",
             path="smali/example/Updater.smali",
@@ -560,7 +575,7 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
             ],
         )
         report = audit.find_video_length_context_report(
-            [seekbar, other], Path("/nonexistent")
+            [seekbar, seekbar_long, other], Path("/nonexistent")
         )
         self.assertEqual(report["seekbar_owner_method_count"], 1)
         self.assertEqual(report["seekbar_methods_with_traced_calls"][seekbar.declaration], 1)
@@ -569,10 +584,15 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         self.assertEqual(call["result_instruction"], "move-result-wide v4")
         self.assertEqual(call["result_register"], "v4")
         self.assertIn("add-long/2addr v4, v6", call["result_register_uses"])
-        field = next(row for row in report["larco_field_usage"] if row["field"] == "a")
+        field = next(row for row in report["timeline_field_usage"] if row["owner"] == "Larco;" and row["field"] == "a")
         self.assertEqual(field["read_count"], 1)
         self.assertEqual(field["write_count"], 1)
         self.assertEqual(len(field["samples"]), 2)
+        self.assertEqual(len(report["seekbar_long_return_method_definitions"]), 1)
+        self.assertEqual(
+            report["seekbar_long_return_method_definitions"][0]["declaration"],
+            seekbar_long.declaration,
+        )
 
 
 if __name__ == "__main__":
