@@ -965,11 +965,13 @@ def find_video_length_context_report(methods: list[Method], decoded_root: Path) 
         for line_index, line in enumerate(method.lines):
             stripped = line.strip()
             field_match = field_re.search(stripped)
-            if field_match and field_match.group("owner") == "Larco;":
+            if field_match and field_match.group("owner") in traced_owners:
+                field_owner = field_match.group("owner")
                 owner_field = field_match.group("field")
                 field_type = field_match.group("type")
-                key = owner_field + ":" + field_type
+                key = field_owner + "->" + owner_field + ":" + field_type
                 row = field_uses.setdefault(key, {
+                    "owner": field_owner,
                     "field": owner_field,
                     "type": field_type,
                     "read_count": 0,
@@ -1093,14 +1095,27 @@ def find_video_length_context_report(methods: list[Method], decoded_root: Path) 
         field_uses.values(),
         key=lambda row: (-(row["read_count"] + row["write_count"] + row["other_reference_count"]), row["field"]),
     )
+    seekbar_long_methods = [
+        {
+            "owner": method.owner,
+            "path": method.path,
+            "declaration": method.declaration,
+            "descriptor": method.descriptor,
+            "body_lines": len(method.lines),
+            "snippet": method.lines[:320],
+        }
+        for method in methods
+        if method.owner == seekbar_owner and method.descriptor.split(")", 1)[-1] == "J"
+    ]
     return {
         "scope": "report-only trace of Ljol seekbar calls, Larcm/Larco/Larct/Larcy long/boolean methods, and all Larco J/Z field references",
         "seekbar_owner_method_count": sum(1 for method in methods if method.owner == seekbar_owner),
         "seekbar_methods_with_traced_calls": calls_by_seekbar_method,
         "relevant_call_site_count": len(call_sites),
         "relevant_call_sites": call_sites,
-        "larco_field_count": len(ordered_fields),
-        "larco_field_usage": ordered_fields,
+        "timeline_field_count": len(ordered_fields),
+        "timeline_field_usage": ordered_fields,
+        "seekbar_long_return_method_definitions": seekbar_long_methods,
         "target_owner_class_metadata": class_metadata,
         "target_owner_long_boolean_method_definitions": target_definitions,
         "not_proven": [
@@ -1482,14 +1497,21 @@ def main() -> int:
             *call_site["context"],
             "",
         ])
-    markdown.append("### Larco field accesses")
-    for item in video_length_context_report["larco_field_usage"]:
+    markdown.append("### Timeline field accesses")
+    for item in video_length_context_report["timeline_field_usage"]:
         markdown.append(
-            "- " + item["field"] + ":" + item["type"]
+            "- " + item["owner"] + "->" + item["field"] + ":" + item["type"]
             + " reads=" + str(item["read_count"])
             + " writes=" + str(item["write_count"])
             + " other_refs=" + str(item["other_reference_count"])
         )
+    markdown.append("### Ljol long-returning methods")
+    for item in video_length_context_report["seekbar_long_return_method_definitions"]:
+        markdown.extend([
+            "#### " + item["declaration"],
+            *item["snippet"],
+            "",
+        ])
     markdown.append("No semantic field mapping or patch target is inferred by this report.")
 
     markdown.extend(["", "### Near matches (ordered subsequence only; diagnostic)", ""])
@@ -1556,8 +1578,8 @@ def main() -> int:
     print("VIDEO_LENGTH_RELEVANT_CALL_SITE_COUNT=" + str(video_length_context_report["relevant_call_site_count"]))
     for method, count in sorted(video_length_context_report["seekbar_methods_with_traced_calls"].items()):
         print("VIDEO_LENGTH_SEEKBAR_METHOD_CALLS=" + method + "|" + str(count))
-    for field in video_length_context_report["larco_field_usage"]:
-        print("LARCO_FIELD_USAGE=" + field["field"] + ":" + field["type"]
+    for field in video_length_context_report["timeline_field_usage"]:
+        print("TIMELINE_FIELD_USAGE=" + field["owner"] + "->" + field["field"] + ":" + field["type"]
               + "|reads=" + str(field["read_count"])
               + "|writes=" + str(field["write_count"]))
     print("VIDEO_LENGTH_PARENT_CLASS_METHOD_COUNT=" + str(len(video_length_method_candidates["parent_owner_class_method_inventory"])))
