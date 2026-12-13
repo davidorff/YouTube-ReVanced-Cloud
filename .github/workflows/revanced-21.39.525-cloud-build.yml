@@ -34,7 +34,7 @@ jobs:
     env:
       ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ github.actor }}
       # Use this workflow's explicitly granted packages:read token. Avoid stale optional PAT overrides.
-      ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ github.token }}
+      ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
     steps:
       - name: Sparse checkout current 21.39.525 build inputs only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,6 +64,32 @@ jobs:
 
       - name: Set up Android SDK tools
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+
+      - name: Verify official ReVanced Gradle plugin package access
+        shell: bash
+        env:
+          GH_PACKAGES_USERNAME: ${{ github.actor }}
+          GH_PACKAGES_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          base="https://maven.pkg.github.com/revanced/revanced-patches-gradle-plugin"
+          version="1.0.0-dev.10"
+          module="$base/app/revanced/revanced-patches-gradle-plugin/$version/revanced-patches-gradle-plugin-$version"
+          for suffix in pom jar; do
+            url="$module.$suffix"
+            status="$(curl --silent --show-error --location --retry 2 --retry-delay 2 \
+              --user "$GH_PACKAGES_USERNAME:$GH_PACKAGES_TOKEN" \
+              --output "$RUNNER_TEMP/revanced-gradle-plugin-$suffix" \
+              --write-out "%{http_code}" "$url")"
+            echo "REVANCED_GRADLE_PLUGIN_${suffix^^}_HTTP_STATUS=$status"
+            if [ "$status" != "200" ]; then
+              echo "REVANCED_GRADLE_PLUGIN_PACKAGE_ACCESS=FAILED"
+              exit 1
+            fi
+            test -s "$RUNNER_TEMP/revanced-gradle-plugin-$suffix"
+          done
+          echo "REVANCED_GRADLE_PLUGIN_PACKAGE_ACCESS=PASS"
 
       - name: Preflight migration inputs and create isolated RUNNER_TEMP directories
         shell: pwsh
