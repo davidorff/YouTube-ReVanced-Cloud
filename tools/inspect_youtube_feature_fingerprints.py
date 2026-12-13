@@ -708,6 +708,103 @@ def find_video_length_method_candidates(methods: list[Method]) -> dict:
     }
 
 
+def find_video_length_dependency_methods(
+    methods: list[Method], candidate_report: dict, decoded_root: Path
+) -> dict:
+    """Resolve long/boolean methods called by ordered near-match seekbar methods."""
+    candidate_keys = {
+        (row["owner"], row["declaration"])
+        for row in candidate_report.get("near_matches_same_parent_owner", [])[:10]
+    }
+    invoke_re = re.compile(
+        r"(?P<owner>L[^,\\s{}]+;)->(?P<name>[^\\s(]+)(?P<descriptor>\\(.*)$"
+    )
+    targets: dict[tuple[str, str, str], list[dict]] = {}
+    candidate_rows = []
+    for method in methods:
+        if (method.owner, method.declaration) not in candidate_keys:
+            continue
+        candidate_rows.append({
+            "owner": method.owner,
+            "path": method.path,
+            "declaration": method.declaration,
+            "descriptor": method.descriptor,
+            "body_lines": len(method.lines),
+        })
+        for line_number, line in enumerate(method.lines, 1):
+            stripped = line.strip()
+            if not stripped.startswith("invoke-"):
+                continue
+            match = invoke_re.search(stripped)
+            if not match:
+                continue
+            owner = match.group("owner")
+            name = match.group("name")
+            descriptor = match.group("descriptor")
+            return_type = descriptor.split(")", 1)[-1]
+            if return_type not in {"J", "Z"}:
+                continue
+            key = (owner, name, descriptor)
+            targets.setdefault(key, []).append({
+                "caller_owner": method.owner,
+                "caller_declaration": method.declaration,
+                "line_in_method": line_number,
+                "instruction": stripped,
+            })
+
+    definitions = []
+    for owner, name, descriptor in sorted(targets):
+        matches = [
+            method for method in methods
+            if (method.owner, method.name, method.descriptor) == (owner, name, descriptor)
+        ]
+        definitions.append({
+            "target": f"{owner}->{name}{descriptor}",
+            "return_type": descriptor.split(")", 1)[-1],
+            "call_sites": targets[(owner, name, descriptor)],
+            "definition_count": len(matches),
+            "definitions": [
+                {
+                    "owner": method.owner,
+                    "path": method.path,
+                    "declaration": method.declaration,
+                    "flags": method.flags,
+                    "descriptor": method.descriptor,
+                    "body_lines": len(method.lines),
+                    "snippet": method.lines[:400],
+                }
+                for method in matches[:4]
+            ],
+        })
+
+    owner_metadata = {}
+    for owner in sorted({key[0] for key in targets}):
+        source_method = next((method for method in methods if method.owner == owner), None)
+        if source_method is None:
+            continue
+        source_path = decoded_root / source_method.path
+        if not source_path.is_file():
+            continue
+        try:
+            source_lines = source_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        owner_metadata[owner] = {
+            "path": source_method.path,
+            "class_header_and_fields": [
+                line.strip() for line in source_lines
+                if line.startswith((".class ", ".super ", ".implements ", ".field "))
+            ][:120],
+        }
+
+    return {
+        "scope": "direct invoke targets returning long (J) or boolean (Z) from ordered near-match methods; report-only",
+        "candidate_methods": candidate_rows,
+        "referenced_method_definitions": definitions,
+        "referenced_owner_metadata": owner_metadata,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--decoded-root", type=Path, required=True)
@@ -930,8 +1027,10 @@ def main() -> int:
         for name, rid in sorted(values.items()):
             if name in wanted:
                 feature_resources.append({"type": rtype, "name": name, "id": rid})
-    video_length_method_candidates = find_video_length_method_candidates(
-        list(parse_methods(args.decoded_root))
+    all_methods = list(parse_methods(args.decoded_root))
+    video_length_method_candidates = find_video_length_method_candidates(all_methods)
+    video_length_dependency_methods = find_video_length_dependency_methods(
+        all_methods, video_length_method_candidates, args.decoded_root
     )
     report = {
         "report_schema_version": 2,
@@ -956,6 +1055,7 @@ def main() -> int:
             for owner, methods in video_id_parent_owner_classes.items()
         },
         "video_length_method_candidates": video_length_method_candidates,
+        "video_length_dependency_methods": video_length_dependency_methods,
         "candidate_limit_per_group": 25,
         "groups": groups,
         "literal_occurrences": occurrences,

@@ -354,5 +354,66 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         labels = audit.exact_fingerprint_labels(method, {})
         self.assertIn("Video ID / videoIdBackgroundPlayMethodMatch", labels)
 
+
+    def test_video_length_near_match_dependency_definitions_are_resolved(self):
+        caller = audit.Method(
+            owner="Lexample/Seekbar;",
+            path="smali/example/Seekbar.smali",
+            declaration=".method protected final gX()V",
+            flags="protected final",
+            name="gX",
+            descriptor="()V",
+            lines=[
+                ".method protected final gX()V",
+                "    invoke-virtual {v0}, Lexample/Base;->hb()J",
+                "    move-result-wide v1",
+                "    invoke-virtual {v0}, Lexample/Base;->isReady()Z",
+                "    move-result v2",
+                "    return-void",
+                ".end method",
+            ],
+        )
+        long_target = audit.Method(
+            owner="Lexample/Base;",
+            path="smali/example/Base.smali",
+            declaration=".method protected final hb()J",
+            flags="protected final",
+            name="hb",
+            descriptor="()J",
+            lines=[
+                ".method protected final hb()J",
+                "    iget-wide v0, p0, Lexample/Base;->duration:J",
+                "    return-wide v0",
+                ".end method",
+            ],
+        )
+        bool_target = audit.Method(
+            owner="Lexample/Base;",
+            path="smali/example/Base.smali",
+            declaration=".method public final isReady()Z",
+            flags="public final",
+            name="isReady",
+            descriptor="()Z",
+            lines=[
+                ".method public final isReady()Z",
+                "    const/4 v0, 0x1",
+                "    return v0",
+                ".end method",
+            ],
+        )
+        report = {
+            "near_matches_same_parent_owner": [{
+                "owner": caller.owner,
+                "declaration": caller.declaration,
+            }],
+        }
+        result = audit.find_video_length_dependency_methods(
+            [caller, long_target, bool_target], report, Path("/nonexistent")
+        )
+        targets = {row["target"]: row for row in result["referenced_method_definitions"]}
+        self.assertEqual(targets["Lexample/Base;->hb()J"]["definition_count"], 1)
+        self.assertEqual(targets["Lexample/Base;->isReady()Z"]["definition_count"], 1)
+        self.assertIn("return-wide v0", targets["Lexample/Base;->hb()J"]["definitions"][0]["snippet"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
