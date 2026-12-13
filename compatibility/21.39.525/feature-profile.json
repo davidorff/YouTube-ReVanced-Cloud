@@ -128,7 +128,7 @@
         "20.40.45"
       ],
       "target_action": "Port target method fingerprints and all dependent hooks; do not only append 21.39.525 to the compatibility list.",
-      "target_port_status": "Playback speed parent 21.39.525 allowlist ported; first isolated probe invoked the parent but failed in LithoFilterPatch because CompositeMatch.method threw for the absent optional UPB flag; the guard now catches only the known empty-match IllegalArgumentException and rerun is pending.",
+      "target_port_status": "Playback speed parent 21.39.525 allowlist and Litho optional-UPB guard compile successfully in Actions #71; target probe now reaches the next shared dependency VideoIdPatch and fails at videoIdParentMethodMatch/getVideoIdMethodMatch resolution. A dedicated 21.39.525 DEX scan for both video-ID matchers and background-play matcher is queued.",
       "target_candidate_methods": [
         {
           "official_fingerprint": "speedArrayGeneratorMethodMatch",
@@ -172,15 +172,26 @@
           "target_dex_occurrences": 0,
           "official_matcher": "object-returning method containing literal 45419603",
           "resolution": "Resolve CompositeMatch.method inside a narrow IllegalArgumentException guard; skip only the known empty-match message 'Required value was null.' and propagate every other exception so remaining Litho hooks continue unchanged."
+        },
+        "video_id": {
+          "official_source": "patches/src/main/kotlin/app/revanced/patches/youtube/video/videoid/Fingerprints.kt",
+          "official_patch_source": "patches/src/main/kotlin/app/revanced/patches/youtube/video/videoid/VideoIdPatch.kt",
+          "parent_matcher": "public final method; one reference parameter; [L return; literal 524288L",
+          "child_matcher": "same parent owner class; public final void method; one reference parameter; interface invoke returning String; move-result-object; Map.put within six instructions; return-void",
+          "background_matcher": "public final declared-synchronized void method; one reference parameter; String result; MOVE_RESULT_OBJECT/IPUT_OBJECT/MONITOR_EXIT/RETURN_VOID/MONITOR_EXIT/RETURN_VOID; owner class has 16 or 17 methods",
+          "candidate_scan_actions_run_id": "49069203276",
+          "candidate_scan_result": "pending"
         }
       },
       "last_probe": {
-        "actions_run_id": "49067174498",
-        "result": "blocked_optional_litho_dependency_missing_match_guard",
+        "actions_run_id": "49068344361",
+        "result": "blocked_video_id_dependency_parent_fingerprint",
         "target_version": "21.39.525",
-        "fingerprint_compatibility_conclusion": "not_reached",
+        "fingerprint_compatibility_conclusion": "VideoIdPatch parent fingerprint did not resolve; Playback speed-specific fingerprints not reached",
         "runtime_conclusion": "not_reached",
-        "note": "The Playback speed parent was selected and invoked. It failed in the shared LithoFilterPatch dependency before its own fingerprints or runtime hooks could be evaluated. The missing UPB flag is optional in the 21.39.525 DEX audit; the source guard fix is committed on a validation branch and requires a new target probe."
+        "exception": "Required value was null.",
+        "source_location": "app.revanced.patches.youtube.video.videoid.VideoIdPatchKt.videoIdPatch$lambda$0$0(VideoIdPatch.kt:96)",
+        "note": "The Litho UPB missing-match guard from the prior iteration was passed. The next exception occurs while resolving videoIdParentMethodMatch. Stock DEX audit #3 did not include the official VideoIdPatch parent/child matcher scan. The feature DEX analyzer was extended to report videoIdParentMethodMatch, getVideoIdMethodMatch and videoIdBackgroundPlayMethodMatch candidates; dedicated audit run 49069203276 is pending."
       }
     },
     {
