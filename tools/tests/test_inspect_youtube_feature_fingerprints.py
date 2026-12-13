@@ -122,8 +122,8 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
             rclass = root / "smali" / "com" / "google" / "android" / "youtube" / "R$string.smali"
             rclass.parent.mkdir(parents=True)
             rclass.write_text(
-                ".class public final Lcom/google/android/youtube/R$string;\\n"
-                ".field public static final video_quality_quick_menu_advanced_menu_description:I = 0x7f141006\\n",
+                ".class public final Lcom/google/android/youtube/R$string;\n"
+                ".field public static final video_quality_quick_menu_advanced_menu_description:I = 0x7f141006\n",
                 encoding="utf-8",
             )
             resources = audit.parse_r_class_resources(root)
