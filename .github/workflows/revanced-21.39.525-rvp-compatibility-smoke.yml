@@ -5,6 +5,7 @@ on:
     branches:
       - cloud/revanced-ubuntu24-port-20261211
       - work/revanced-video-length-hook-smoke-20261213
+      - work/revanced-video-length-timehook-literal-fix-20261214
     paths:
       - .github/workflows/revanced-21.39.525-rvp-compatibility-smoke.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -81,6 +82,10 @@ jobs:
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//VideoInformationMatcherSmokePatch.kt"
               GitBlobSha1 = "046809fe0d048956b5abef5f01f3746c1cdd4381"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//Fingerprints.kt"
+              GitBlobSha1 = "3f1ac0df1bdaa65fa29e65fb472cb9bf1a5450d1"
             }
           )
           foreach ($overlay in $overlayFiles) {
@@ -301,6 +306,7 @@ jobs:
             "REQUIRED_PATCH_SUCCESS=Video information matcher smoke",
             "VIDEO_INFORMATION_MATCHER_SMOKE_REQUESTED=True",
             "VIDEO_INFORMATION_MATCHER_SMOKE_SOURCE_COPIED=True",
+            "VIDEO_INFORMATION_TIMEHOOK_FINGERPRINT_SOURCE_VERIFIED=True",
             "VIDEO_INFORMATION_LENGTH_HOOK_PATCH_APPLIED=True",
             "GMSCORE_STARTUP_HOOK=VERIFIED",
             "GMSCORE_EXTENSION_BYTECODE=VERIFIED",
