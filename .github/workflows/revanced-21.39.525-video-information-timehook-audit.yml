@@ -1,0 +1,200 @@
+name: YouTube 21.39.525 - VideoInformation follow-up fingerprint DEX audit
+
+on:
+  push:
+    branches:
+      - work/revanced-video-information-followup-fingerprint-audit-20261214
+    paths:
+      - .github/workflows/revanced-21.39.525-video-information-timehook-audit.yml
+      - tools/audit_video_information_playback_speed_fingerprint.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: revanced-21-39-525-video-information-followup-fingerprint-audit
+  cancel-in-progress: false
+
+jobs:
+  inspect-stock-dex:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout diagnostic branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          architecture: x64
+
+      - name: Download and verify exact stock YouTube 21.39.525 APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          asset_api="https://api.github.com/repos/davidorff/youtube-apk-compare/releases/assets/781462510"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/octet-stream" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$asset_api" -o "$RUNNER_TEMP/youtube-21.39.525-stock.apk"
+          actual="$(sha256sum "$RUNNER_TEMP/youtube-21.39.525-stock.apk" | cut -d ' ' -f1)"
+          expected="6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807"
+          echo "STOCK_APK_SHA256=$actual"
+          test "$actual" = "$expected"
+          echo "STOCK_APK_IDENTITY=YouTube-21.39.525-1561299928"
+
+      - name: Decode stock DEX with Apktool 2.11.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar" \
+            -o "$RUNNER_TEMP/apktool_2.11.1.jar"
+          test "$(stat -c %s "$RUNNER_TEMP/apktool_2.11.1.jar")" -gt 1000000
+          java -jar "$RUNNER_TEMP/apktool_2.11.1.jar" d -f -r \
+            -o "$RUNNER_TEMP/youtube-21.39.525-decoded" \
+            "$RUNNER_TEMP/youtube-21.39.525-stock.apk"
+          find "$RUNNER_TEMP/youtube-21.39.525-decoded" -maxdepth 1 -type d -name 'smali*' -print
+          echo "STOCK_DEX_DECODE=PASS"
+
+      - name: Inspect exact upstream matcher in stock DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "youtube-21.39.525-decoded"
+          output = Path("video-information-time-hook-audit")
+          output.mkdir(parents=True, exist_ok=True)
+          literal = "Media progress reported outside media playback: "
+          marker = "Media progress reported outside media playback"
+          class_re = re.compile(r"(?m)^\.class\s+.*?\s+(L[^ ]+;)\s*$")
+          method_re = re.compile(r"(?ms)^\.method\b.*?^\.end method\s*$")
+          op_re = re.compile(r"(?m)^\s*([a-z][a-z0-9_/-]*)(?=\s|$)")
+          string_re = re.compile(r'(?m)^\s*const-string(?:/jumbo)?\s+[^,]+,\s*"([^"]*)"')
+          total = 0
+          exact_rows, partial_rows, pair_rows = [], [], []
+          pair_method_count = 0
+
+          for path in sorted(root.glob("smali*/**/*.smali")):
+              text = path.read_text(encoding="utf-8", errors="replace")
+              owner_match = class_re.search(text)
+              owner = owner_match.group(1) if owner_match else "UNKNOWN"
+              for match in method_re.finditer(text):
+                  body = match.group(0)
+                  total += 1
+                  values = string_re.findall(body)
+                  exact = literal in values
+                  partial = any(marker in value for value in values)
+                  ops = op_re.findall(body)
+                  pairs = [i for i in range(len(ops)-1)
+                           if ops[i] == "invoke-direct/range" and ops[i+1] == "iget-object"]
+                  pair_method_count += bool(pairs)
+                  if not (exact or partial):
+                      continue
+                  declaration = body.splitlines()[0].strip()
+                  row = {
+                      "path": str(path.relative_to(root)),
+                      "owner": owner,
+                      "method": declaration,
+                      "exact_literal": exact,
+                      "literal_values": [v for v in values if marker in v],
+                      "adjacent_pair_count": len(pairs),
+                      "invoke_direct_range_next": [
+                          ops[i+1] if i+1 < len(ops) else None
+                          for i, op in enumerate(ops) if op == "invoke-direct/range"
+                      ],
+                  }
+                  row["smali"] = body
+                  if exact:
+                      exact_rows.append(row)
+                      if pairs:
+                          pair_rows.append(row)
+                  else:
+                      partial_rows.append(row)
+
+          if len(pair_rows) == 1:
+              result = "PASS_EXACT_LITERAL_AND_ADJACENT_OPCODE_PAIR_FOUND"
+          elif len(pair_rows) > 1:
+              result = "AMBIGUOUS_MULTIPLE_METHODS_MATCH"
+          elif not exact_rows:
+              result = "FAIL_EXACT_LITERAL_NOT_FOUND_IN_ANY_METHOD"
+          else:
+              result = "FAIL_LITERAL_FOUND_BUT_ADJACENT_OPCODE_PAIR_MISSING"
+
+          report = {
+              "target": "YouTube 21.39.525 (versionCode 1561299928)",
+              "expected_literal": literal,
+              "expected_adjacent_opcodes": ["invoke-direct/range", "iget-object"],
+              "parsed_method_count": total,
+              "exact_literal_method_count": len(exact_rows),
+              "partial_only_method_count": len(partial_rows),
+              "apk_adjacent_pair_method_count": pair_method_count,
+              "exact_literal_and_pair_method_count": len(pair_rows),
+              "matcher_result": result,
+              "exact_literal_methods": exact_rows,
+              "partial_only_methods": partial_rows,
+              "report_only": True,
+              "no_patch_applied": True,
+              "no_apk_modified": True,
+          }
+          (output / "time-hook-dex-audit.json").write_text(
+              json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          md = [
+              "# YouTube 21.39.525 - VideoInformation time-hook DEX audit", "",
+              f"- Parsed methods: {total}",
+              f"- Exact literal methods: {len(exact_rows)}",
+              f"- Partial-only methods: {len(partial_rows)}",
+              f"- APK methods with adjacent opcode pair: {pair_method_count}",
+              f"- Exact literal + pair methods: {len(pair_rows)}",
+              f"- Matcher result: {result}", "",
+              "This inventories stock DEX only; it does not patch code or establish runtime correctness.", ""
+          ]
+          for heading, rows in (("Exact literal", exact_rows), ("Partial literal only", partial_rows)):
+              for i, row in enumerate(rows, 1):
+                  md += [f"## {heading} method {i}", "", f"- Owner: {row['owner']}",
+                         f"- Method: {row['method']}", f"- Adjacent pair count: {row['adjacent_pair_count']}",
+                         "", "SMALI BEGIN", row.get("smali", json.dumps(row["literal_values"], ensure_ascii=False)),
+                         "SMALI END", ""]
+          (output / "time-hook-dex-audit.md").write_text("\n".join(md), encoding="utf-8")
+          print(f"PARSED_METHOD_COUNT={total}")
+          print(f"EXACT_LITERAL_METHOD_COUNT={len(exact_rows)}")
+          print(f"PARTIAL_ONLY_METHOD_COUNT={len(partial_rows)}")
+          print(f"APK_ADJACENT_PAIR_METHOD_COUNT={pair_method_count}")
+          print(f"EXACT_LITERAL_AND_PAIR_METHOD_COUNT={len(pair_rows)}")
+          print(f"VIDEO_INFORMATION_TIME_HOOK_MATCHER_RESULT={result}")
+          PY
+          test -s video-information-time-hook-audit/time-hook-dex-audit.json
+          test -s video-information-time-hook-audit/time-hook-dex-audit.md
+          echo "VIDEO_INFORMATION_TIME_HOOK_DEX_AUDIT=COMPLETE_REPORT_ONLY"
+
+      - name: Audit playbackSpeedClassMethod in stock DEX
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/audit_video_information_playback_speed_fingerprint.py
+          python3 tools/audit_video_information_playback_speed_fingerprint.py \
+            --decoded-root "$RUNNER_TEMP/youtube-21.39.525-decoded" \
+            --output-dir video-information-time-hook-audit
+          test -s video-information-time-hook-audit/playback-speed-class-fingerprint-audit.json
+          test -s video-information-time-hook-audit/playback-speed-class-fingerprint-audit.md
+          echo "VIDEO_INFORMATION_PLAYBACK_SPEED_DEX_AUDIT=COMPLETE_REPORT_ONLY"
+
+      - name: Upload report-only DEX evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YouTube-21.39.525-VideoInformation-Followup-Fingerprint-Audit
+          path: video-information-time-hook-audit/
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 7
