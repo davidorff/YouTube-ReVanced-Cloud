@@ -525,5 +525,55 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
             self.assertEqual(rows[0]["implementation_count"], 1)
             self.assertTrue(any("return-wide v0" in line for line in rows[0]["implementations"][0]["snippet"]))
 
+
+    def test_video_length_context_tracks_long_result_and_larco_field_access(self):
+        seekbar = audit.Method(
+            owner="Ljol;",
+            path="smali/jol.smali",
+            declaration=".method protected final gX()V",
+            flags="protected final",
+            name="gX",
+            descriptor="()V",
+            lines=[
+                ".method protected final gX()V",
+                "    invoke-virtual {v0}, Larcm;->m()J",
+                "    move-result-wide v4",
+                "    add-long/2addr v4, v6",
+                "    iget-wide v8, v1, Larco;->a:J",
+                "    cmp-long v2, v4, v8",
+                "    return-void",
+                ".end method",
+            ],
+        )
+        other = audit.Method(
+            owner="Lexample/Updater;",
+            path="smali/example/Updater.smali",
+            declaration=".method public final setTimeline(J)V",
+            flags="public final",
+            name="setTimeline",
+            descriptor="(J)V",
+            lines=[
+                ".method public final setTimeline(J)V",
+                "    iput-wide p1, p0, Larco;->a:J",
+                "    return-void",
+                ".end method",
+            ],
+        )
+        report = audit.find_video_length_context_report(
+            [seekbar, other], Path("/nonexistent")
+        )
+        self.assertEqual(report["seekbar_owner_method_count"], 1)
+        self.assertEqual(report["seekbar_methods_with_traced_calls"][seekbar.declaration], 1)
+        call = report["relevant_call_sites"][0]
+        self.assertEqual(call["target"], "Larcm;->m()J")
+        self.assertEqual(call["result_instruction"], "move-result-wide v4")
+        self.assertEqual(call["result_register"], "v4")
+        self.assertIn("add-long/2addr v4, v6", call["result_register_uses"])
+        field = next(row for row in report["larco_field_usage"] if row["field"] == "a")
+        self.assertEqual(field["read_count"], 1)
+        self.assertEqual(field["write_count"], 1)
+        self.assertEqual(len(field["samples"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
