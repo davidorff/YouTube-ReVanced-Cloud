@@ -191,7 +191,7 @@ def merge_resources(*sources: dict[str, dict[str, str]]) -> dict[str, dict[str, 
 
 
 def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> list[str]:
-    """Identify methods that closely satisfy specific pinned upstream fingerprint predicates."""
+    """Find methods that satisfy a substantial part of the pinned upstream matcher predicates."""
     body = method.text
     desc = method.descriptor
     flags = set(method.flags.split())
@@ -235,6 +235,10 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
     ):
         labels.append("Playback speed / serverSideMaxSpeedFeatureFlagMethod")
 
+    unavailable_message_id = resource_ids.get("varispeed_unavailable_message")
+    if unavailable_message_id and unavailable_message_id in body:
+        labels.append("Playback speed / showOldPlaybackSpeedMenu resource anchor")
+
     if (
         method.name == "run"
         and {"public", "final"}.issubset(flags)
@@ -246,7 +250,7 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
     ):
         labels.append("Playback speed / getTapAndHoldSpeedMethodMatch")
 
-    # Video quality: high-confidence resource and player-format anchors.
+    # Video quality: high-confidence resource, format and menu anchors.
     if method.name == "toString" and desc == "()Ljava/lang/String;" and "currentVideoFormat=" in body:
         labels.append("Video quality / currentVideoFormatToStringMethod")
 
@@ -259,15 +263,27 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
             labels.append("Video quality / videoQualityMenuOptionsMethodMatch resource anchor")
 
     quality_title_id = resource_ids.get("video_quality_bottom_sheet_list_fragment_title")
-    if quality_title_id and quality_title_id in body and "public" in flags and "final" in flags:
+    if quality_title_id and quality_title_id in body and {"public", "final"}.issubset(flags):
         labels.append("Video quality / videoQualityMenuViewInflateMethodMatch resource anchor")
+
+    # Shared video quality changed hook.
+    if (
+        {"public", "final"}.issubset(flags)
+        and desc.startswith("(L")
+        and desc.endswith(")L")
+        and "check-cast" in body
+        and "if-ne" in body
+        and "new-instance" in body
+        and "iget" in body
+    ):
+        labels.append("Video quality / videoQualityChangedMethodMatch structural candidate")
 
     # Seekbar: tap-to-seek and slide-to-seek fingerprints.
     if (
         method.name == "onTouchEvent"
         and {"public", "final"}.issubset(flags)
         and desc == "(Landroid/view/MotionEvent;)Z"
-        and "0x7fffffff" in body
+        and ("0x7fffffff" in body or "2147483647" in body)
         and "Landroid/graphics/Point;-><init>(II)V" in body
         and "Lj$/util/Optional;->of(Ljava/lang/Object;)Lj$/util/Optional;" in body
         and "Lj$/util/Optional;" in body
@@ -278,43 +294,56 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
     if (
         {"private", "final"}.issubset(flags)
         and desc == "(Landroid/view/View;F)V"
-        and "67108864" in body or (
-            {"private", "final"}.issubset(flags)
-            and desc == "(Landroid/view/View;F)V"
-            and "0x4000000" in body
-        )
+        and ("67108864" in body or "0x4000000" in body)
+        and all(token in body for token in ("invoke-virtual", "move-result", "if-eqz", "goto/16"))
     ):
-        if all(token in body for token in ("invoke-virtual", "move-result", "if-eqz", "goto/16")):
-            labels.append("Seekbar / slideToSeekMethodMatch")
+        labels.append("Seekbar / slideToSeekMethodMatch")
 
     legacy_fast_forward_hex = hex(45411330)
-    if method.return_type if False else False:
-        pass
-    if desc == "()Z" and ("move-result" in body) and (legacy_fast_forward_hex in body or "45411330" in body):
+    if (
+        desc == "()Z"
+        and "move-result" in body
+        and (legacy_fast_forward_hex in body or "45411330" in body)
+    ):
         labels.append("Seekbar / disableFastForwardLegacyMethodMatch")
 
-    if "NextGenWatchLayout" in method.owner and desc == "()Z" and all(token in body for token in ("if-eqz", "invoke-virtual", "move-result")) and len(method.lines) > 30:
+    if (
+        "NextGenWatchLayout" in method.owner
+        and {"public", "final"}.issubset(flags)
+        and desc == "()Z"
+        and all(token in body for token in ("if-eqz", "invoke-virtual", "move-result"))
+        and len(method.lines) > 30
+    ):
         labels.append("Seekbar / disableFastForwardGestureMethodMatch candidate")
 
-    if desc == "()Z" and (hex(45691569) in body or "45691569" in body):
+    if (
+        {"public", "final"}.issubset(flags)
+        and desc == "()Z"
+        and (hex(45691569) in body or "45691569" in body)
+    ):
         labels.append("Seekbar / fullscreenLargeSeekbarFeatureFlagMethodMatch")
 
-    if method.return_type if False else False:
-        pass
     if "timed_markers_width" in body and desc.endswith(")V"):
         labels.append("Seekbar / seekbarMethod")
 
-    # Theme: exact Litho path/paint same-owner sequence and seekbar resources.
+    # Theme: exact Litho path/paint same-owner sequence.
     if (
         method.name == "onBoundsChange"
         and {"protected", "final"}.issubset(flags)
         and desc == "(Landroid/graphics/Rect;)V"
-        and re.search(r"iput-object\s+[^,]+,\s*[^,]+,\s*" + re.escape(method.owner) + r"->[^:]+:Landroid/graphics/Path;", body)
-        and re.search(r"iget-object\s+[^,]+,\s*[^,]+,\s*" + re.escape(method.owner) + r"->[^:]+:Landroid/graphics/Paint;", body)
+        and re.search(
+            r"iput-object\s+[^,]+,\s*[^,]+,\s*" + re.escape(method.owner) + r"->[^:]+:Landroid/graphics/Path;",
+            body,
+        )
+        and re.search(
+            r"iget-object\s+[^,]+,\s*[^,]+,\s*" + re.escape(method.owner) + r"->[^:]+:Landroid/graphics/Paint;",
+            body,
+        )
         and "Landroid/graphics/Paint;->setColor(I)V" in body
     ):
         labels.append("Theme / lithoOnBoundsChangeMethodMatch")
 
+    # Seekbar color resource anchors, kept separate from Video quality resources.
     for name in (
         "inline_time_bar_played_not_highlighted_color",
         "inline_time_bar_colorized_bar_played_color_dark",
@@ -327,6 +356,12 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
         if rid and rid in body:
             labels.append("Theme / SeekbarColorPatch resource " + name)
 
+    if (
+        {"public", "static"}.issubset(flags)
+        and desc == "(FFFF[IF)Landroid/graphics/LinearGradient;"
+        and "Landroid/graphics/LinearGradient;" in body
+    ):
+        labels.append("Theme / lithoLinearGradientMethod")
     return labels
 
 
@@ -480,6 +515,7 @@ def main() -> int:
         "SHA-256: " + actual_hash,
         "Parsed smali methods: " + str(method_count),
         "Public resources: " + str(report["public_resource_count"]),
+        "R-class resource identifiers: " + str(report["r_class_resource_count"]),
         "",
         "Candidate discovery only. This report does not prove patch compatibility or runtime correctness.",
         "",
