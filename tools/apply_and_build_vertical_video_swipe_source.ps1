@@ -675,7 +675,6 @@ internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethod
     if ((Get-Hash $rvpCopy) -ne $rvpHash) { throw 'Copied RVP SHA-256 mismatch.' }
 
     Write-Log '=== SOURCE BUILD VERIFICATION ==='
-    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
     Write-Log "RVP_SOURCE=$($selectedRvp.FullName)"
     Write-Log "RVP_COPY=$rvpCopy"
     Write-Log "RVP_SHA256=$rvpHash"
@@ -966,8 +965,6 @@ internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethod
 
     Write-Log '=== FINAL APK BUILD VERIFICATION ==='
     Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
-    Write-Log 'YOUTUBE_APK_PATCHED=True'
-    Write-Log 'YOUTUBE_APK_SIGNED=True'
     if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
         if ($videoInformationTimeHookInvokeCount -lt 1) {
             throw 'Decoded APK is missing the VideoInformation.setVideoTime(J)V invocation.'
@@ -1030,6 +1027,9 @@ internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethod
         Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
     }
 
+    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
+    Write-Log 'YOUTUBE_APK_PATCHED=True'
+    Write-Log 'YOUTUBE_APK_SIGNED=True'
     Write-Log "APK_PATH=$outApk"
     Write-Log "APK_SHA256=$apkHash"
     Write-Log "APK_SIZE=$($apkInfo.Length)"
