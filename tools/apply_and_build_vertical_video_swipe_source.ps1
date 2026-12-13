@@ -34,6 +34,7 @@ $RelativeSharedSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared
 $RelativeVideoIdFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/videoid/Fingerprints.kt'
 $RelativeVideoInformationPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt'
 $RelativeVideoInformationMatcherSmokePatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationMatcherSmokePatch.kt'
+$RelativeVideoInformationFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt'
 $RelativeYoutubeSpoof = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt'
 $RelativeSwipeControls = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/swipecontrols/SwipeControlsPatch.kt'
 $RelativeSwipeHostActivity = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/SwipeControlsHostActivity.kt'
@@ -142,7 +143,7 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
         $sourceHash = Get-Hash $source
         $destinationHash = Get-Hash $destination
         if ($sourceHash -ne $destinationHash) {
-            if ($DestinationRelative -notin @($RelativeController, $RelativePatch, $RelativeVideoInformationPatch, $RelativeVideoInformationMatcherSmokePatch)) {
+            if ($DestinationRelative -notin @($RelativeController, $RelativePatch, $RelativeVideoInformationPatch, $RelativeVideoInformationMatcherSmokePatch, $RelativeVideoInformationFingerprints)) {
                 throw "Refusing to overwrite a differing existing source file: $destination"
             }
             Copy-Item -LiteralPath $source -Destination $destination -Force
@@ -190,7 +191,7 @@ try {
     }
 
     $expectedUserPaths = @($RelativeAutoCaptions, $RelativeFingerprints, $RelativeSettingsPatch)
-    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
+    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,$RelativeVideoInformationFingerprints,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
     $statusPaths = @()
     foreach ($entry in $statusLines) {
         if ($entry.Length -lt 4) { throw "Unexpected git status entry: $entry" }
@@ -288,6 +289,27 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckPatch.kt' $RelativeGmsCompliancePatch
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt' $RelativeVideoInformationPatch
     if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
+        # YouTube 21.39.525 changed only the logger format literal in
+        # LocalDirector.broadcastCurrentProgress. Keep the original exact
+        # INVOKE_DIRECT_RANGE -> IGET_OBJECT opcode sequence; update only the
+        # literal so CompositeMatch still anchors to one proven method.
+        Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt' $RelativeVideoInformationFingerprints
+        $timeFingerprintPath = Join-Path $PortRoot $RelativeVideoInformationFingerprints
+        $timeFingerprintText = [IO.File]::ReadAllText($timeFingerprintPath)
+        $expectedTimeFingerprint = @'
+internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodMatch by
+composingFirstMethod("Media progress reported outside media playback: %s") {
+    opcodes(
+        Opcode.INVOKE_DIRECT_RANGE,
+        Opcode.IGET_OBJECT,
+    )
+}
+'@
+        if (-not $timeFingerprintText.Contains($expectedTimeFingerprint) -or
+            ([regex]::Matches($timeFingerprintText, 'playerControllerSetTimeReferenceMethodMatch')).Count -ne 1) {
+            throw 'YouTube 21.39.525 time-hook fingerprint does not preserve the exact target literal and opcode pair.'
+        }
+        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_FINGERPRINT_SOURCE_VERIFIED=True'
         Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationMatcherSmokePatch.kt' $RelativeVideoInformationMatcherSmokePatch
         Write-Log 'VIDEO_INFORMATION_MATCHER_SMOKE_SOURCE_COPIED=True'
     }
