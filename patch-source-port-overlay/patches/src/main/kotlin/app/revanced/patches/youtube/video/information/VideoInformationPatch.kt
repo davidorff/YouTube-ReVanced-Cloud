@@ -346,15 +346,24 @@ val videoInformationPatch = bytecodePatch(
         }
 
         playbackSpeedClassMethod.apply {
-            val index = indexOfFirstInstructionOrThrow(Opcode.RETURN_OBJECT)
-            val register = getInstruction<OneRegisterInstruction>(index).registerA
             val playbackSpeedClass = this.returnType
-
-            // Set playback speed class.
-            addInstructionsAtControlFlowLabel(
-                index,
-                "sput-object v$register, $EXTENSION_CLASS_DESCRIPTOR->playbackSpeedClass:$playbackSpeedClass",
-            )
+            val returnObjectIndices = instructions.mapIndexedNotNull { index, instruction ->
+                index.takeIf { instruction.opcode == Opcode.RETURN_OBJECT }
+            }
+            // Lqjf.aW has two validated return paths: existing fragment and new fragment.
+            // Patch both; selecting only the first would miss the newly created menu instance.
+            if (returnObjectIndices.size != 2) {
+                throw PatchException(
+                    "Expected exactly two Lqjf playback-speed factory return paths, found ${returnObjectIndices.size}.",
+                )
+            }
+            returnObjectIndices.asReversed().forEach { index ->
+                val register = getInstruction<OneRegisterInstruction>(index).registerA
+                addInstructionsAtControlFlowLabel(
+                    index,
+                    "sput-object v$register, $EXTENSION_CLASS_DESCRIPTOR->playbackSpeedClass:$playbackSpeedClass",
+                )
+            }
 
             val smaliInstructions =
                 """
