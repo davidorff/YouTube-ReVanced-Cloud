@@ -1220,38 +1220,25 @@ internal fun ClassDef.getVideoIdMethodMatch() = firstMethodComposite {
 '@
 $newVideoIdMethodMatch = @'
 context(_: BytecodePatchContext)
-internal fun ClassDef.getVideoIdMethodMatch() = if (is_21_08_or_greater) {
-    // Target 21.39.525 stores the active video ID in Larca.g before the
-    // associated metadata map is updated. Match the ID-producing call itself.
-    firstMethodComposite {
-        name("j")
-        accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
-        returnType("V")
-        parameterTypes("Laqmi;")
-        instructions(
-            allOf(
-                Opcode.INVOKE_INTERFACE(),
-                method { toString() == "Laknl;->M()Ljava/lang/String;" },
-            ),
-            after(Opcode.MOVE_RESULT_OBJECT()), // Current video ID register.
-            after(Opcode.IPUT_OBJECT()), // Stores current ID to Larca.g.
-            after(Opcode.RETURN_VOID()),
-        )
-        custom {
-            immutableClassDef.type == "Larca;" && immutableClassDef.methods.count() == 26
-        }
-    }
-} else {
-    firstMethodComposite {
-        accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
-        returnType("V")
-        parameterTypes("L")
-        instructions(
-            allOf(Opcode.INVOKE_INTERFACE(), method { returnType == "Ljava/lang/String;" }),
-            after(Opcode.MOVE_RESULT_OBJECT()), // videoId
-            afterAtMost(6, method { toString() == "Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" }),
-            after(Opcode.RETURN_VOID())
-        )
+internal fun ClassDef.getVideoIdMethodMatch() = firstMethodComposite {
+    // This recovery RVP is pinned exclusively to YouTube 21.39.525.
+    // Do not route through the Play-services-derived version flag: it is not
+    // a reliable proxy for this app's target version.
+    name("j")
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("V")
+    parameterTypes("Laqmi;")
+    instructions(
+        allOf(
+            Opcode.INVOKE_INTERFACE(),
+            method { toString() == "Laknl;->M()Ljava/lang/String;" },
+        ),
+        after(Opcode.MOVE_RESULT_OBJECT()), // Current video ID register.
+        after(Opcode.IPUT_OBJECT()), // Stores current ID to Larca.g.
+        after(Opcode.RETURN_VOID()),
+    )
+    custom {
+        immutableClassDef.type == "Larca;" && immutableClassDef.methods.count() == 26
     }
 }
 '@
@@ -1271,37 +1258,31 @@ internal val BytecodePatchContext.videoIdParentMethodMatch by composingFirstMeth
 '@
 $newVideoIdParentMethodMatch = @'
 internal val BytecodePatchContext.videoIdParentMethodMatch by composingFirstMethod {
-    if (is_21_08_or_greater) {
-        // Exact parent class and signature observed in the pinned 21.39.525 DEX.
-        // This avoids relying on the old wide-literal matcher for the new target.
-        definingClass("Larca;")
-        name("p")
-        accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
-        returnType("[L")
-        parameterTypes("Larst;")
-        custom {
-            immutableClassDef.type == "Larca;" && immutableClassDef.methods.count() == 26
-        }
-    } else {
-        accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
-        returnType("[L")
-        parameterTypes("L")
-        instructions(
-            524288L(),
-        )
+    // Exact method observed in the pinned YouTube 21.39.525 DEX:
+    // Larca;->p(Larst;)[Lbtqh;.
+    // This RVP is built only against that pinned target, so use the exact
+    // fingerprint directly rather than a Play-services-derived version gate.
+    definingClass("Larca;")
+    name("p")
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("[L")
+    parameterTypes("Larst;")
+    custom {
+        immutableClassDef.type == "Larca;" && immutableClassDef.methods.count() == 26
     }
 }
 '@
 if (-not $videoIdFingerprintsText.Contains($newVideoIdParentMethodMatch)) {
     $videoIdFingerprintsText = Replace-ExactlyOnce $videoIdFingerprintsText $oldVideoIdParentMethodMatch $newVideoIdParentMethodMatch 'Port target Video ID parent fingerprint'
 }
-foreach ($marker in @('is_21_08_or_greater','name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26','name("p")','definingClass("Larca;")','parameterTypes("Larst;")')) {
+foreach ($marker in @('name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26','name("p")','definingClass("Larca;")','parameterTypes("Larst;")')) {
     if (-not $videoIdFingerprintsText.Contains($marker)) { throw "Target Video ID source marker missing: $marker" }
 }
 Write-Utf8NoBom $videoIdFingerprintsPath $videoIdFingerprintsText
 Add-Report "VIDEO_ID_FINGERPRINT_SOURCE=$relativeVideoIdFingerprints"
 Add-Report "VIDEO_ID_FINGERPRINT_SOURCE_SHA256=$(Get-Hash $videoIdFingerprintsPath)"
 Add-Report 'VIDEO_ID_CURRENT_METHOD_TARGET_PORTED=True'
+Add-Report 'VIDEO_ID_TARGET_PINNED_MATCHERS_UNGATED=True'
 Add-Report 'VIDEO_ID_BACKGROUND_METHOD_UPSTREAM_MATCHER_PRESERVED=True'
 
 $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=all')
@@ -1333,7 +1314,7 @@ if ($ValidateOnly) {
     }
     Add-Report 'LITHO_UPB_TARGET_OPTIONAL_SOURCE_CHECK=PASS'
     $validatedVideoIdFingerprintsText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeVideoIdFingerprints))
-    foreach ($marker in @('is_21_08_or_greater','name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26','name("p")','definingClass("Larca;")','parameterTypes("Larst;")')) {
+    foreach ($marker in @('name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26','name("p")','definingClass("Larca;")','parameterTypes("Larst;")')) {
         if (-not $validatedVideoIdFingerprintsText.Contains($marker)) { throw "ValidateOnly: target Video ID fingerprint marker missing: $marker" }
     }
     Add-Report 'VIDEO_ID_CURRENT_METHOD_TARGET_SOURCE_CHECK=PASS'
