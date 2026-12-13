@@ -321,7 +321,7 @@ internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethod
     returnType("Lqjf;")
     parameterTypes("Lcf;", "Ljava/lang/String;")
     // RETURN_OBJECT occurs inside this factory, not at its first instruction.
-    instructions(Opcode.RETURN_OBJECT)
+    instructions(Opcode.RETURN_OBJECT())
     custom {
         immutableClassDef.type == "Lqjf;" &&
             immutableClassDef.methods.count() == 8 &&
@@ -964,7 +964,6 @@ internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethod
     Write-Log 'VERTICAL_SWIPE_EXTENSION_BYTECODE=VERIFIED'
 
     Write-Log '=== FINAL APK BUILD VERIFICATION ==='
-    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
     if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
         if ($videoInformationTimeHookInvokeCount -lt 1) {
             throw 'Decoded APK is missing the VideoInformation.setVideoTime(J)V invocation.'
