@@ -413,7 +413,7 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         targets = {row["target"]: row for row in result["referenced_method_definitions"]}
         self.assertEqual(targets["Lexample/Base;->hb()J"]["definition_count"], 1)
         self.assertEqual(targets["Lexample/Base;->isReady()Z"]["definition_count"], 1)
-        self.assertIn("return-wide v0", targets["Lexample/Base;->hb()J"]["definitions"][0]["snippet"])
+        self.assertTrue(any("return-wide v0" in line for line in targets["Lexample/Base;->hb()J"]["definitions"][0]["snippet"]))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
