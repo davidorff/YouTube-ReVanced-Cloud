@@ -326,6 +326,61 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
     ):
         labels.append("Player response / playerParameterBuilderMethod 20.46+")
 
+    # Target-specific current-video ID path in YouTube 21.39.525.
+    # Larca.j receives Laqmi, extracts Laknl.M() as the current ID, stores it
+    # in Larca.g, and passes it to Larca.q(String, Lasdb) for keyed metadata.
+    target_current_video_id_sequence = False
+    for i, line in enumerate(instructions):
+        if "Laknl;->M()Ljava/lang/String;" not in line or not line.startswith("invoke-interface"):
+            continue
+        if i + 2 < len(instructions):
+            target_current_video_id_sequence = (
+                instructions[i + 1].startswith("move-result-object")
+                and instructions[i + 2].startswith("iput-object")
+                and "Larca;->g:Ljava/lang/String;" in instructions[i + 2]
+            )
+            if target_current_video_id_sequence:
+                break
+    if (
+        method.owner == "Larca;"
+        and method.name == "j"
+        and desc == "(Laqmi;)V"
+        and {"public", "final"}.issubset(flags)
+        and target_current_video_id_sequence
+        and "Lar ca;->q(Ljava/lang/String;Lasdb;)V" not in body
+        and "Larca;->q(Ljava/lang/String;Lasdb;)V" in body
+    ):
+        labels.append("Video ID / getVideoIdMethodMatch 21.39.525 current-ID state")
+
+    # Target-specific background-play ID path. This is the strict ordered
+    # instruction chain expected by the upstream background matcher.
+    if (
+        method.owner == "Ljmo;"
+        and method.name == "h"
+        and desc == "(Laqmi;)V"
+        and {"public", "final", "declared-synchronized"}.issubset(flags)
+    ):
+        background_tokens = (
+            "invoke-interface", "move-result-object", "iput-object",
+            "monitor-exit", "return-void", "monitor-exit", "return-void",
+        )
+        positions = []
+        cursor = 0
+        for token in background_tokens:
+            found = next((i for i in range(cursor, len(instructions))
+                          if instructions[i].startswith(token)), -1)
+            if found < 0:
+                positions = []
+                break
+            positions.append(found)
+            cursor = found + 1
+        if (
+            positions
+            and "Laknl;->M()Ljava/lang/String;" in instructions[positions[0]]
+            and "Ljmo;->h:Ljava/lang/String;" in instructions[positions[2]]
+        ):
+            labels.append("Video ID / videoIdBackgroundPlayMethodMatch 21.39.525")
+
     # Playback speed: official custom speed array generator and limiter.
     if (
         {"public", "static"}.issubset(flags)

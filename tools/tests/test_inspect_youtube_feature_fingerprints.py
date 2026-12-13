@@ -201,6 +201,52 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         labels = audit.exact_fingerprint_labels(method, {})
         self.assertIn("Video ID / getVideoIdMethodMatch", labels)
 
+    def test_video_id_target_current_state_method_fingerprint(self):
+        method = audit.Method(
+            owner="Larca;",
+            path="smali_classes2/arca.smali",
+            declaration=".method public final j(Laqmi;)V",
+            flags="public final",
+            name="j",
+            descriptor="(Laqmi;)V",
+            lines=[
+                ".method public final j(Laqmi;)V",
+                "    invoke-interface {v0}, Laknl;->M()Ljava/lang/String;",
+                "    move-result-object v1",
+                "    iput-object v1, p0, Larca;->g:Ljava/lang/String;",
+                "    invoke-virtual {p0, v1, p2}, Larca;->q(Ljava/lang/String;Lasdb;)V",
+                "    return-void",
+                ".end method",
+            ],
+            class_method_count=26,
+        )
+        labels = audit.exact_fingerprint_labels(method, {})
+        self.assertIn("Video ID / getVideoIdMethodMatch 21.39.525 current-ID state", labels)
+
+    def test_video_id_target_background_method_fingerprint(self):
+        method = audit.Method(
+            owner="Ljmo;",
+            path="smali/jmo.smali",
+            declaration=".method public final declared-synchronized h(Laqmi;)V",
+            flags="public final declared-synchronized",
+            name="h",
+            descriptor="(Laqmi;)V",
+            lines=[
+                ".method public final declared-synchronized h(Laqmi;)V",
+                "    invoke-interface {p1}, Laknl;->M()Ljava/lang/String;",
+                "    move-result-object p1",
+                "    iput-object p1, p0, Ljmo;->h:Ljava/lang/String;",
+                "    monitor-exit p0",
+                "    return-void",
+                "    monitor-exit p0",
+                "    return-void",
+                ".end method",
+            ],
+            class_method_count=16,
+        )
+        labels = audit.exact_fingerprint_labels(method, {})
+        self.assertIn("Video ID / videoIdBackgroundPlayMethodMatch 21.39.525", labels)
+
     def test_player_parameter_builder_method_fingerprint(self):
         parameters = (
             "Ljava/lang/String;[BLjava/lang/String;Ljava/lang/String;IZI"
