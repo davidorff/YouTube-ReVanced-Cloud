@@ -160,6 +160,66 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
             self.assertEqual(resources["string"]["menu_item_playback_speed"], "0x7f120001")
 
 
+    def test_video_length_method_matcher_is_scoped_to_seekbar_parent_class(self):
+        parent = audit.Method(
+            owner="Lexample/Seekbar;",
+            path="smali/example/Seekbar.smali",
+            declaration=".method public final createSeekbar()V",
+            flags="public final",
+            name="createSeekbar",
+            descriptor="()V",
+            lines=[
+                ".method public final createSeekbar()V",
+                '    const-string v0, "timed_markers_width"',
+                "    return-void",
+                ".end method",
+            ],
+            class_method_count=3,
+        )
+        matched = audit.Method(
+            owner="Lexample/Seekbar;",
+            path="smali/example/Seekbar.smali",
+            declaration=".method public final updateVideoLength(J)V",
+            flags="public final",
+            name="updateVideoLength",
+            descriptor="(J)V",
+            lines=[
+                ".method public final updateVideoLength(J)V",
+                "    move-result-wide v0",
+                "    cmp-long v1, v0, v2",
+                "    if-lez v1, :cond_0",
+                "    iget-object v3, p0, Lexample/Seekbar;->a:Ljava/lang/Object;",
+                "    check-cast v3, Lexample/Length;",
+                "    invoke-virtual {v3}, Lexample/Length;->get()J",
+                "    move-result-wide v0",
+                "    goto :goto_0",
+                "    invoke-virtual {v3}, Lexample/Length;->getFallback()J",
+                "    move-result-wide v0",
+                "    const/4 v1, 0x0",
+                "    invoke-virtual {v3, v1}, Lexample/Length;->finish(I)V",
+                "    return-void",
+                ".end method",
+            ],
+            class_method_count=3,
+        )
+        unrelated = audit.Method(
+            owner="Lexample/Other;",
+            path="smali/example/Other.smali",
+            declaration=".method public final unrelated()V",
+            flags="public final",
+            name="unrelated",
+            descriptor="()V",
+            lines=matched.lines,
+            class_method_count=2,
+        )
+        report = audit.find_video_length_method_candidates([parent, matched, unrelated])
+        self.assertEqual(report["parent_owner_classes"], ["Lexample/Seekbar;"])
+        self.assertEqual(report["candidate_count"], 1)
+        self.assertEqual(
+            report["candidates_same_parent_owner"][0]["declaration"],
+            matched.declaration,
+        )
+
     def test_video_id_parent_method_fingerprint(self):
         method = audit.Method(
             owner="Lexample/PlayerResponse;",
