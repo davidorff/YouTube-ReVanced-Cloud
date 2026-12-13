@@ -1,0 +1,101 @@
+name: YouTube 21.39.525 - Feature DEX fingerprint audit
+
+on:
+  push:
+    branches:
+      - work/revanced-full-feature-ports-20261213
+    paths:
+      - .github/workflows/revanced-21.39.525-feature-dex-audit.yml
+      - tools/inspect_youtube_feature_fingerprints.py
+      - tools/tests/test_inspect_youtube_feature_fingerprints.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: revanced-21-39-525-feature-dex-audit
+  cancel-in-progress: false
+
+jobs:
+  inspect-stock-features:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout pinned feature-audit source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          architecture: x64
+
+      - name: Unit-test the candidate extractor
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/inspect_youtube_feature_fingerprints.py
+          python3 -m unittest discover -s tools/tests -p 'test_inspect_youtube_feature_fingerprints.py' -v
+          echo "FEATURE_DEX_AUDITOR_UNIT_TESTS=PASS"
+
+      - name: Download and verify pinned stock YouTube APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          asset_api="https://api.github.com/repos/davidorff/youtube-apk-compare/releases/assets/781462510"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/octet-stream" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$asset_api" -o "$RUNNER_TEMP/youtube-21.39.525-stock.apk"
+          actual="$(sha256sum "$RUNNER_TEMP/youtube-21.39.525-stock.apk" | cut -d ' ' -f1)"
+          expected="6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807"
+          echo "STOCK_APK_SHA256=$actual"
+          test "$actual" = "$expected"
+          echo "STOCK_APK_IDENTITY=YouTube-21.39.525-1561299928"
+          echo "STOCK_APK_HASH_VERIFICATION=PASS"
+
+      - name: Decode DEX and resources
+        shell: bash
+          run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/iBotPaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar" \
+            -o "$RUNNER_TEMP/apktool_2.11.1.jqr"
+          test "$(stat -c %s "$RUNNER_TEMP/apktool_2.11.1.jqr)" -gt 1000000
+          java -jar "$RUNNER_TEMP/apktool_2.11.1.jar" d -f \
+            -o "$RUNNER_TEMP/ported-decoded" \
+            "$RUNNER_TEMP/youtube-21.39.525-stock.apk"
+          find "$RUNNER_TEMP/ported-decoded" -maxdepth 1 -type d -name 'smali*' -print
+          test -f "$RUNNER_TEMP/ported-decoded/res/values/public.xml"
+          echo "FEATURE_DEX_AND_RESOURCES_DECODE=PASS"
+
+      - name: Extract feature fingerprint candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/feature-audit"
+          python3 tools/inspect_youtube_feature_fingerprints.py \
+            --decoded-root "$RUNNER_TEMP/ported-decoded" \
+            --stock-apk "$RUNNER_TEMP/youtube-21.39.525-stock.apk" \
+            --expected-stock-sha256 "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807" \
+            --output-dir "$RUNNER_TEMP/feature-audit"
+          test -s "$RUNNER_TEMP/feature-audit/youtube-feature-dex-candidates.json"
+          test -s "$RUNNER_TEMP/feature-audit/youtube-feature-dex-candidates.md"
+          echo "FEATURE_DEX_CANDIDATE_REPORT=PASS"
+
+      - name: Upload report-only audit artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YouTube-21.39.525-Feature-DEX-Audit-${{ github.run_id }}
+          path: ${{ runner.temp }}/feature-audit/
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 7
