@@ -36,6 +36,7 @@ FLAG_LITERALS = {
     45411330: "disable_fast_forward_legacy",
     45691569: "fullscreen_large_seekbar",
     45719140: "server_side_max_playback_speed",
+    45419603: "litho_converter_buffer_upb_feature",
 }
 
 @dataclass
@@ -326,6 +327,39 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
     if "timed_markers_width" in body and desc.endswith(")V"):
         labels.append("Seekbar / seekbarMethod")
 
+    # The official LithoFilterPatch requires this exact UPB converter feature flag.
+    litho_converter_flag = hex(45419603)
+    if desc.split(")", 1)[-1].startswith("L") and (
+        litho_converter_flag in body or "45419603" in body
+    ):
+        labels.append("Litho dependency / lithoConverterBufferUpbFeatureFlagMethodMatch")
+
+    if (
+        method.name == "toString"
+        and desc == "()Ljava/lang/String;"
+        and "ConversionContext{" in body
+        and "identifierProperty=" in body
+        and "widthConstraint=" in body
+        and "heightConstraint=" in body
+    ):
+        labels.append("Litho dependency / conversionContextToStringMethod")
+
+    if (
+        "LithoRVSLCBinder" in method.owner
+        and {"public", "constructor"}.issubset(flags)
+        and all(opcode in body for opcode in ("check-cast", "new-instance", "invoke-direct", "invoke-virtual"))
+    ):
+        labels.append("Playback speed dependency / recyclerViewTreeObserverMethodMatch")
+
+    if "Element missing correct type extension" in body or "Element missing type" in body:
+        labels.append("Litho dependency / componentCreateMethod candidate")
+
+    if "EmptyComponent" in body and desc.endswith(")V") is False:
+        labels.append("Litho dependency / emptyComponentMethod candidate")
+
+    if "primary_image" in body and "Ljava/lang/String;" in desc:
+        labels.append("Litho dependency / accessibilityIdMethodMatch candidate")
+
     # Theme: exact Litho path/paint same-owner sequence.
     if (
         method.name == "onBoundsChange"
@@ -426,6 +460,7 @@ def main() -> int:
     ]
     occurrences = {anchor: [] for anchor in literal_anchors}
     fingerprint_matches: dict[str, list[dict]] = {}
+    dependency_flag_candidates: list[dict] = []
     method_count = 0
     for method in parse_methods(args.decoded_root):
         method_count += 1
@@ -455,6 +490,16 @@ def main() -> int:
                 "snippet": method.lines[:180],
             }
             add_top_candidate(groups[group], row)
+        if hex(45419603) in body or "45419603" in body:
+            if method.descriptor.split(")", 1)[-1].startswith("L") and len(dependency_flag_candidates) < 30:
+                dependency_flag_candidates.append({
+                    "owner": method.owner,
+                    "path": method.path,
+                    "declaration": method.declaration,
+                    "descriptor": method.descriptor,
+                    "flags": method.flags,
+                    "snippet": method.lines[:240],
+                })
         labels = exact_fingerprint_labels(method, all_resource_ids)
         for label in labels:
             rows = fingerprint_matches.setdefault(label, [])
@@ -499,6 +544,13 @@ def main() -> int:
         "candidate_limit_per_group": 25,
         "groups": groups,
         "literal_occurrences": occurrences,
+        "dependency_flags": {
+            "litho_converter_buffer_upb": {
+                "decimal": 45419603,
+                "hex": hex(45419603),
+                "candidate_methods": dependency_flag_candidates,
+            }
+        },
         "interpretation": {
             "candidate_only": True,
             "not_compatibility_proof": True,
@@ -537,6 +589,16 @@ def main() -> int:
                 *item["snippet"],
                 "",
             ])
+    markdown.extend(["", "## Litho dependency flag candidates", ""])
+    for item in dependency_flag_candidates:
+        markdown.extend([
+            "### " + item["owner"] + " " + item["declaration"],
+            "File: " + item["path"],
+            *item["snippet"],
+            "",
+        ])
+    if not dependency_flag_candidates:
+        markdown.append("No method with the required Litho UPB flag literal and object return type was found.")
     for group, candidates in groups.items():
         markdown.extend(["", "## " + group, ""])
         if not candidates:
