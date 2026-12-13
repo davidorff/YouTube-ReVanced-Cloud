@@ -310,27 +310,27 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
             throw 'YouTube 21.39.525 time-hook fingerprint does not preserve the exact target literal and opcode pair.'
         }
         Write-Log 'VIDEO_INFORMATION_TIMEHOOK_FINGERPRINT_SOURCE_VERIFIED=True'
-        $expectedPlaybackSpeedFingerprint = @'
-internal val BytecodePatchContext.playbackSpeedClassMethod by gettingFirstMethodDeclaratively {
-    // YouTube 21.39.525 routes both the regular and Reel playback-rate menu
-    // through this shared BottomSheet factory. The menu identifier is passed
-    // to aW(Context, String), while the concrete returned class is Lqjf;.
-    definingClass("Lqjf;")
-    name("aW")
-    accessFlags(AccessFlags.PUBLIC, AccessFlags.STATIC)
-    returnType("Lqjf;")
-    parameterTypes("Lcf;", "Ljava/lang/String;")
-    // RETURN_OBJECT occurs inside this factory, not at its first instruction.
-    instructions(Opcode.RETURN_OBJECT())
-    custom {
-        immutableClassDef.type == "Lqjf;" &&
-            immutableClassDef.methods.count() == 8 &&
-            immutableClassDef.methods.any { it.name == "onItemClick" }
-    }
-}
-'@
-        if (-not $timeFingerprintText.Contains($expectedPlaybackSpeedFingerprint)) {
-            throw 'YouTube 21.39.525 playback-speed factory fingerprint source does not match the audited Lqjf factory.'
+        $videoInformationPatchPath = Join-Path $PortRoot $RelativeVideoInformationPatch
+        $videoInformationPatchText = [IO.File]::ReadAllText($videoInformationPatchPath)
+        foreach ($marker in @(
+            'val playbackSpeedFactoryClass = firstClassDef("Lqjf;")',
+            'val playbackSpeedFactoryCandidates = playbackSpeedFactoryClass.methods.filter',
+            'method.definingClass == "Lqjf;"',
+            '(method.accessFlags and AccessFlags.PUBLIC.value) != 0',
+            '(method.accessFlags and AccessFlags.STATIC.value) != 0',
+            'method.returnType == "Lqjf;"',
+            'method.parameterTypes == listOf("Lcf;", "Ljava/lang/String;")',
+            'playbackSpeedFactoryReturnObjectCount(method) == 2',
+            'playbackSpeedFactoryClassMethodCount == 8',
+            'playbackSpeedFactoryHasOnItemClick',
+            'playbackSpeedFactoryCandidatesMatching.size != 1',
+            'DEX candidate diagnostics',
+            'returnObjectIndices.size != 2',
+            'returnObjectIndices.asReversed().forEach'
+        )) {
+            if (-not $videoInformationPatchText.Contains($marker)) {
+                throw "Target playback-speed factory DEX resolver is missing required exact guard: $marker"
+            }
         }
         Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_SOURCE_VERIFIED=True'
         $videoInformationPatchPath = Join-Path $PortRoot $RelativeVideoInformationPatch
