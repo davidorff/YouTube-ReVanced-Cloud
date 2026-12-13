@@ -1036,7 +1036,10 @@ $preemptiveBasicAuthMarker = 'create<org.gradle.authentication.http.BasicAuthent
 if (-not $gradleSettingsText.Contains($preemptiveBasicAuthMarker)) {
     $oldGradleCredentials = '            credentials(PasswordCredentials::class)'
     $newGradleCredentials = @'
-            credentials(PasswordCredentials::class)
+            credentials {
+                username = System.getenv("ORG_GRADLE_PROJECT_githubPackagesUsername")
+                password = System.getenv("ORG_GRADLE_PROJECT_githubPackagesPassword")
+            }
             authentication {
                 create<org.gradle.authentication.http.BasicAuthentication>("basic")
             }
@@ -1045,9 +1048,15 @@ if (-not $gradleSettingsText.Contains($preemptiveBasicAuthMarker)) {
     Write-Utf8NoBom $gradleSettingsPath $gradleSettingsText
 }
 if (-not $gradleSettingsText.Contains($preemptiveBasicAuthMarker) -or
-    -not $gradleSettingsText.Contains('credentials(PasswordCredentials::class)')) {
-    throw 'GitHub Packages preemptive Basic authentication was not added to settings.gradle.kts.'
+    -not $gradleSettingsText.Contains('username = System.getenv("ORG_GRADLE_PROJECT_githubPackagesUsername")') -or
+    -not $gradleSettingsText.Contains('password = System.getenv("ORG_GRADLE_PROJECT_githubPackagesPassword")')) {
+    throw 'GitHub Packages explicit environment credentials/preemptive Basic authentication were not added to settings.gradle.kts.'
 }
+if ([string]::IsNullOrWhiteSpace($env:ORG_GRADLE_PROJECT_githubPackagesUsername) -or
+    [string]::IsNullOrWhiteSpace($env:ORG_GRADLE_PROJECT_githubPackagesPassword)) {
+    throw 'Gradle GitHub Packages username/password environment properties are missing.'
+}
+Add-Report 'GITHUB_PACKAGES_EXPLICIT_ENV_CREDENTIALS=VERIFIED'
 
 # Resolve the ReVanced settings plugin from its official GitHub Maven module,
 # bypassing the plugin-marker lookup that was receiving Maven Central HTTP 429.
@@ -1247,8 +1256,9 @@ if ($ValidateOnly) {
 
     $validatedSettingsText = [IO.File]::ReadAllText($gradleSettingsPath)
     if (-not $validatedSettingsText.Contains('create<org.gradle.authentication.http.BasicAuthentication>("basic")') -or
-        -not $validatedSettingsText.Contains('credentials(PasswordCredentials::class)')) {
-        throw 'ValidateOnly: GitHub Packages repository is missing preemptive Basic authentication.'
+        -not $validatedSettingsText.Contains('username = System.getenv("ORG_GRADLE_PROJECT_githubPackagesUsername")') -or
+        -not $validatedSettingsText.Contains('password = System.getenv("ORG_GRADLE_PROJECT_githubPackagesPassword")')) {
+        throw 'ValidateOnly: GitHub Packages repository is missing explicit environment credentials and preemptive Basic authentication.'
     }
     foreach ($marker in @(
         'useModule("app.revanced:revanced-patches-gradle-plugin:${requested.version}")',

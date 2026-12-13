@@ -233,9 +233,14 @@ try {
         throw 'Expected GitHub Packages settings.gradle.kts modification is missing.'
     }
     $gradleSettingsText = [IO.File]::ReadAllText($gradleSettingsPath)
-    if (-not $gradleSettingsText.Contains('credentials(PasswordCredentials::class)') -or
+    if (-not $gradleSettingsText.Contains('username = System.getenv("ORG_GRADLE_PROJECT_githubPackagesUsername")') -or
+        -not $gradleSettingsText.Contains('password = System.getenv("ORG_GRADLE_PROJECT_githubPackagesPassword")') -or
         -not $gradleSettingsText.Contains('create<org.gradle.authentication.http.BasicAuthentication>("basic")')) {
-        throw 'settings.gradle.kts does not contain the required GitHub Packages preemptive Basic authentication.'
+        throw 'settings.gradle.kts does not contain explicit GitHub Packages environment credentials and preemptive Basic authentication.'
+    }
+    if ([string]::IsNullOrWhiteSpace($env:ORG_GRADLE_PROJECT_githubPackagesUsername) -or
+        [string]::IsNullOrWhiteSpace($env:ORG_GRADLE_PROJECT_githubPackagesPassword)) {
+        throw 'Gradle GitHub Packages credentials are unavailable to the source build process.'
     }
     Write-Log 'GITHUB_PACKAGES_PREEMPTIVE_BASIC_AUTH_SOURCE_VERIFIED=True'
     foreach ($requiredUserPath in $expectedUserPaths) {

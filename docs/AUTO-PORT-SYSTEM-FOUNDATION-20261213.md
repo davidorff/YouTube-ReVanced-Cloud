@@ -58,3 +58,7 @@ The report-only stock DEX audit passed at Actions #9 / 49065182233. Candidate me
 
 ## Litho UPB target-specific compatibility
 The 21.39.525 stock DEX audit (Actions #11 / 49066849970; 293,860 smali methods) found no occurrence of flag literal 45419603 / 0x2b50c53. The source overlay conditionally applies only this optional flag override when the matcher exists. It does not disable the remaining Litho filtering hooks. The next independent Playback speed probe will identify any further target-specific dependencies.
+
+
+## GitHub Packages Gradle credential correction
+Actions #68 confirmed the preflight HTTP requests for the pinned ReVanced Gradle plugin POM and JAR both returned 200, while Gradle did not resolve the same module and fell through to Maven Central (429). The recovery script now writes explicit `System.getenv("ORG_GRADLE_PROJECT_githubPackagesUsername")` and `System.getenv("ORG_GRADLE_PROJECT_githubPackagesPassword")` assignments into the `githubPackages` repository credentials block, retains preemptive Basic authentication, and validates both variables before invoking Gradle. This separates package access from Gradle credential propagation.
