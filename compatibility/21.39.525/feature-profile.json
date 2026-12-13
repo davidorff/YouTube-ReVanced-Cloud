@@ -128,7 +128,7 @@
         "20.40.45"
       ],
       "target_action": "Port target method fingerprints and all dependent hooks; do not only append 21.39.525 to the compatibility list.",
-      "target_port_status": "parent_allowlist_ported_for_isolated_probe; dependent fingerprints and runtime behavior pending",
+      "target_port_status": "Playback speed parent allowlist ported; target Litho UPB flag 45419603 optionalized after full DEX audit; next isolated probe pending",
       "target_candidate_methods": [
         {
           "official_fingerprint": "speedArrayGeneratorMethodMatch",
@@ -161,7 +161,19 @@
           "method": "run()V",
           "audit_run_id": "49065182233"
         }
-      ]
+      ],
+      "target_dependency_audit": {
+        "actions_run_id": "49066849970",
+        "stock_apk_sha256": "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807",
+        "scanned_smali_methods": 293860,
+        "litho_converter_buffer_upb_flag": {
+          "literal_decimal": 45419603,
+          "literal_hex": "0x2b50c53",
+          "target_dex_occurrences": 0,
+          "official_matcher": "object-returning method containing literal 45419603",
+          "resolution": "source port skips only this absent optional flag override; remaining Litho hooks continue unchanged"
+        }
+      }
     },
     {
       "id": "video_quality",

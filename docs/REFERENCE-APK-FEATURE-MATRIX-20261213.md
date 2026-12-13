@@ -168,3 +168,7 @@ The 9947 `Spoof stream accepted` event proves step 3 only. It does **not** prove
 
 ## Target DEX evidence (Actions #9 / 49065182233)
 The pinned 21.39.525 stock APK audit matched official Playback speed fingerprint candidates: speed array generator `Laqkg.a(Laknl;)[Lbnkj;`, limiter `Laoga.x(FLaknb;)V`, menu handler `Lnun.c([Lbnkj;I)V`, server-side flag `Laotl.aU()Z`, tap-and-hold `Lobe.run()V`. Seekbar candidates include `Ljol.onTouchEvent(MotionEvent)` and `Lobh.b(View,F)`. These are structural candidates, not patch-application or runtime proof. Only Playback speed is being ported first.
+
+
+## Playback speed Litho dependency audit (Actions #11 / 49066849970)
+The pinned target DEX scan processed 293,860 smali methods and found zero occurrences of the official Litho UPB flag literal `45419603` (`0x2b50c53`). The target-specific source overlay therefore guards only this flag override as optional; all other Litho hooks remain enabled and must pass the subsequent independent patch probe.

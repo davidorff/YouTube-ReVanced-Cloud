@@ -193,9 +193,11 @@ Add-Report 'USER_RESOURCE_STRINGS_SNAPSHOT_RESTORED=True'
 # attempts; the user's original checkout remains untouched.
 $relativeAlternativeThumbnails = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt'
 $relativePlaybackSpeedGroupPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt'
+$relativeLithoFilterPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt'
 $portManagedTargets = @(
     $relativeAlternativeThumbnails,
     $relativePlaybackSpeedGroupPatch,
+    $relativeLithoFilterPatch,
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt',
@@ -1135,11 +1137,46 @@ Add-Report "PLAYBACK_SPEED_GROUP_PARENT_SOURCE_SHA256=$(Get-Hash $playbackSpeedP
 Add-Report 'PLAYBACK_SPEED_GROUP_PARENT_21_39_525_PORTED=True'
 Add-Report 'PLAYBACK_SPEED_GROUP_CHILD_FINGERPRINTS_NOT_FORCE_MODIFIED=True'
 
+$lithoFilterPatchPath = Join-Path $PortRoot $relativeLithoFilterPatch
+$lithoFilterPatchText = [IO.File]::ReadAllText($lithoFilterPatchPath)
+$oldLithoUpbBlock = @'
+        lithoConverterBufferUpbFeatureFlagMethodMatch.let {
+            // 20.22 the flag is still enabled in one location, but what it does is not known.
+            // Disable it anyway.
+            it.method.insertLiteralOverride(
+                it[0],
+                false,
+            )
+        }
+'@
+$newLithoUpbBlock = @'
+        // YouTube 21.39.525 no longer contains the UPB feature flag literal 45419603.
+        // The pinned stock DEX audit scanned all methods and found no matching instruction.
+        // Keep the override for older targets, but skip it when the target method is absent.
+        runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }.getOrNull()?.let {
+            it.method.insertLiteralOverride(
+                it[0],
+                false,
+            )
+        }
+'@
+if (-not $lithoFilterPatchText.Contains('runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }')) {
+    $lithoFilterPatchText = Replace-ExactlyOnce $lithoFilterPatchText $oldLithoUpbBlock $newLithoUpbBlock 'Make removed Litho UPB flag optional for 21.39.525'
+}
+foreach ($marker in @('45419603','runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }.getOrNull()?.let')) {
+    if (-not $lithoFilterPatchText.Contains($marker)) { throw "Target Litho optional-UPB source marker missing: $marker" }
+}
+Write-Utf8NoBom $lithoFilterPatchPath $lithoFilterPatchText
+Add-Report "LITHO_FILTER_PATCH_SOURCE=$relativeLithoFilterPatch"
+Add-Report "LITHO_FILTER_PATCH_SOURCE_SHA256=$(Get-Hash $lithoFilterPatchPath)"
+Add-Report 'LITHO_UPB_FLAG_45419603_OPTIONAL_FOR_TARGET=True'
+Add-Report 'LITHO_UPB_FLAG_45419603_TARGET_DEX_OCCURRENCES=0'
+
 $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=all')
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_BEGIN'
 Add-Report $sourceStatus
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_END'
-foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails,$relativePlaybackSpeedGroupPatch,$relativePlayerRoutes,$relativeSharedSpoofExtension,$relativeStreamingDataRequest,$relativeYoutubeSpoofExtension)) {
+foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails,$relativePlaybackSpeedGroupPatch,$relativeLithoFilterPatch,$relativePlayerRoutes,$relativeSharedSpoofExtension,$relativeStreamingDataRequest,$relativeYoutubeSpoofExtension)) {
     if (-not $sourceStatus.Contains($relative.Replace('\','/'))) {
         throw "Expected restored/ported source file is not dirty in isolated worktree: $relative"
     }
@@ -1158,6 +1195,11 @@ if ($ValidateOnly) {
         if (-not $validatedPlaybackSpeedPatchText.Contains($marker)) { throw "ValidateOnly: Playback speed group marker missing: $marker" }
     }
     Add-Report 'PLAYBACK_SPEED_GROUP_PARENT_SOURCE_CHECK=PASS'
+    $validatedLithoFilterPatchText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeLithoFilterPatch))
+    foreach ($marker in @('45419603','runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }.getOrNull()?.let')) {
+        if (-not $validatedLithoFilterPatchText.Contains($marker)) { throw "ValidateOnly: target Litho optional-UPB marker missing: $marker" }
+    }
+    Add-Report 'LITHO_UPB_TARGET_OPTIONAL_SOURCE_CHECK=PASS'
     $validatedFingerprintsText = [IO.File]::ReadAllText($fingerprintsPath)
     $validatedSpoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
     $validatedAlternativeThumbnailsText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeAlternativeThumbnails))
@@ -1403,6 +1445,7 @@ Add-Report "SOURCE_RVP_COPY_SHA256=$(Get-Hash $rvpCopy)"
 Add-Report 'SOURCE_RVP_COPY_VERIFIED=True'
 Add-Report 'OFFICIAL_VERTICAL_SWIPE_SOURCE_PRESERVED=True'
 Add-Report 'OFFICIAL_PLAYBACK_SPEED_GROUP_PARENT_PORTED=True'
+Add-Report 'LITHO_UPB_FLAG_45419603_OPTIONAL_FOR_TARGET=True'
 Add-Report 'OFFICIAL_GMSCORE_SOURCE_PATCH_PORTED=True'
 Add-Report 'ACCOUNT_CREDENTIAL_OPTIONAL_MATCH_PORTED=True'
 Add-Report 'DEVICE_INSTALL_OR_RUNTIME_TEST_PERFORMED=False'

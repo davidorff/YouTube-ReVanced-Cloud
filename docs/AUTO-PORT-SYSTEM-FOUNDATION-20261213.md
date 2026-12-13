@@ -54,3 +54,7 @@ A patch is complete only when its source, dependencies, resources, DEX injection
 
 ## Target DEX audit and port progress
 The report-only stock DEX audit passed at Actions #9 / 49065182233. Candidate method identities for the official Playback speed family are stored in `compatibility/21.39.525/feature-profile.json`. Only that parent group's compatibility declaration is being ported for isolated testing. Other capped feature groups remain pending. APK 9948 has been built; the next update versionCode floor is 1561299949.
+
+
+## Litho UPB target-specific compatibility
+The 21.39.525 stock DEX audit (Actions #11 / 49066849970; 293,860 smali methods) found no occurrence of flag literal 45419603 / 0x2b50c53. The source overlay conditionally applies only this optional flag override when the matcher exists. It does not disable the remaining Litho filtering hooks. The next independent Playback speed probe will identify any further target-specific dependencies.
