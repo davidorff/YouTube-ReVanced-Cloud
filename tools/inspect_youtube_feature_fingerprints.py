@@ -588,6 +588,75 @@ def add_top_candidate(rows: list[dict], candidate: dict, limit: int = 25) -> Non
         rows.pop()
 
 
+VIDEO_LENGTH_MATCHER_OPCODES = (
+    "move-result-wide", "cmp-long", "if-lez", "iget-object",
+    "check-cast", "invoke-virtual", "move-result-wide", "goto",
+    "invoke-virtual", "move-result-wide", "const/4", "invoke-virtual",
+)
+
+
+def instruction_opcodes(method: Method) -> list[tuple[str, int]]:
+    """Return executable smali opcodes and their source line indices."""
+    result = []
+    for line_index, line in enumerate(method.lines):
+        stripped = line.strip()
+        if not stripped or stripped.startswith((".", ":", "#")):
+            continue
+        opcode = stripped.split(None, 1)[0]
+        if re.fullmatch(r"[a-z][a-z0-9_/-]*", opcode):
+            result.append((opcode, line_index))
+    return result
+
+
+def find_video_length_method_candidates(methods: list[Method]) -> dict:
+    """Resolve the exact same-class method sequence used by VideoInformationPatch."""
+    parent_methods = [
+        method for method in methods
+        if "timed_markers_width" in method.text and method.descriptor.endswith(")V")
+    ]
+    owners = sorted({method.owner for method in parent_methods})
+    candidates = []
+    for method in methods:
+        if method.owner not in owners:
+            continue
+        opcodes = instruction_opcodes(method)
+        values = [opcode for opcode, _ in opcodes]
+        width = len(VIDEO_LENGTH_MATCHER_OPCODES)
+        for start in range(0, len(values) - width + 1):
+            if tuple(values[start:start + width]) != VIDEO_LENGTH_MATCHER_OPCODES:
+                continue
+            line_index = opcodes[start][1]
+            candidates.append({
+                "owner": method.owner,
+                "path": method.path,
+                "declaration": method.declaration,
+                "flags": method.flags,
+                "descriptor": method.descriptor,
+                "class_method_count": method.class_method_count,
+                "opcode_sequence_start_index": start,
+                "smali_source_line_index": line_index,
+                "snippet": method.lines[max(0, line_index - 5):line_index + 20],
+            })
+    return {
+        "upstream_parent_anchor": "timed_markers_width",
+        "upstream_child_opcode_sequence": list(VIDEO_LENGTH_MATCHER_OPCODES),
+        "parent_methods": [
+            {
+                "owner": method.owner,
+                "path": method.path,
+                "declaration": method.declaration,
+                "descriptor": method.descriptor,
+                "class_method_count": method.class_method_count,
+                "snippet": method.lines[:180],
+            }
+            for method in parent_methods
+        ],
+        "parent_owner_classes": owners,
+        "candidates_same_parent_owner": candidates,
+        "candidate_count": len(candidates),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--decoded-root", type=Path, required=True)
@@ -810,8 +879,11 @@ def main() -> int:
         for name, rid in sorted(values.items()):
             if name in wanted:
                 feature_resources.append({"type": rtype, "name": name, "id": rid})
+    video_length_method_candidates = find_video_length_method_candidates(
+        list(parse_methods(args.decoded_root))
+    )
     report = {
-        "report_schema_version": 1,
+        "report_schema_version": 2,
         "source_policy": "candidate discovery only; no automatic patch application",
         "official_patch_source": OFFICIAL_SOURCE,
         "stock_apk": args.stock_apk.name,
@@ -832,6 +904,7 @@ def main() -> int:
             ]
             for owner, methods in video_id_parent_owner_classes.items()
         },
+        "video_length_method_candidates": video_length_method_candidates,
         "candidate_limit_per_group": 25,
         "groups": groups,
         "literal_occurrences": occurrences,
@@ -907,7 +980,16 @@ def main() -> int:
                 + " :: " + call_site["instruction"]
             )
         markdown.append("")
-    markdown.extend(["", "## Litho dependency flag candidates", ""])
+    markdown.extend(["", "## Video length method candidates for VideoInformationPatch", ""])
+    markdown.append("Parent owners: " + ", ".join(video_length_method_candidates["parent_owner_classes"]))
+    markdown.append("Candidate count: " + str(video_length_method_candidates["candidate_count"]))
+    for item in video_length_method_candidates["parent_methods"]:
+        markdown.extend(["### Parent " + item["declaration"], *item["snippet"], ""])
+    for item in video_length_method_candidates["candidates_same_parent_owner"]:
+        markdown.extend(["### Candidate " + item["declaration"], *item["snippet"], ""])
+    if not video_length_method_candidates["candidates_same_parent_owner"]:
+        markdown.append("No same-owner method matched the complete 12-opcode sequence.")
+        markdown.extend(["", "## Litho dependency flag candidates", ""])
     for item in dependency_flag_candidates:
         markdown.extend([
             "### " + item["owner"] + " " + item["declaration"],
@@ -958,6 +1040,10 @@ def main() -> int:
         for row in candidates[:5]:
             print(group.upper() + "_CANDIDATE=" + row["owner"] + "|" + row["declaration"]
                   + "|score=" + str(row["score"]))
+    print("VIDEO_LENGTH_PARENT_OWNER_CLASSES=" + ",".join(video_length_method_candidates["parent_owner_classes"]))
+    print("VIDEO_LENGTH_METHOD_CANDIDATE_COUNT=" + str(video_length_method_candidates["candidate_count"]))
+    for item in video_length_method_candidates["candidates_same_parent_owner"]:
+        print("VIDEO_LENGTH_METHOD_CANDIDATE=" + item["owner"] + "|" + item["declaration"])
     print("FEATURE_DEX_AUDIT_RESULT=COMPLETE_CANDIDATES_ONLY")
     print("JSON_REPORT=" + str(json_path))
     print("MARKDOWN_REPORT=" + str(md_path))
