@@ -203,8 +203,9 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
 
     def test_player_parameter_builder_method_fingerprint(self):
         parameters = (
-            "Ljava/lang/String;[BLjava/lang/String;Ljava/lang/String;IZIL"
-            "Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;LZZZLj$/time/Duration;"
+            "Ljava/lang/String;[BLjava/lang/String;Ljava/lang/String;IZI"
+            "Lexample/PlayerParameters;Ljava/util/Set;Ljava/lang/String;"
+            "Ljava/lang/String;Lexample/PlayerState;ZZZLj$/time/Duration;"
         )
         method = audit.Method(
             owner="Lexample/PlayerResponseBuilder;",

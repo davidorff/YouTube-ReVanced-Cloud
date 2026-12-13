@@ -318,7 +318,11 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
     if (
         {"public", "final"}.issubset(flags)
         and desc.split(")", 1)[-1].startswith("L")
-        and parameters == player_parameter_builder_parameters
+        and len(parameters) == len(player_parameter_builder_parameters)
+        and all(
+            actual == expected if expected != "L" else actual.startswith("L")
+            for actual, expected in zip(parameters, player_parameter_builder_parameters)
+        )
     ):
         labels.append("Player response / playerParameterBuilderMethod 20.46+")
 
