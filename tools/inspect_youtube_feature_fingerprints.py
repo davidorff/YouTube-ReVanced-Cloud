@@ -668,7 +668,43 @@ def find_video_length_method_candidates(methods: list[Method]) -> dict:
                     for index in matched_instruction_indices
                 ],
                 "matched_smali_source_line_indices": source_indices,
-                "snippet": method.lines[: min(len(method.lines), 500)],
+                "matched_contexts": [
+                    {
+                        "pattern_index": pattern_index,
+                        "opcode": opcodes[instruction_index][0],
+                        "source_line_index": opcodes[instruction_index][1],
+                        "context": method.lines[
+                            max(0, opcodes[instruction_index][1] - 5):
+                            min(len(method.lines), opcodes[instruction_index][1] + 6)
+                        ],
+                    }
+                    for pattern_index, instruction_index in enumerate(matched_instruction_indices)
+                ],
+                "last_match_instruction_index": matched_instruction_indices[-1],
+                "injection_register_instruction_index": (
+                    matched_instruction_indices[-1] - 2
+                    if matched_instruction_indices[-1] >= 2 else None
+                ),
+                "injection_register_instruction": (
+                    method.lines[opcodes[matched_instruction_indices[-1] - 2][1]].strip()
+                    if matched_instruction_indices[-1] >= 2 else None
+                ),
+                "final_match_instruction_window": [
+                    {
+                        "instruction_index": index,
+                        "opcode": opcodes[index][0],
+                        "source_line_index": opcodes[index][1],
+                        "instruction": method.lines[opcodes[index][1]].strip(),
+                    }
+                    for index in range(
+                        max(0, matched_instruction_indices[-1] - 5),
+                        min(len(opcodes), matched_instruction_indices[-1] + 4),
+                    )
+                ],
+                "snippet": method.lines[
+                    max(0, opcodes[matched_instruction_indices[0]][1] - 8):
+                    min(len(method.lines), opcodes[matched_instruction_indices[-1]][1] + 12)
+                ],
             })
 
     near_matches.sort(

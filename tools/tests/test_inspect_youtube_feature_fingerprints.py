@@ -355,6 +355,54 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         self.assertIn("Video ID / videoIdBackgroundPlayMethodMatch", labels)
 
 
+    def test_video_length_near_match_reports_exact_injection_register_context(self):
+        parent = audit.Method(
+            owner="Lexample/Seekbar;",
+            path="smali/example/Seekbar.smali",
+            declaration=".method public final parent()V",
+            flags="public final",
+            name="parent",
+            descriptor="()V",
+            lines=[
+                ".method public final parent()V",
+                '    const-string v0, "timed_markers_width"',
+                "    return-void",
+                ".end method",
+            ],
+        )
+        child_lines = [
+            ".method public final duration()V",
+            "    move-result-wide v0",
+            "    cmp-long v1, v0, v2",
+            "    if-lez v1, :cond_0",
+            "    iget-object v3, p0, Lexample/Seekbar;->a:Ljava/lang/Object;",
+            "    check-cast v3, Lexample/Timeline;",
+            "    invoke-virtual {v3}, Lexample/Timeline;->a()J",
+            "    move-result-wide v0",
+            "    goto :goto_0",
+            "    invoke-virtual {v3}, Lexample/Timeline;->b()J",
+            "    move-result-wide v0",
+            "    const/4 v4, 0x1",
+            "    invoke-virtual {v3}, Lexample/Timeline;->c()J",
+            "    return-void",
+            ".end method",
+        ]
+        child = audit.Method(
+            owner="Lexample/Seekbar;",
+            path="smali/example/Seekbar.smali",
+            declaration=child_lines[0],
+            flags="public final",
+            name="duration",
+            descriptor="()V",
+            lines=child_lines,
+        )
+        report = audit.find_video_length_method_candidates([parent, child])
+        candidate = report["near_matches_same_parent_owner"][0]
+        self.assertEqual(candidate["matched_opcode_count"], 12)
+        self.assertEqual(candidate["injection_register_instruction"], "cmp-long v1, v0, v2")
+        self.assertEqual(len(candidate["matched_contexts"]), 12)
+        self.assertTrue(candidate["final_match_instruction_window"])
+
     def test_video_length_near_match_dependency_definitions_are_resolved(self):
         caller = audit.Method(
             owner="Lexample/Seekbar;",
