@@ -577,7 +577,7 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         report = audit.find_video_length_context_report(
             [seekbar, seekbar_long, other], Path("/nonexistent")
         )
-        self.assertEqual(report["seekbar_owner_method_count"], 1)
+        self.assertEqual(report["seekbar_owner_method_count"], 2)
         self.assertEqual(report["seekbar_methods_with_traced_calls"][seekbar.declaration], 1)
         call = report["relevant_call_sites"][0]
         self.assertEqual(call["target"], "Larcm;->m()J")
