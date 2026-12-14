@@ -767,7 +767,9 @@ $optionalRuntimeHooks = @{
     )
     'Enable debugging' = @(
         'EnableDebuggingPatch;->isBooleanFeatureFlagEnabled(ZJ)Z',
-        'EnableDebuggingPatch;->isStringFeatureFlagEnabled(Ljava/lang/String;JLjava/lang/String;)Ljava/lang/String;'
+        'EnableDebuggingPatch;->isStringFeatureFlagEnabled(Ljava/lang/String;JLjava/lang/String;)Ljava/lang/String;',
+        'EnableDebuggingPatch;->isLongFeatureFlagEnabled(JJJ)J',
+        'EnableDebuggingPatch;->isDoubleFeatureFlagEnabled(DJD)D'
     )
     'Spoof device dimensions' = @(
         'SpoofDeviceDimensionsPatch;->getMinHeightOrWidth(I)I',
@@ -817,7 +819,16 @@ $settingsMarkers = @(
     'revanced_alt_thumbnail_search',
     'revanced_alt_thumbnail_dearrow_api_url',
     'revanced_alt_thumbnail_stills_fast',
-    'revanced_alt_thumbnail_stills_time'
+    'revanced_alt_thumbnail_stills_time',
+    'revanced_gms_core_screen',
+    'revanced_gms_core_check_updates',
+    'revanced_gms_core_settings',
+    'revanced_spoof_video_streams_screen',
+    'revanced_spoof_video_streams',
+    'revanced_spoof_video_streams_client_type',
+    'revanced_spoof_video_streams_about',
+    'revanced_spoof_video_streams_av1',
+    'revanced_spoof_video_streams_stats_for_nerds'
 )
 $optionalSettingMarkers = @{
     # Match the exact top-level selector used by feature-profile.json and require
@@ -879,7 +890,7 @@ Add-Report "SETTINGS_MAIN_ACTIVITY=$mainActivityPath"
 Add-Report 'SWIPE_CONTROLS_HOST_BYTECODE=VERIFIED'
 Add-Report 'SWIPE_CONTROLS_CONFIGURATION_BYTECODE=VERIFIED'
 Add-Report 'SETTINGS_PREFERENCE_RESOURCES=VERIFIED'
-Add-Report 'SETTINGS_PREFERENCE_RESOURCES_COUNT=16'
+Add-Report ("SETTINGS_PREFERENCE_RESOURCES_COUNT=" + $settingsMarkers.Count)
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
 if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
