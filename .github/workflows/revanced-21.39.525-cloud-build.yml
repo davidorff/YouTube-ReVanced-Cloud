@@ -1,4 +1,4 @@
-name: YouTube ReVanced 21.39.525 - Cloud Ubuntu 24.04 build
+name: YouTube ReVanced 21.39.525 - Cloud Windows 2025 build
 
 on:
   push:
@@ -30,8 +30,8 @@ concurrency:
 
 jobs:
   build-and-verify:
-    # Standard GitHub-hosted Ubuntu 24.04 VM. No self-hosted runner or cache; verified outputs use a run artifact.
-    runs-on: ubuntu-24.04
+    # Standard GitHub-hosted Windows Server 2025 VM. No self-hosted runner or cache; verified outputs use a run artifact.
+    runs-on: windows-2025
     timeout-minutes: 120
     env:
       ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ github.actor }}
@@ -72,29 +72,27 @@ jobs:
 
 
       - name: Verify official ReVanced Gradle plugin package access
-        shell: bash
+        shell: pwsh
         env:
           GH_PACKAGES_USERNAME: ${{ github.actor }}
           GH_PACKAGES_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
         run: |
-          set -euo pipefail
-          base="https://maven.pkg.github.com/revanced/revanced-patches-gradle-plugin"
-          version="1.0.0-dev.10"
-          module="$base/app/revanced/revanced-patches-gradle-plugin/$version/revanced-patches-gradle-plugin-$version"
-          for suffix in pom jar; do
-            url="$module.$suffix"
-            status="$(curl --silent --show-error --location --retry 2 --retry-delay 2 \
-              --user "$GH_PACKAGES_USERNAME:$GH_PACKAGES_TOKEN" \
-              --output "$RUNNER_TEMP/revanced-gradle-plugin-$suffix" \
-              --write-out "%{http_code}" "$url")"
-            echo "REVANCED_GRADLE_PLUGIN_${suffix^^}_HTTP_STATUS=$status"
-            if [ "$status" != "200" ]; then
-              echo "REVANCED_GRADLE_PLUGIN_PACKAGE_ACCESS=FAILED"
-              exit 1
-            fi
-            test -s "$RUNNER_TEMP/revanced-gradle-plugin-$suffix"
-          done
-          echo "REVANCED_GRADLE_PLUGIN_PACKAGE_ACCESS=PASS"
+          $ErrorActionPreference = 'Stop'
+          $base = 'https://maven.pkg.github.com/revanced/revanced-patches-gradle-plugin'
+          $version = '1.0.0-dev.10'
+          $module = "$base/app/revanced/revanced-patches-gradle-plugin/$version/revanced-patches-gradle-plugin-$version"
+          $plainCredential = "$($env:GH_PACKAGES_USERNAME):$($env:GH_PACKAGES_TOKEN)"
+          $credential = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($plainCredential))
+          $headers = @{ Authorization = "Basic $credential" }
+          foreach ($suffix in @('pom','jar')) {
+            $target = Join-Path $env:RUNNER_TEMP "revanced-gradle-plugin-$suffix"
+            $response = Invoke-WebRequest -Uri "$module.$suffix" -Headers $headers -OutFile $target -PassThru
+            if ([int]$response.StatusCode -ne 200 -or -not (Test-Path -LiteralPath $target -PathType Leaf)) {
+              throw "ReVanced Gradle plugin package access failed for .$suffix"
+            }
+            Write-Host "REVANCED_GRADLE_PLUGIN_$($suffix.ToUpperInvariant())_HTTP_STATUS=$($response.StatusCode)"
+          }
+          Write-Host 'REVANCED_GRADLE_PLUGIN_PACKAGE_ACCESS=PASS'
 
       - name: Preflight migration inputs and create isolated RUNNER_TEMP directories
         shell: pwsh
@@ -186,9 +184,16 @@ jobs:
           if ($keyHash -ne $expectedKeyHash) {
             throw "Pinned signing keystore SHA-256 mismatch: $keyHash. The key was not used for signing."
           }
-          if (!(Test-Path -LiteralPath (Join-Path $env:JAVA_HOME "bin/java") -PathType Leaf)) {
+          $javaCandidates = if ($env:OS -eq 'Windows_NT') { @('bin/java.exe','bin/java') } else { @('bin/java','bin/java.exe') }
+          $javaExecutable = $null
+          foreach ($candidate in $javaCandidates) {
+            $candidatePath = Join-Path $env:JAVA_HOME $candidate
+            if (Test-Path -LiteralPath $candidatePath -PathType Leaf) { $javaExecutable = $candidatePath; break }
+          }
+          if (-not $javaExecutable) {
             throw "JDK 17 java is not available under JAVA_HOME=$env:JAVA_HOME"
           }
+          Write-Host "JAVA_EXECUTABLE=$javaExecutable"
           $androidSdk = $env:ANDROID_HOME
           if ([string]::IsNullOrWhiteSpace($androidSdk)) { $androidSdk = $env:ANDROID_SDK_ROOT }
           if ([string]::IsNullOrWhiteSpace($androidSdk)) { throw "Android SDK root was not set by setup-android." }
@@ -211,14 +216,15 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $sdkmanager = Get-Command sdkmanager -ErrorAction Stop
+          $sdkmanager = Get-Command sdkmanager.bat -ErrorAction SilentlyContinue
+          if (-not $sdkmanager) { $sdkmanager = Get-Command sdkmanager -ErrorAction Stop }
           & $sdkmanager.Source "--sdk_root=$env:REVANCED_ANDROID_SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
           if ($LASTEXITCODE -ne 0) { throw "Android SDK package installation failed: $LASTEXITCODE" }
           $required = @(
             "platforms/android-36/android.jar",
-            "build-tools/36.0.0/aapt",
-            "build-tools/36.0.0/apksigner",
-            "platform-tools/adb"
+            "build-tools/36.0.0/aapt.exe",
+            "build-tools/36.0.0/apksigner.bat",
+            "platform-tools/adb.exe"
           )
           foreach ($relative in $required) {
             if (!(Test-Path -LiteralPath (Join-Path $env:REVANCED_ANDROID_SDK_ROOT $relative) -PathType Leaf)) {
@@ -423,14 +429,14 @@ jobs:
           $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
           $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
           $notes = @"
-          YouTube 21.39.525 independent package build on standard GitHub-hosted Ubuntu 24.04.
+          YouTube 21.39.525 independent package build on standard GitHub-hosted Windows Server 2025.
           Source ref: $env:GITHUB_REF_NAME
           Source commit: $env:GITHUB_SHA
           Package ID: app.revanced.android.youtube
           Signing certificate SHA-256: 3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595
           Existing signing identity was restored from the private GitHub Actions secret and verified by SHA-256. The key is not included in this Release or the Actions artifact.
           The source RVP and the single updateable APK are SHA-256 manifested.
-          The Release contains one full-feature update APK with versionCode 1561299949 or higher, signed with the existing identity. Spoof video streams stays enabled. The build retains vertical swipe, Video information hooks (current video time, duration and playback-speed factory return paths), Swipe controls, GmsCore support, suppression of the GmsCore uncertified-device screen, Disable auto captions and Alternative thumbnails. Additional official patches are included only when they pass individual target probes, the combined build and decoded resource/DEX checks; see the package report for the exact accepted set. No new no-Spoof diagnostic APK is built or distributed; the older 1561299946 comparison build is retained only as the version floor. Install this APK in place over earlier 21.39.525 updates; do not uninstall or clear app data. Stream handoff diagnostics distinguish per-client fetch acceptance, cache hit/miss, async wait, byte return, player hook entry and protobuf replacement assignment. These logs identify the next playback failure boundary; they do not certify playback. Real-device ordinary-video playback, GmsCore service binding and Google sign-in still require testing.
+          The Release contains one full-feature update APK with versionCode 1561299953, signed with the existing identity. Spoof video streams stays enabled. The build retains vertical swipe, Video information hooks (current video time, duration and playback-speed factory return paths), Swipe controls, GmsCore support, suppression of the GmsCore uncertified-device screen, Disable auto captions and Alternative thumbnails. Additional official patches are included only when they pass individual target probes, the combined build and decoded resource/DEX checks; see the package report for the exact accepted set. No new no-Spoof diagnostic APK is built or distributed; the older 1561299946 comparison build is retained only as the version floor. Install this APK in place over earlier 21.39.525 updates; do not uninstall or clear app data. Stream handoff diagnostics distinguish per-client fetch acceptance, cache hit/miss, async wait, byte return, player hook entry and protobuf replacement assignment. These logs identify the next playback failure boundary; they do not certify playback. Real-device ordinary-video playback, GmsCore service binding and Google sign-in still require testing.
           This draft Release is for user review. CI verifies APK metadata, signing, required patch application, manifest and bytecode markers, including the Video Information time/duration call sites and both playback-speed factory return paths; real-device ordinary-video playback, GmsCore service binding and Google sign-in are not certified by CI.
           "@
           gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
