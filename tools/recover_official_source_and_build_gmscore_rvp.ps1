@@ -272,6 +272,27 @@ foreach ($candidate in $miscPatchProbeSources) {
 }
 Add-Report 'YOUTUBE_MISCELLANEOUS_TEN_PATCHES_TARGET_PROBE_UNLOCK=PASS'
 
+# The callback method in 21.39.525 allocates the incoming focus-change
+# parameter above v15. The official short invoke form only accepts v0-v15;
+# use invoke-static/range for the single incoming parameter so the runtime hook
+# is actually emitted into DEX instead of producing an invalid-register warning.
+$pauseOnAudioInterruptPath = Join-Path $PortRoot $relativePauseOnAudioInterrupt
+$pauseOnAudioInterruptText = [IO.File]::ReadAllText($pauseOnAudioInterruptPath)
+$oldPauseFocusHook = @'
+                invoke-static { p1 }, $EXTENSION_CLASS_DESCRIPTOR->overrideAudioFocusChange(I)I
+                move-result p1
+'@
+$newPauseFocusHook = @'
+                invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS_DESCRIPTOR->overrideAudioFocusChange(I)I
+                move-result p1
+'@
+$pauseOnAudioInterruptText = Replace-ExactlyOnce $pauseOnAudioInterruptText $oldPauseFocusHook $newPauseFocusHook 'PauseOnAudioInterrupt high-register range invocation'
+Write-Utf8NoBom $pauseOnAudioInterruptPath $pauseOnAudioInterruptText
+if (-not $pauseOnAudioInterruptText.Contains('invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS_DESCRIPTOR->overrideAudioFocusChange(I)I')) {
+    throw 'PauseOnAudioInterrupt range invocation was not applied.'
+}
+Add-Report 'PAUSE_ON_AUDIO_INTERRUPT_HIGH_REGISTER_RANGE_HOOK=VERIFIED'
+
 # YouTube 21.39.525 no longer uses the legacy android.support-qualified
 # ConstraintLayout node name in every bottom-controls layout variant.
 # Resolve the actual ConstraintLayout by its XML class simple name instead of
