@@ -841,5 +841,48 @@
       "conclusion": "Do not claim this snapshot proves completeness against the live official upstream catalog."
     },
     "note": "The catalog was generated before the Enable debugging instance-method port was added. Refresh the RVP catalog after the next successful source build."
+  },
+  "spoof_diagnostics": {
+    "status": "SOURCE_CHANGES_COMMITTED_PENDING_BUILD_AND_DEVICE_LOGCAT",
+    "current_spoof_enabled": true,
+    "client_list_or_profile_changes_in_this_work_branch": false,
+    "new_sabr_profiles_added": 0,
+    "transport_failure_categories": [
+      "tls_ssl",
+      "dns",
+      "tcp_connect",
+      "timeout",
+      "io",
+      "unexpected"
+    ],
+    "transport_request_stages": [
+      "select_route",
+      "open_connection",
+      "configure_connection",
+      "configure_headers",
+      "build_request_body",
+      "write_request_body",
+      "read_http_response"
+    ],
+    "response_diagnostics": [
+      "HTTP status and bounded 512-byte error body",
+      "playability status and reason",
+      "per-client adaptive video/audio counts",
+      "Protobuf parse failure with client identity",
+      "response processing failure with client identity"
+    ],
+    "future_diagnostics": [
+      "cache hit/miss",
+      "Future completion before/after wait",
+      "Future timeout/interruption/execution failure with videoId",
+      "final attempted client list"
+    ],
+    "replacement_diagnostics": [
+      "replacement hook entry call site",
+      "successful Protobuf StreamingData field assignment call site"
+    ],
+    "apk_static_verification": "The build script now requires the actual logStreamingDataHook and logStreamingDataApplied invoke-static call sites in decoded APK DEX, not only the log strings.",
+    "media_loading_gap": "Actual Cronet/ExoPlayer media network request and decoder start are not yet instrumented; if Protobuf assignment succeeds but playback still fails, inspect the media-loading stage next.",
+    "runtime_evidence": "No device Logcat from versionCode 1561299952 or a new build has been analyzed in this work branch."
   }
 }
