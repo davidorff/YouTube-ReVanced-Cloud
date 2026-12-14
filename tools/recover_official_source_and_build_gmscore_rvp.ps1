@@ -421,9 +421,32 @@ $newSpoofClientArrays = @'
                 <item>VISIONOS_1_06_AV1</item>
             </string-array>
 '@
-$spoofClientArraysText = Replace-ExactlyOnce $spoofClientArraysText $oldSpoofClientArrays $newSpoofClientArrays 'Expose versioned client profiles in settings'
+$spoofClientArraysText = Replace-ExactlyOnce $spoofClientArraysText $oldSpoofClientArrays $newSpoofClientArrays 'Expose versioned client profiles in shared settings'
+
+# The pinned source contains a second app-scoped copy for the YouTube APK.
+# Update it independently: changing only the shared array leaves the actual
+# YouTube ListPreference on the old five-item client list.
+$oldYoutubeSpoofClientArrays = @'
+            <string-array name="revanced_spoof_video_streams_client_type_entries">
+                <item>Android Reel</item>
+                <item>Android Reel (no auth)</item>
+                <item>Android Studio</item>
+                <item>Android VR</item>
+                <item>visionOS</item>
+            </string-array>
+            <string-array name="revanced_spoof_video_streams_client_type_entry_values">
+                <item>ANDROID_REEL</item>
+                <item>ANDROID_REEL_NO_AUTH</item>
+                <item>ANDROID_CREATOR</item>
+                <item>ANDROID_VR_1_43_32</item>
+                <item>VISIONOS</item>
+            </string-array>
+'@
+$spoofClientArraysText = Replace-ExactlyOnce $spoofClientArraysText $oldYoutubeSpoofClientArrays $newSpoofClientArrays 'Expose versioned client profiles in YouTube settings'
 Write-Utf8NoBom $spoofClientArraysPath $spoofClientArraysText
 Add-Report "SPOOF_CLIENT_SETTINGS_ARRAYS=$relativeSpoofClientArrays"
+Add-Report 'SPOOF_CLIENT_SETTINGS_ARRAYS_SHARED_VERSIONED=True'
+Add-Report 'SPOOF_CLIENT_SETTINGS_ARRAYS_YOUTUBE_VERSIONED=True'
 Add-Report 'SPOOF_CLIENT_SETTINGS_ARRAYS_VERSIONED=True'
 
 
@@ -1893,19 +1916,31 @@ if ($ValidateOnly) {
         $profileDeclarationCount = ([regex]::Matches($validatedClientTypeText, $profileDeclarationPattern)).Count
         if ($profileDeclarationCount -ne 1) { throw "ValidateOnly: expected one ClientType declaration for $profileName; found $profileDeclarationCount." }
     }
-    $clientEntriesMatch = [regex]::Match($spoofClientArraysText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entries"\s*>(.*?)</string-array>')
-    $clientValuesMatch = [regex]::Match($spoofClientArraysText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entry_values"\s*>(.*?)</string-array>')
-    if (-not $clientEntriesMatch.Success -or -not $clientValuesMatch.Success) { throw 'ValidateOnly: Spoof client settings arrays are missing or malformed.' }
-    $clientEntryItems = @([regex]::Matches($clientEntriesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
-    $clientValueItems = @([regex]::Matches($clientValuesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
     $expectedClientEntryItems = @('Android Reel','Android Reel (no auth)','Android VR 1.43.32','Android VR 1.64.34 (DASH)','Android Creator 26.10.000','visionOS (legacy 0.1)','visionOS 1.02','visionOS 1.03 (AV1)','visionOS Experimental 1.06','visionOS Experimental 1.06 (AV1)')
     $expectedClientValueItems = @('ANDROID_REEL','ANDROID_REEL_NO_AUTH','ANDROID_VR_1_43_32','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000','VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1')
-    if ($clientEntryItems.Count -ne $expectedClientEntryItems.Count -or $clientValueItems.Count -ne $expectedClientValueItems.Count -or $clientEntryItems.Count -ne $clientValueItems.Count) { throw 'ValidateOnly: Spoof client settings array item counts do not match.' }
-    for ($arrayIndex = 0; $arrayIndex -lt $expectedClientValueItems.Count; $arrayIndex++) {
-        if ($clientEntryItems[$arrayIndex] -ne $expectedClientEntryItems[$arrayIndex] -or $clientValueItems[$arrayIndex] -ne $expectedClientValueItems[$arrayIndex]) { throw "ValidateOnly: Spoof client settings entry/value mismatch at index $arrayIndex." }
-    }
-    if (-not $spoofClientArraysText.Contains('<item>VISIONOS_1_06</item>')) {
-        throw 'ValidateOnly: VISIONOS 1.06 is missing from settings resources.'
+    foreach ($appId in @('shared','youtube')) {
+        $appScopePattern = '(?s)<app\s+id="' + [regex]::Escape($appId) + '"\s*>(?<appBody>.*?)</app>'
+        $appScopeMatch = [regex]::Match($spoofClientArraysText, $appScopePattern)
+        if (-not $appScopeMatch.Success) {
+            throw "ValidateOnly: Spoof client settings app scope is missing: $appId"
+        }
+        $appScopeText = $appScopeMatch.Groups['appBody'].Value
+        $clientEntriesMatch = [regex]::Match($appScopeText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entries"\s*>(.*?)</string-array>')
+        $clientValuesMatch = [regex]::Match($appScopeText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entry_values"\s*>(.*?)</string-array>')
+        if (-not $clientEntriesMatch.Success -or -not $clientValuesMatch.Success) {
+            throw "ValidateOnly: Spoof client settings arrays are missing or malformed in app scope $appId."
+        }
+        $clientEntryItems = @([regex]::Matches($clientEntriesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+        $clientValueItems = @([regex]::Matches($clientValuesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+        if ($clientEntryItems.Count -ne $expectedClientEntryItems.Count -or $clientValueItems.Count -ne $expectedClientValueItems.Count -or $clientEntryItems.Count -ne $clientValueItems.Count) {
+            throw "ValidateOnly: Spoof client settings array item counts do not match in app scope $appId."
+        }
+        for ($arrayIndex = 0; $arrayIndex -lt $expectedClientValueItems.Count; $arrayIndex++) {
+            if ($clientEntryItems[$arrayIndex] -ne $expectedClientEntryItems[$arrayIndex] -or $clientValueItems[$arrayIndex] -ne $expectedClientValueItems[$arrayIndex]) {
+                throw "ValidateOnly: Spoof client settings entry/value mismatch in app scope $appId at index $arrayIndex."
+            }
+        }
+        Add-Report "SPOOF_CLIENT_SETTINGS_ARRAYS_$($appId.ToUpperInvariant())_VERIFIED=True"
     }
     if (-not $validatedSharedSpoofExtensionText.Contains('preferredClient = ClientType.VISIONOS_1_06;')) {
         throw 'ValidateOnly: shared Spoof preferred-client default is not VISIONOS 1.06.'

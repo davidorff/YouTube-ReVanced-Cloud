@@ -856,6 +856,27 @@ foreach ($marker in $settingsMarkers) {
     }
     Add-Report "SETTINGS_RESOURCE_VERIFIED=$marker"
 }
+
+# Verify the compiled YouTube APK resource itself, not only the source arrays.
+# This catches app-scope selection mistakes that source-only checks can miss.
+$apkClientEntriesMatch = [regex]::Match($resourceText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entries"\s*>(.*?)</string-array>')
+$apkClientValuesMatch = [regex]::Match($resourceText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entry_values"\s*>(.*?)</string-array>')
+if (-not $apkClientEntriesMatch.Success -or -not $apkClientValuesMatch.Success) {
+    throw 'Decoded APK is missing the Spoof video streams client selector arrays.'
+}
+$apkClientEntryItems = @([regex]::Matches($apkClientEntriesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+$apkClientValueItems = @([regex]::Matches($apkClientValuesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+$expectedApkClientEntryItems = @('Android Reel','Android Reel (no auth)','Android VR 1.43.32','Android VR 1.64.34 (DASH)','Android Creator 26.10.000','visionOS (legacy 0.1)','visionOS 1.02','visionOS 1.03 (AV1)','visionOS Experimental 1.06','visionOS Experimental 1.06 (AV1)')
+$expectedApkClientValueItems = @('ANDROID_REEL','ANDROID_REEL_NO_AUTH','ANDROID_VR_1_43_32','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000','VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1')
+if ($apkClientEntryItems.Count -ne $expectedApkClientEntryItems.Count -or $apkClientValueItems.Count -ne $expectedApkClientValueItems.Count -or $apkClientEntryItems.Count -ne $apkClientValueItems.Count) {
+    throw 'Decoded APK Spoof client selector arrays have an unexpected item count.'
+}
+for ($arrayIndex = 0; $arrayIndex -lt $expectedApkClientValueItems.Count; $arrayIndex++) {
+    if ($apkClientEntryItems[$arrayIndex] -ne $expectedApkClientEntryItems[$arrayIndex] -or $apkClientValueItems[$arrayIndex] -ne $expectedApkClientValueItems[$arrayIndex]) {
+        throw "Decoded APK Spoof client selector entry/value mismatch at index $arrayIndex."
+    }
+}
+Add-Report 'APK_SPOOF_CLIENT_SETTINGS_ARRAYS_VERSIONED=VERIFIED'
 Add-Report "SETTINGS_MAIN_ACTIVITY=$mainActivityPath"
 Add-Report 'SWIPE_CONTROLS_HOST_BYTECODE=VERIFIED'
 Add-Report 'SWIPE_CONTROLS_CONFIGURATION_BYTECODE=VERIFIED'
