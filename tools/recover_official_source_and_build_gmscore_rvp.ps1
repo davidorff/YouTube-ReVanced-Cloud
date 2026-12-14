@@ -217,6 +217,8 @@ $relativeBypassRedirects = 'patches/src/main/kotlin/app/revanced/patches/youtube
 $relativeOpenLinksExternally = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/links/OpenLinksExternallyPatch.kt'
 $relativeLoopVideo = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/loopvideo/LoopVideoPatch.kt'
 $relativeSanitizeSharingLinks = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/privacy/SanitizeSharingLinksPatch.kt'
+$relativeClientType = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/ClientType.java'
+$relativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
 $portManagedTargets = @(
     $relativeAlternativeThumbnails,
     $relativePlaybackSpeedGroupPatch,
@@ -232,6 +234,8 @@ $portManagedTargets = @(
     $relativeOpenLinksExternally,
     $relativeLoopVideo,
     $relativeSanitizeSharingLinks,
+    $relativeClientType,
+    $relativeSpoofClientArrays,
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt',
@@ -249,7 +253,6 @@ Add-Report 'GMSCORE_PORTED_SOURCE_FILES_RESET_TO_PINNED_BASELINE=True'
 
 # Add versioned client fingerprints to the isolated pinned source tree.
 # Legacy profiles remain available for explicit user choice and controlled fallback.
-$relativeClientType = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/ClientType.java'
 $clientTypePath = Join-Path $PortRoot $relativeClientType
 $clientTypeText = [IO.File]::ReadAllText($clientTypePath)
 $oldVisionOsProfile = @'
@@ -376,7 +379,6 @@ Add-Report "SPOOF_CLIENT_TYPE_SOURCE_SHA256=$(Get-Hash $clientTypePath)"
 Add-Report 'SPOOF_CLIENT_PROFILE_CATALOG=VISIONOS_1_06;VISIONOS_1_06_AV1;VISIONOS_1_03;VISIONOS_1_02;VISIONOS_LEGACY;ANDROID_VR_1_64_34;ANDROID_VR_1_43_32;ANDROID_CREATOR_26_10_000;ANDROID_CREATOR'
 
 # Expose all supported profiles in Settings without removing legacy choices.
-$relativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
 $spoofClientArraysPath = Join-Path $PortRoot $relativeSpoofClientArrays
 $spoofClientArraysText = [IO.File]::ReadAllText($spoofClientArraysPath)
 $oldSpoofClientArrays = @'
