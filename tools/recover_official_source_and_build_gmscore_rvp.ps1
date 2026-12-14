@@ -194,10 +194,12 @@ Add-Report 'USER_RESOURCE_STRINGS_SNAPSHOT_RESTORED=True'
 $relativeAlternativeThumbnails = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt'
 $relativePlaybackSpeedGroupPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt'
 $relativeLithoFilterPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt'
+$relativePlayerControls = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/playercontrols/PlayerControlsPatch.kt'
 $portManagedTargets = @(
     $relativeAlternativeThumbnails,
     $relativePlaybackSpeedGroupPatch,
     $relativeLithoFilterPatch,
+    $relativePlayerControls,
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt',
@@ -212,6 +214,40 @@ foreach ($relative in $portManagedTargets) {
     Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESET PORT-MANAGED SOURCE TO PINNED BASELINE $relative" | Out-Null
 }
 Add-Report 'GMSCORE_PORTED_SOURCE_FILES_RESET_TO_PINNED_BASELINE=True'
+
+# YouTube 21.39.525 no longer uses the legacy android.support-qualified
+# ConstraintLayout node name in every bottom-controls layout variant.
+# Resolve the actual ConstraintLayout by its XML class simple name instead of
+# dereferencing item(0) from a version-specific tag lookup.
+$playerControlsPath = Join-Path $PortRoot $relativePlayerControls
+$playerControlsText = [IO.File]::ReadAllText($playerControlsPath)
+$oldPlayerControlsLookup = @'
+        val bottomTargetElement: Node = bottomTargetDocument.getElementsByTagName(
+            "android.support.constraint.ConstraintLayout",
+        ).item(0)
+'@
+$newPlayerControlsLookup = @'
+        val bottomTargetElements = bottomTargetDocument.getElementsByTagName("*")
+        val bottomTargetElement = (0 until bottomTargetElements.length)
+            .mapNotNull { bottomTargetElements.item(it) }
+            .firstOrNull { it.nodeName.substringAfterLast('.') == "ConstraintLayout" }
+            ?: throw PatchException("Could not find ConstraintLayout in res/layout/$targetResourceName")
+'@
+$playerControlsText = Replace-ExactlyOnce $playerControlsText $oldPlayerControlsLookup $newPlayerControlsLookup '21.39.525 PlayerControls ConstraintLayout lookup'
+Write-Utf8NoBom $playerControlsPath $playerControlsText
+foreach ($marker in @(
+    'getElementsByTagName("*")',
+    'substringAfterLast(''.'') == "ConstraintLayout"',
+    'Could not find ConstraintLayout in res/layout/$targetResourceName'
+)) {
+    if (-not $playerControlsText.Contains($marker)) {
+        throw "PlayerControls target layout resolver missing required source marker: $marker"
+    }
+}
+Add-Report "PLAYER_CONTROLS_PATCH_SOURCE=$relativePlayerControls"
+Add-Report "PLAYER_CONTROLS_PATCH_SOURCE_SHA256=$(Get-Hash $playerControlsPath)"
+Add-Report 'PLAYER_CONTROLS_TARGET_LAYOUT_LOOKUP=CONSTRAINT_LAYOUT_SIMPLE_NAME'
+Add-Report 'PLAYER_CONTROLS_TARGET_LAYOUT_NULL_DEREFERENCE_REMOVED=True'
 
 # Account-credentials offline text replacement is an optional UI enhancement.
 # On target versions where the view-controller method was removed, skip only this
