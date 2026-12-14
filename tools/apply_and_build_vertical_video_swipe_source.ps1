@@ -999,7 +999,6 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
         if ($hasPlaybackSpeedFactoryClass) {
             $playbackSpeedFactoryClassContents.Add($content)
         }
-        }
         if ($content.Contains('VerticalVideoSwipeController;->registerNavigationCallbacks(Ljava/lang/Object;)V')) {
             $registrationHookFound = $true
         }
