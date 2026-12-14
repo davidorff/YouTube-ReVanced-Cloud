@@ -816,5 +816,30 @@
       "Keep Spoof Video Streams ON and test multiple ordinary video IDs.",
       "Use logs to identify the selected profile and first failing stage; only then adjust profile order or media handoff."
     ]
+  },
+  "pinned_patch_bundle_catalog": {
+    "source_repository": "jleider/revanced-patches",
+    "source_commit": "5590017e457db37e5eddd69c8f8efc465da87155",
+    "cli_version": "6.0.0",
+    "cli_sha256": "c25549bc17d59d2eb94fa5f86e60e9b77a02772ca88f7050f8f1276f923a9958",
+    "rvp_smoke_run_id": "49353736934",
+    "rvp_catalog_entries": 92,
+    "pinned_source_snapshot_entries": 90,
+    "project_specific_entries": [
+      "Vertical video swipe",
+      "Video information matcher smoke"
+    ],
+    "default_enabled_entries": 65,
+    "entries_with_explicit_compatible_versions": 62,
+    "catalog_file": "compatibility/21.39.525/official-youtube-patch-catalog.md",
+    "catalog_file_sha256_recorded_by_ci": "e738891b22313d1f31e83e5127edd127785f5d836825f2ab2f2cdfb6855abded",
+    "catalog_status": "complete_for_current_pinned_rvp_bundle; per-patch 21.39.525 audit pending",
+    "upstream_verification": {
+      "official_repository": "ReVanced/revanced-patches",
+      "result": "HTTP_451_REPOSITORY_ACCESS_BLOCKED",
+      "pinned_source_is_github_fork": false,
+      "conclusion": "Do not claim this snapshot proves completeness against the live official upstream catalog."
+    },
+    "note": "The catalog was generated before the Enable debugging instance-method port was added. Refresh the RVP catalog after the next successful source build."
   }
 }
