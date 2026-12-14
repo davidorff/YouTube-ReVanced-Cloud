@@ -369,6 +369,15 @@ Add-Report 'ALTERNATIVE_THUMBNAILS_TARGET_PROBE_SIGNING_RESULT=PASS'
 $verifiedOptionalPatches = [System.Collections.Generic.List[string]]::new()
 foreach ($patchName in $optionalPatchCandidates) {
     $safePatchName = ($patchName -replace '[^A-Za-z0-9]+','-').Trim('-')
+    if ($patchName -eq 'Bypass URL redirects') {
+        $bypassSourcePath = Join-Path $PortRoot 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/links/BypassURLRedirectsPatch.kt'
+        $bypassSourceText = [IO.File]::ReadAllText($bypassSourcePath)
+        if ($bypassSourceText -match 'is_20_49_or_greater' -and $bypassSourceText -match 'null to -1') {
+            Add-Report 'OPTIONAL_PATCH_PROBE_Bypass-URL-redirects=BLOCKED_UPSTREAM_TARGET_HOOK_DISABLED_20_49_PLUS'
+            Add-Report 'OPTIONAL_PATCH_PROBE_Bypass-URL-redirects_RESULT_IS_NOT_A_PATCH_APPLICATION_FAILURE=True'
+            continue
+        }
+    }
     $probeApk = Join-Path $WorkRoot ("optional-patch-probe-" + $stamp + "-" + $safePatchName + ".apk")
     if (Test-Path -LiteralPath $probeApk) {
         throw "Optional patch probe output already exists; refusing overwrite: $probeApk"
@@ -747,6 +756,30 @@ $optionalRuntimeHooks = @{
     'Disable precise seeking gesture' = @('DisablePreciseSeekingGesturePatch;->isGestureDisabled()Z')
     'Hide seekbar' = @('HideSeekbarPatch;->hideSeekbar()Z')
     'Seekbar color' = @('SeekbarColorPatch;->getVideoPlayerSeekbarColor(I)I')
+    'Announcements' = @('AnnouncementsPatch;->showAnnouncement(Landroid/app/Activity;)V')
+    'Pause on audio interrupt' = @(
+        'PauseOnAudioInterruptPatch;->shouldPauseOnAudioInterrupt()Z',
+        'PauseOnAudioInterruptPatch;->overrideAudioFocusChange(I)I'
+    )
+    'Remove background playback restrictions' = @(
+        'BackgroundPlaybackPatch;->isBackgroundPlaybackAllowed(Z)Z',
+        'BackgroundPlaybackPatch;->isBackgroundShortsPlaybackAllowed(Z)Z'
+    )
+    'Enable debugging' = @(
+        'EnableDebuggingPatch;->isBooleanFeatureFlagEnabled(ZJ)Z',
+        'EnableDebuggingPatch;->isStringFeatureFlagEnabled(Ljava/lang/String;JLjava/lang/String;)Ljava/lang/String;'
+    )
+    'Spoof device dimensions' = @(
+        'SpoofDeviceDimensionsPatch;->getMinHeightOrWidth(I)I',
+        'SpoofDeviceDimensionsPatch;->getMaxHeightOrWidth(I)I'
+    )
+    'Check watch history domain name resolution' = @(
+        'CheckWatchHistoryDomainNameResolutionPatch;->checkDnsResolver(Landroid/app/Activity;)V'
+    )
+    'Bypass URL redirects' = @('BypassURLRedirectsPatch;->parseRedirectUri(Ljava/lang/String;)Landroid/net/Uri;')
+    'Open links externally' = @('OpenLinksExternallyPatch;->getIntent(Ljava/lang/String;)Ljava/lang/String;')
+    'Loop video' = @('LoopVideoPatch;->shouldLoopVideo(Ljava/lang/Enum;)Z')
+    'Sanitize sharing links' = @('SanitizeSharingLinksPatch;->sanitize(Ljava/lang/String;)Ljava/lang/String;')
 }
 foreach ($optionalPatch in $verifiedOptionalPatches) {
     foreach ($hook in $optionalRuntimeHooks[$optionalPatch]) {
@@ -805,6 +838,29 @@ $optionalSettingMarkers = @{
     'Disable precise seeking gesture' = @('revanced_disable_precise_seeking_gesture')
     'Hide seekbar' = @('revanced_hide_seekbar','revanced_hide_seekbar_thumbnail','revanced_fullscreen_large_seekbar')
     'Seekbar color' = @()
+    'Announcements' = @('revanced_announcements')
+    'Pause on audio interrupt' = @('revanced_pause_on_audio_interrupt')
+    'Remove background playback restrictions' = @('revanced_shorts_disable_background_playback')
+    'Enable debugging' = @(
+        'revanced_debug_screen',
+        'revanced_debug',
+        'revanced_debug_protocolbuffer',
+        'revanced_debug_stacktrace',
+        'revanced_debug_toast_on_error',
+        'revanced_debug_export_logs_to_clipboard',
+        'revanced_debug_logs_clear_buffer',
+        'revanced_debug_feature_flags_manager'
+    )
+    'Spoof device dimensions' = @('revanced_spoof_device_dimensions')
+    'Check watch history domain name resolution' = @(
+        'revanced_check_watch_history_domain_name_dialog_title',
+        'revanced_check_watch_history_domain_name_dialog_message',
+        'revanced_check_watch_history_domain_name_dialog_ignore'
+    )
+    'Bypass URL redirects' = @('revanced_bypass_url_redirects')
+    'Open links externally' = @('revanced_external_browser')
+    'Loop video' = @('revanced_loop_video')
+    'Sanitize sharing links' = @('revanced_sanitize_sharing_links')
 }
 foreach ($optionalPatch in $verifiedOptionalPatches) {
     foreach ($marker in $optionalSettingMarkers[$optionalPatch]) {
