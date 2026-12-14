@@ -330,7 +330,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+      "target_port_status": "PASS_RUN89_INDEPENDENT_PATCH_PACKAGE_AND_SIGNATURE"
     },
     {
       "id": "pause_on_audio_interrupt",
@@ -348,7 +348,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+      "target_port_status": "PASS_RUN89_INDEPENDENT_PATCH_PACKAGE_AND_SIGNATURE; HIGH_REGISTER_FALLBACK_HOOK_PATCH_ADDED_AFTER_RUN89_NOT_YET_RETESTED"
     },
     {
       "id": "background_playback",
@@ -368,7 +368,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+      "target_port_status": "FAILED_RUN89_SETTINGS_CATEGORY_FINGERPRINT_MISSING; OPTIONAL_CATEGORY_GUARD_ADDED_AFTER_RUN89_NOT_YET_RETESTED"
     },
     {
       "id": "enable_debugging",
@@ -388,7 +388,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+      "target_port_status": "FAILED_RUN89_EXPERIMENTAL_FEATURE_FLAG_UTIL_FINGERPRINT_MISSING; DEX_TARGET_AUDIT_REQUIRED"
     },
     {
       "id": "spoof_device_dimensions",
@@ -407,7 +407,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+      "target_port_status": "PASS_RUN89_INDEPENDENT_PATCH_PACKAGE_AND_SIGNATURE"
     },
     {
       "id": "check_watch_history_dns",
@@ -425,7 +425,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+      "target_port_status": "PASS_RUN89_INDEPENDENT_PATCH_PACKAGE_AND_SIGNATURE"
     },
     {
       "id": "bypass_url_redirects",
@@ -443,7 +443,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "Not yet target-ported: upstream explicitly skips the bytecode hook for is_20_49_or_greater; do not ship a preference-only success."
+      "target_port_status": "BLOCKED_UPSTREAM_INTENTIONALLY_SKIPS_20_49_PLUS_REDIRECT_HOOK; SHARE_LINK_CALLSITE_NOT_PROVEN"
     },
     {
       "id": "open_links_externally",
@@ -461,7 +461,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+      "target_port_status": "FAILED_RUN89_STAGED_RESOURCES_NOT_INITIALIZED; ADDRESSESRESOURCEPATCH_DEPENDENCY_ADDED_AFTER_RUN89_NOT_YET_RETESTED"
     },
     {
       "id": "loop_video",
@@ -480,7 +480,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+      "target_port_status": "FAILED_RUN89_PLAYER_CONTROLS_OVERLAY_VIEW_INFLATE_FINGERPRINT_MISSING; BUTTON_DEPENDENCY_BLOCKS_FULL_PATCH"
     },
     {
       "id": "sanitize_sharing_links",
@@ -498,7 +498,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+      "target_port_status": "PASS_RUN89_INDEPENDENT_PATCH_PACKAGE_AND_SIGNATURE"
     }
   ],
   "additional_port_targets": [
@@ -582,6 +582,28 @@
       "Sanitize sharing links",
       "Spoof video streams"
     ],
-    "scope_note": "GmsCore support, GmsCore compliance-screen suppression and Spoof video streams are already part of the required baseline. The other ten selectors are independently probed. A successful patch status is not accepted when the implementation intentionally omits the target hook."
+    "scope_note": "GmsCore support, GmsCore compliance-screen suppression and Spoof video streams are already part of the required baseline. The other ten selectors are independently probed. A successful patch status is not accepted when the implementation intentionally omits the target hook.",
+    "last_probe_run": {
+      "run_number": 89,
+      "run_id": "49222340330",
+      "outcome": "failed_at_final_dex_runtime_hook_gate_after_five_optional_patches_had_independent_apply_package_and_signature_pass",
+      "next_candidate_version_code": "1561299950",
+      "no_distribution_artifact": true,
+      "independently_verified": [
+        "Announcements",
+        "Pause on audio interrupt",
+        "Spoof device dimensions",
+        "Check watch history domain name resolution",
+        "Sanitize sharing links"
+      ],
+      "not_included_or_blocked": [
+        "Remove background playback restrictions",
+        "Enable debugging",
+        "Open links externally",
+        "Loop video",
+        "Bypass URL redirects"
+      ],
+      "required_next_step": "Re-run after the post-Run-89 source fixes for high-register audio-focus hook, optional background-settings fingerprint, OpenLinksExternally resource dependency, and baseline Misc settings resource verification."
+    }
   }
 }
