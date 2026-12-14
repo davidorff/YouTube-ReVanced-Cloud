@@ -27,7 +27,7 @@ $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
 $MinimumInstalledVersionCode = '1561299949'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299949'
+$PreviousFullFeatureUpdateVersionCode = '1561299950'
 $DiagnosticNoSpoofVersionCode = '1561299946'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
@@ -38,10 +38,14 @@ $FeatureProfilePath = Join-Path $RepositoryRoot 'compatibility/21.39.525/feature
 if (-not (Test-Path -LiteralPath $FeatureProfilePath -PathType Leaf)) { throw "Reusable feature profile is missing: $FeatureProfilePath" }
 try { $FeatureProfile = Get-Content -LiteralPath $FeatureProfilePath -Raw | ConvertFrom-Json -ErrorAction Stop } catch { throw "Could not parse reusable feature profile: $($_.Exception.Message)" }
 if ($FeatureProfile.schema_version -ne 1 -or $FeatureProfile.target.youtube_version -ne $ExpectedVersionName -or $FeatureProfile.target.stock_version_code -ne $ExpectedVersionCode -or $FeatureProfile.target.stock_apk_sha256 -ne $StockHash -or $FeatureProfile.target.revanced_package -ne $ExpectedPackage) { throw 'Reusable feature profile does not match the pinned YouTube 21.39.525 target identity.' }
-if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299950') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
+$excludedProbeSelectors = @('Remove background playback restrictions','Enable debugging','Loop video','Bypass URL redirects')
+if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299951') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
 $optionalPatchCandidates = @($FeatureProfile.isolated_probe_groups | ForEach-Object { [string]$_.selector })
-$allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme','Announcements','Pause on audio interrupt','Remove background playback restrictions','Enable debugging','Spoof device dimensions','Check watch history domain name resolution','Bypass URL redirects','Open links externally','Loop video','Sanitize sharing links')
-if ($optionalPatchCandidates.Count -ne 14 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 14) { throw 'Feature profile must declare the exact 14 isolated probe selectors: four existing video groups plus ten Miscellaneous groups.' }
+$allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme','Announcements','Pause on audio interrupt','Spoof device dimensions','Check watch history domain name resolution','Open links externally','Sanitize sharing links')
+if ($optionalPatchCandidates.Count -ne 10 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 10) { throw 'Feature profile must declare exactly ten isolated probes: four existing video groups plus six Miscellaneous groups.' }
+if (@($optionalPatchCandidates | Where-Object { $_ -in $excludedProbeSelectors }).Count -ne 0) { throw 'Permanently excluded or blocked Miscellaneous selectors must never enter the isolated probe candidate set.' }
+if (@($FeatureProfile.excluded_patch_policy.permanently_excluded | ForEach-Object { [string]$_.selector } | Where-Object { $_ -notin @('Remove background playback restrictions','Enable debugging','Loop video') }).Count -ne 0 -or @($FeatureProfile.excluded_patch_policy.permanently_excluded).Count -ne 3) { throw 'The permanent Miscellaneous patch exclusion policy is missing or inconsistent.' }
+if (@($FeatureProfile.excluded_patch_policy.blocked_until_safe_target_method_proven | ForEach-Object { [string]$_.selector }) -notcontains 'Bypass URL redirects') { throw 'Bypass URL redirects must remain blocked until a safe target method is proven.' }
 
 if ([string]::IsNullOrWhiteSpace($RvpHash) -or $RvpHash -notmatch '^[0-9a-f]{64}\z') { throw "A valid freshly-built RVP SHA-256 is required: $RvpHash" }
 foreach ($root in @($PortRoot,$WorkRoot,$DownloadsRoot,$JdkRoot,$AndroidSdkRoot,$OriginalApkDirectory,$LogRoot)) {
@@ -369,15 +373,6 @@ Add-Report 'ALTERNATIVE_THUMBNAILS_TARGET_PROBE_SIGNING_RESULT=PASS'
 $verifiedOptionalPatches = [System.Collections.Generic.List[string]]::new()
 foreach ($patchName in $optionalPatchCandidates) {
     $safePatchName = ($patchName -replace '[^A-Za-z0-9]+','-').Trim('-')
-    if ($patchName -eq 'Bypass URL redirects') {
-        $bypassSourcePath = Join-Path $PortRoot 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/links/BypassURLRedirectsPatch.kt'
-        $bypassSourceText = [IO.File]::ReadAllText($bypassSourcePath)
-        if ($bypassSourceText -match 'is_20_49_or_greater' -and $bypassSourceText -match 'null to -1') {
-            Add-Report 'OPTIONAL_PATCH_PROBE_Bypass-URL-redirects=BLOCKED_UPSTREAM_TARGET_HOOK_DISABLED_20_49_PLUS'
-            Add-Report 'OPTIONAL_PATCH_PROBE_Bypass-URL-redirects_RESULT_IS_NOT_A_PATCH_APPLICATION_FAILURE=True'
-            continue
-        }
-    }
     $probeApk = Join-Path $WorkRoot ("optional-patch-probe-" + $stamp + "-" + $safePatchName + ".apk")
     if (Test-Path -LiteralPath $probeApk) {
         throw "Optional patch probe output already exists; refusing overwrite: $probeApk"
@@ -761,16 +756,6 @@ $optionalRuntimeHooks = @{
         'PauseOnAudioInterruptPatch;->shouldPauseOnAudioInterrupt()Z',
         'PauseOnAudioInterruptPatch;->overrideAudioFocusChange(I)I'
     )
-    'Remove background playback restrictions' = @(
-        'BackgroundPlaybackPatch;->isBackgroundPlaybackAllowed(Z)Z',
-        'BackgroundPlaybackPatch;->isBackgroundShortsPlaybackAllowed(Z)Z'
-    )
-    'Enable debugging' = @(
-        'EnableDebuggingPatch;->isBooleanFeatureFlagEnabled(ZJ)Z',
-        'EnableDebuggingPatch;->isStringFeatureFlagEnabled(Ljava/lang/String;JLjava/lang/String;)Ljava/lang/String;',
-        'EnableDebuggingPatch;->isLongFeatureFlagEnabled(JJJ)J',
-        'EnableDebuggingPatch;->isDoubleFeatureFlagEnabled(DJD)D'
-    )
     'Spoof device dimensions' = @(
         'SpoofDeviceDimensionsPatch;->getMinHeightOrWidth(I)I',
         'SpoofDeviceDimensionsPatch;->getMaxHeightOrWidth(I)I'
@@ -778,9 +763,7 @@ $optionalRuntimeHooks = @{
     'Check watch history domain name resolution' = @(
         'CheckWatchHistoryDomainNameResolutionPatch;->checkDnsResolver(Landroid/app/Activity;)V'
     )
-    'Bypass URL redirects' = @('BypassURLRedirectsPatch;->parseRedirectUri(Ljava/lang/String;)Landroid/net/Uri;')
     'Open links externally' = @('OpenLinksExternallyPatch;->getIntent(Ljava/lang/String;)Ljava/lang/String;')
-    'Loop video' = @('LoopVideoPatch;->shouldLoopVideo(Ljava/lang/Enum;)Z')
     'Sanitize sharing links' = @('SanitizeSharingLinksPatch;->sanitize(Ljava/lang/String;)Ljava/lang/String;')
 }
 foreach ($optionalPatch in $verifiedOptionalPatches) {
@@ -851,26 +834,13 @@ $optionalSettingMarkers = @{
     'Seekbar color' = @()
     'Announcements' = @('revanced_announcements')
     'Pause on audio interrupt' = @('revanced_pause_on_audio_interrupt')
-    'Remove background playback restrictions' = @('revanced_shorts_disable_background_playback')
-    'Enable debugging' = @(
-        'revanced_debug_screen',
-        'revanced_debug',
-        'revanced_debug_protocolbuffer',
-        'revanced_debug_stacktrace',
-        'revanced_debug_toast_on_error',
-        'revanced_debug_export_logs_to_clipboard',
-        'revanced_debug_logs_clear_buffer',
-        'revanced_debug_feature_flags_manager'
-    )
     'Spoof device dimensions' = @('revanced_spoof_device_dimensions')
     'Check watch history domain name resolution' = @(
         'revanced_check_watch_history_domain_name_dialog_title',
         'revanced_check_watch_history_domain_name_dialog_message',
         'revanced_check_watch_history_domain_name_dialog_ignore'
     )
-    'Bypass URL redirects' = @('revanced_bypass_url_redirects')
     'Open links externally' = @('revanced_external_browser')
-    'Loop video' = @('revanced_loop_video')
     'Sanitize sharing links' = @('revanced_sanitize_sharing_links')
 }
 foreach ($optionalPatch in $verifiedOptionalPatches) {
