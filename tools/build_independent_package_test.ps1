@@ -722,7 +722,23 @@ $requiredSpoofDiagnosticMarkers = @(
     'Spoof stream cache: result=null futureCompletedAfterWait=',
     'Spoof stream replacement hook: reached',
     'Spoof stream replacement: applied',
-    'Spoof stream result: no client produced a usable response.'
+    'Spoof stream result: no client produced a usable response.',
+    'Spoof stream transport failure: client=',
+    'Spoof stream response parse failure: client=',
+    'Spoof stream response processing failure: client=',
+    'Spoof stream Future timeout: videoId=',
+    'Spoof stream Future interrupted: videoId=',
+    'Spoof stream Future failure: videoId=',
+    'attemptedClients=',
+    'tls_ssl',
+    'UnknownHostException',
+    'ConnectException',
+    'SSLException',
+    'SocketTimeoutException',
+    'stage=protobuf_parse',
+    'stage=stream_validation',
+    'invoke-static {}, Lapp/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch;->logStreamingDataHook()V',
+    'invoke-static {}, Lapp/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch;->logStreamingDataApplied()V'
 )
 foreach ($marker in $requiredSpoofDiagnosticMarkers) {
     if (-not $allUpdateSmaliText.Contains($marker)) {
