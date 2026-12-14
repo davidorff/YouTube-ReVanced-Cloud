@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/revanced-full-feature-ports-20261213
+      - audit/youtube-21.39.525-misc-redirect-20261214
     paths:
       - .github/workflows/revanced-21.39.525-feature-dex-audit.yml
       - tools/inspect_youtube_feature_fingerprints.py
