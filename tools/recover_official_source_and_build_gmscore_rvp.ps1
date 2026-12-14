@@ -1599,9 +1599,19 @@ pluginManagement {
             name = "revancedPluginMavenCentralMirror"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
         }
+        maven {
+            name = "revancedProtobufJitPack"
+            url = uri("https://jitpack.io")
+        }
         gradlePluginPortal()
 '@
-    $gradleSettingsText = Replace-ExactlyOnce $gradleSettingsText $oldPluginRepositories $newPluginRepositories 'Prioritize GCS mirror for Gradle plugin dependencies'
+    $gradleSettingsText = Replace-ExactlyOnce $gradleSettingsText $oldPluginRepositories $newPluginRepositories 'Prioritize GCS mirror and JitPack for Gradle plugin dependencies'
+
+    $oldJitPackRepository = @'
+        // TODO: Remove once https://github.com/google/protobuf-gradle-plugin/pull/797 is merged.
+        maven { url = uri("https://jitpack.io") }
+'@
+    $gradleSettingsText = Replace-ExactlyOnce $gradleSettingsText $oldJitPackRepository '' 'Move protobuf JitPack repository before Gradle Plugin Portal'
 
     $oldPluginResolution = @'
         eachPlugin {
@@ -1643,9 +1653,17 @@ if (-not $gradleSettingsText.Contains($pluginModuleMarker) -or
     -not $gradleSettingsText.Contains('verifiedRevancedLocalPlugin') -or
     -not $gradleSettingsText.Contains('revancedPluginMavenCentralMirror') -or
     -not $gradleSettingsText.Contains('revancedMavenCentralMirror') -or
-    -not $gradleSettingsText.Contains('findByName("MavenRepo")?.let { remove(it) }')) {
+    -not $gradleSettingsText.Contains('findByName("MavenRepo")?.let { remove(it) }') -or
+    -not $gradleSettingsText.Contains('name = "revancedProtobufJitPack"')) {
     throw 'Maven Central mirror or direct official plugin module resolution was not configured.'
 }
+$jitpackRepositoryIndex = $gradleSettingsText.IndexOf('name = "revancedProtobufJitPack"')
+$gradlePluginPortalIndex = $gradleSettingsText.IndexOf('gradlePluginPortal()')
+if ($jitpackRepositoryIndex -lt 0 -or $gradlePluginPortalIndex -lt 0 -or
+    $jitpackRepositoryIndex -gt $gradlePluginPortalIndex) {
+    throw 'The ReVanced protobuf JitPack repository must precede Gradle Plugin Portal.'
+}
+Add-Report 'REVANCED_PROTOBUF_JITPACK_BEFORE_PLUGIN_PORTAL=VERIFIED'
 Add-Report 'GITHUB_PACKAGES_PREEMPTIVE_BASIC_AUTH=ENABLED'
 Add-Report 'REVANCED_PLUGIN_DIRECT_GITHUB_PACKAGE_MODULE=ENABLED'
 Add-Report 'MAVEN_CENTRAL_GCS_MIRROR_PLUGIN_MANAGEMENT=ENABLED'
@@ -1949,12 +1967,20 @@ if ($ValidateOnly) {
         'useModule("app.revanced:revanced-patches-gradle-plugin:${requested.version}")',
         'revancedPluginMavenCentralMirror',
         'revancedMavenCentralMirror',
-        'findByName("MavenRepo")?.let { remove(it) }'
+        'findByName("MavenRepo")?.let { remove(it) }',
+        'name = "revancedProtobufJitPack"'
     )) {
         if (-not $validatedSettingsText.Contains($marker)) {
             throw "ValidateOnly: Gradle dependency resolution mitigation is missing: $marker"
         }
     }
+    $jitpackRepositoryIndex = $validatedSettingsText.IndexOf('name = "revancedProtobufJitPack"')
+    $gradlePluginPortalIndex = $validatedSettingsText.IndexOf('gradlePluginPortal()')
+    if ($jitpackRepositoryIndex -lt 0 -or $gradlePluginPortalIndex -lt 0 -or
+        $jitpackRepositoryIndex -gt $gradlePluginPortalIndex) {
+        throw 'ValidateOnly: ReVanced protobuf JitPack must precede Gradle Plugin Portal.'
+    }
+    Add-Report 'REVANCED_PROTOBUF_JITPACK_BEFORE_PLUGIN_PORTAL=VERIFIED'
 
     if (-not $validatedFingerprintsText.Contains('actualParameterTypes == listOf(') -or
         -not $validatedFingerprintsText.Contains('"Ljava/lang/String;",' + [Environment]::NewLine + '            "I",')) {
