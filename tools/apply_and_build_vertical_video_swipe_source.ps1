@@ -987,9 +987,18 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
             $content,
             '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->setVideoLength\(J\)V\s*$'
         ).Count
-        # Apktool on Windows may emit CRLF. Accept either LF or CRLF without weakening the descriptor check.
-        if ($content -match '(?m)^\.class[ \t]+[^\r\n]*[ \t]Lqjf;[ \t]*(?:#.*)?\r?
+        # Normalize CRLF to LF before matching this exact DEX descriptor.
+        $hasPlaybackSpeedFactoryClass = $false
+        foreach ($classLine in ($content -split "`n")) {
+            $normalizedClassLine = $classLine.TrimEnd([char]13)
+            if ($normalizedClassLine -match '^\.class\s+.*\s+Lqjf;$') {
+                $hasPlaybackSpeedFactoryClass = $true
+                break
+            }
+        }
+        if ($hasPlaybackSpeedFactoryClass) {
             $playbackSpeedFactoryClassContents.Add($content)
+        }
         }
         if ($content.Contains('VerticalVideoSwipeController;->registerNavigationCallbacks(Ljava/lang/Object;)V')) {
             $registrationHookFound = $true
