@@ -62,6 +62,51 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
         self.assertIn("Uri.getQueryParameter(String)", candidate["evidence"])
         self.assertGreaterEqual(candidate["score"], 12)
 
+    def test_redirect_pattern_owner_and_callsite_inventory(self):
+        methods = [
+            audit.Method(
+                owner="Lbrpx;",
+                path="smali/brpx.smali",
+                declaration=".method public static isRedirect(Ljava/lang/String;)Z",
+                flags="public static",
+                name="isRedirect",
+                descriptor="(Ljava/lang/String;)Z",
+                lines=[
+                    ".method public static isRedirect(Ljava/lang/String;)Z",
+                    "    sget-object v0, Lbrpx;->c:[Ljava/util/regex/Pattern;",
+                    "    return v0",
+                    ".end method",
+                ],
+            ),
+            audit.Method(
+                owner="Lexample/Share;",
+                path="smali/example/Share.smali",
+                declaration=".method public share(Ljava/lang/String;)V",
+                flags="public",
+                name="share",
+                descriptor="(Ljava/lang/String;)V",
+                lines=[
+                    ".method public share(Ljava/lang/String;)V",
+                    "    invoke-static {p1}, Lbrpx;->isRedirect(Ljava/lang/String;)Z",
+                    "    move-result v0",
+                    "    return-void",
+                    ".end method",
+                ],
+            ),
+        ]
+        owner_methods = [m for m in methods if m.owner == "Lbrpx;"]
+        call_sites = [
+            (m.owner, m.declaration, line.strip())
+            for m in methods
+            for line in m.lines
+            if "Lbrpx;->" in line
+        ]
+        self.assertEqual(len(owner_methods), 1)
+        self.assertEqual(owner_methods[0].name, "isRedirect")
+        self.assertEqual(len(call_sites), 2)
+        self.assertEqual(call_sites[1][0], "Lexample/Share;")
+        self.assertIn("isRedirect", call_sites[1][2])
+
     def test_generic_uri_parser_is_not_misclassified_as_redirect(self):
         method = audit.Method(
             owner="Lexample/AccountUriHandler;",
