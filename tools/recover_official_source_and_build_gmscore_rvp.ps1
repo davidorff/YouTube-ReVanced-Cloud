@@ -102,6 +102,11 @@ function Replace-ExactlyOnce([string]$Text,[string]$Old,[string]$New,[string]$La
     if ($anchorCount -ne 1) { throw "$Label expected exactly one source anchor; found $anchorCount." }
     return $Text.Replace($Old,$New)
 }
+function Replace-ExpectedOccurrences([string]$Text,[string]$Old,[string]$New,[int]$ExpectedCount,[string]$Label) {
+    $anchorCount = ([regex]::Matches($Text,[regex]::Escape($Old))).Count
+    if ($anchorCount -ne $ExpectedCount) { throw "$Label expected $ExpectedCount source anchors; found $anchorCount." }
+    return $Text.Replace($Old,$New)
+}
 
 if (Test-Path -LiteralPath $SourceOutput) {
     throw "Source output path already exists. Refusing to overwrite it: $SourceOutput"
@@ -211,6 +216,8 @@ $relativeAnnouncements = 'patches/src/main/kotlin/app/revanced/patches/youtube/m
 $relativePauseOnAudioInterrupt = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/audiofocus/PauseOnAudioInterruptPatch.kt'
 $relativeBackgroundPlayback = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/backgroundplayback/BackgroundPlaybackPatch.kt'
 $relativeEnableDebugging = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt'
+$relativeDebuggingFingerprints = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt'
+$relativeSharedDebuggingPatch = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt'
 $relativeSpoofDimensions = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/dimensions/spoof/SpoofDeviceDimensionsPatch.kt'
 $relativeCheckWatchDns = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/dns/CheckWatchHistoryDomainNameResolutionPatch.kt'
 $relativeBypassRedirects = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/links/BypassURLRedirectsPatch.kt'
@@ -228,6 +235,8 @@ $portManagedTargets = @(
     $relativePauseOnAudioInterrupt,
     $relativeBackgroundPlayback,
     $relativeEnableDebugging,
+    $relativeDebuggingFingerprints,
+    $relativeSharedDebuggingPatch,
     $relativeSpoofDimensions,
     $relativeCheckWatchDns,
     $relativeBypassRedirects,
@@ -457,6 +466,7 @@ Add-Report 'SPOOF_CLIENT_SETTINGS_ARRAYS_VERSIONED=True'
 $miscPatchProbeSources = @(
     @{ Path = $relativeAnnouncements; Label = 'Announcements' },
     @{ Path = $relativePauseOnAudioInterrupt; Label = 'Pause on audio interrupt' },
+    @{ Path = $relativeEnableDebugging; Label = 'Enable debugging' },
     @{ Path = $relativeSpoofDimensions; Label = 'Spoof device dimensions' },
     @{ Path = $relativeCheckWatchDns; Label = 'Check watch history domain name resolution' },
     @{ Path = $relativeOpenLinksExternally; Label = 'Open links externally' },
@@ -481,8 +491,174 @@ foreach ($candidate in $miscPatchProbeSources) {
     Add-Report ("MISC_PROBE_UNLOCKED_SOURCE_SHA256=" + (Get-Hash $candidatePath))
     Add-Report ("MISC_PROBE_UNLOCKED_SELECTOR=" + $candidate.Label)
 }
-Add-Report 'YOUTUBE_MISCELLANEOUS_SIX_PATCHES_TARGET_PROBE_UNLOCK=PASS'
-Add-Report 'YOUTUBE_MISCELLANEOUS_PERMANENTLY_EXCLUDED_PATCHES=Remove background playback restrictions;Enable debugging;Loop video'
+Add-Report 'YOUTUBE_MISCELLANEOUS_SEVEN_PATCHES_TARGET_PROBE_UNLOCK=PASS'
+Add-Report 'YOUTUBE_MISCELLANEOUS_PERMANENTLY_EXCLUDED_PATCHES=Remove background playback restrictions;Loop video'
+
+# YouTube 21.39.525 moved ExperimentFlagUtil typed accessors from public static
+# methods to public final instance methods on Lxig;. Keep the upstream static
+# matcher path for older targets and add the observed instance signatures.
+$debugFingerprintsPath = Join-Path $PortRoot $relativeDebuggingFingerprints
+$debugFingerprintsText = [IO.File]::ReadAllText($debugFingerprintsPath)
+$oldDebugUtilMatcher = @'
+    custom {
+        // 'public static' or 'public static final'
+        AccessFlags.STATIC.isSet(accessFlags)
+                && AccessFlags.PUBLIC.isSet(accessFlags)
+                // "L", "J", "[B" or "L", "J"
+                && parameters.let { (it.size == 2 || it.size == 3) && it[1].type == "J" }
+    }
+'@
+$newDebugUtilMatcher = @'
+    custom {
+        val types = parameters.map { it.type }
+        AccessFlags.PUBLIC.isSet(accessFlags) &&
+                (
+                    // Legacy static ExperimentFlagUtil method.
+                    (AccessFlags.STATIC.isSet(accessFlags) &&
+                            (types.size == 2 || types.size == 3) && types[1] == "J") ||
+                    // YouTube 21.39.525 instance ExperimentFlagUtil methods.
+                    (!AccessFlags.STATIC.isSet(accessFlags) && types == listOf("J"))
+                )
+    }
+'@
+$debugFingerprintsText = Replace-ExactlyOnce $debugFingerprintsText $oldDebugUtilMatcher $newDebugUtilMatcher 'Enable debugging ExperimentFlagUtil class matcher'
+
+$oldDebugBooleanMatcher = @'
+    returnType("Z")
+    parameterTypes("L", "J", "Z")
+    custom {
+        // 'public static' or 'public static final'
+        AccessFlags.STATIC.isSet(accessFlags) && AccessFlags.PUBLIC.isSet(accessFlags)
+    }
+'@
+$newDebugBooleanMatcher = @'
+    returnType("Z")
+    custom {
+        val types = parameters.map { it.type }
+        AccessFlags.PUBLIC.isSet(accessFlags) &&
+                (
+                    (AccessFlags.STATIC.isSet(accessFlags) &&
+                            types.size == 3 && types[0].startsWith("L") && types[1] == "J" && types[2] == "Z") ||
+                    (!AccessFlags.STATIC.isSet(accessFlags) && types == listOf("J", "Z"))
+                )
+    }
+'@
+$debugFingerprintsText = Replace-ExactlyOnce $debugFingerprintsText $oldDebugBooleanMatcher $newDebugBooleanMatcher 'Enable debugging Boolean accessor matcher'
+
+$oldDebugDoubleMatcher = @'
+    returnType("D")
+    parameterTypes("L", "J", "D")
+    custom { AccessFlags.STATIC.isSet(accessFlags) }
+'@
+$newDebugDoubleMatcher = @'
+    returnType("D")
+    custom {
+        val types = parameters.map { it.type }
+        AccessFlags.PUBLIC.isSet(accessFlags) &&
+                (
+                    (AccessFlags.STATIC.isSet(accessFlags) &&
+                            types.size == 3 && types[0].startsWith("L") && types[1] == "J" && types[2] == "D") ||
+                    (!AccessFlags.STATIC.isSet(accessFlags) && types == listOf("J", "D"))
+                )
+    }
+'@
+$debugFingerprintsText = Replace-ExactlyOnce $debugFingerprintsText $oldDebugDoubleMatcher $newDebugDoubleMatcher 'Enable debugging Double accessor matcher'
+
+$oldDebugLongMatcher = @'
+    returnType("J")
+    parameterTypes("L", "J", "J")
+    custom { AccessFlags.STATIC.isSet(accessFlags) }
+'@
+$newDebugLongMatcher = @'
+    returnType("J")
+    custom {
+        val types = parameters.map { it.type }
+        AccessFlags.PUBLIC.isSet(accessFlags) &&
+                (
+                    (AccessFlags.STATIC.isSet(accessFlags) &&
+                            types.size == 3 && types[0].startsWith("L") && types[1] == "J" && types[2] == "J") ||
+                    (!AccessFlags.STATIC.isSet(accessFlags) && types == listOf("J", "J"))
+                )
+    }
+'@
+$debugFingerprintsText = Replace-ExactlyOnce $debugFingerprintsText $oldDebugLongMatcher $newDebugLongMatcher 'Enable debugging Long accessor matcher'
+
+$oldDebugStringMatcher = @'
+    returnType("Ljava/lang/String;")
+    parameterTypes("L", "J", "Ljava/lang/String;")
+    custom { AccessFlags.STATIC.isSet(accessFlags) }
+'@
+$newDebugStringMatcher = @'
+    returnType("Ljava/lang/String;")
+    custom {
+        val types = parameters.map { it.type }
+        AccessFlags.PUBLIC.isSet(accessFlags) &&
+                (
+                    (AccessFlags.STATIC.isSet(accessFlags) &&
+                            types.size == 3 && types[0].startsWith("L") && types[1] == "J" && types[2] == "Ljava/lang/String;") ||
+                    (!AccessFlags.STATIC.isSet(accessFlags) && types == listOf("J", "Ljava/lang/String;"))
+                )
+    }
+'@
+$debugFingerprintsText = Replace-ExactlyOnce $debugFingerprintsText $oldDebugStringMatcher $newDebugStringMatcher 'Enable debugging String accessor matcher'
+Write-Utf8NoBom $debugFingerprintsPath $debugFingerprintsText
+
+# Select the correct invoke opcode from the actual method access flags. The
+# cloned helper preserves static/instance identity and register layout.
+$sharedDebuggingPatchPath = Join-Path $PortRoot $relativeSharedDebuggingPatch
+$sharedDebuggingPatchText = [IO.File]::ReadAllText($sharedDebuggingPatchPath)
+$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getBooleanFeatureFlag")' @'
+val helperMethod = cloneMutable(name = "patch_getBooleanFeatureFlag")
+                val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
+                    "invoke-static { p0, p1, p2, p3 }, $helperMethod"
+                } else {
+                    "invoke-virtual/range { p0 .. p3 }, $helperMethod"
+                }
+'@ 'Enable debugging Boolean invocation mode'
+$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getDoubleFeatureFlag")' @'
+val helperMethod = cloneMutable(name = "patch_getDoubleFeatureFlag")
+                    val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
+                        "invoke-static/range { p0 .. p4 }, $helperMethod"
+                    } else {
+                        "invoke-virtual/range { p0 .. p4 }, $helperMethod"
+                    }
+'@ 'Enable debugging Double invocation mode'
+$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getLongFeatureFlag")' @'
+val helperMethod = cloneMutable(name = "patch_getLongFeatureFlag")
+                    val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
+                        "invoke-static/range { p0 .. p4 }, $helperMethod"
+                    } else {
+                        "invoke-virtual/range { p0 .. p4 }, $helperMethod"
+                    }
+'@ 'Enable debugging Long invocation mode'
+$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getStringFeatureFlag")' @'
+val helperMethod = cloneMutable(name = "patch_getStringFeatureFlag")
+                    val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
+                        "invoke-static { p0, p1, p2, p3 }, $helperMethod"
+                    } else {
+                        "invoke-virtual/range { p0 .. p3 }, $helperMethod"
+                    }
+'@ 'Enable debugging String invocation mode'
+$sharedDebuggingPatchText = Replace-ExpectedOccurrences $sharedDebuggingPatchText 'invoke-static { p0, p1, p2, p3 }, $helperMethod' '$helperInvocation' 2 'Enable debugging Boolean/String cloned helper invocations'
+$sharedDebuggingPatchText = Replace-ExpectedOccurrences $sharedDebuggingPatchText 'invoke-static/range { p0 .. p4 }, $helperMethod' '$helperInvocation' 2 'Enable debugging Double/Long cloned helper invocations'
+Write-Utf8NoBom $sharedDebuggingPatchPath $sharedDebuggingPatchText
+
+foreach ($entry in @(
+    @{ Path = $debugFingerprintsPath; Markers = @('types == listOf("J")','types == listOf("J", "Z")','types == listOf("J", "D")','types == listOf("J", "J")','types == listOf("J", "Ljava/lang/String;")') },
+    @{ Path = $sharedDebuggingPatchPath; Markers = @('invoke-virtual/range { p0 .. p3 }, $helperMethod','invoke-virtual/range { p0 .. p4 }, $helperMethod','val helperInvocation') }
+)) {
+    $sourceText = [IO.File]::ReadAllText($entry.Path)
+    foreach ($marker in $entry.Markers) {
+        if (-not $sourceText.Contains($marker)) { throw "Enable debugging instance-method port is missing marker: $marker" }
+    }
+}
+Add-Report "ENABLE_DEBUGGING_FINGERPRINT_SOURCE=$relativeDebuggingFingerprints"
+Add-Report "ENABLE_DEBUGGING_FINGERPRINT_SOURCE_SHA256=$(Get-Hash $debugFingerprintsPath)"
+Add-Report "ENABLE_DEBUGGING_SHARED_PATCH_SOURCE=$relativeSharedDebuggingPatch"
+Add-Report "ENABLE_DEBUGGING_SHARED_PATCH_SOURCE_SHA256=$(Get-Hash $sharedDebuggingPatchPath)"
+Add-Report 'ENABLE_DEBUGGING_INSTANCE_ACCESSOR_PORT=SOURCE_VERIFIED'
+Add-Report 'ENABLE_DEBUGGING_LEGACY_STATIC_ACCESSORS_PRESERVED=True'
+Add-Report 'ENABLE_DEBUGGING_TARGET_INSTANCE_ACCESSORS=BOOLEAN:w(JZ)Z;DOUBLE:m(JD)D;LONG:o(JJ)J;STRING:u(JLjava/lang/String;)Ljava/lang/String;'
 Add-Report 'YOUTUBE_MISCELLANEOUS_BLOCKED_PATCHES=Bypass URL redirects'
 
 # The callback method in 21.39.525 allocates the incoming focus-change
