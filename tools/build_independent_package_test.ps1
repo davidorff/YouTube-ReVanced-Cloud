@@ -44,7 +44,7 @@ $allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme')
 if ($optionalPatchCandidates.Count -ne 4 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 4) { throw 'Feature profile must declare each exact top-level probe selector once: Playback speed, Video quality, Seekbar, Theme.' }
 
 if ([string]::IsNullOrWhiteSpace($RvpHash) -or $RvpHash -notmatch '^[0-9a-f]{64}\z') { throw "A valid freshly-built RVP SHA-256 is required: $RvpHash" }
-foreach ($root in @($PortRoot,$WorkRoot,$DownloadsRoot,$JdkRoot,$AndroidSdkRoot,$OriginalApkDirectory)) {
+foreach ($root in @($PortRoot,$WorkRoot,$DownloadsRoot,$JdkRoot,$AndroidSdkRoot,$OriginalApkDirectory,$LogRoot)) {
     if (-not (Test-Path -LiteralPath $root -PathType Container)) { throw "Required directory missing: $root" }
 }
 if (-not (Test-Path -LiteralPath $OriginalKey -PathType Leaf)) {
@@ -420,7 +420,43 @@ foreach ($patchName in $optionalPatchCandidates) {
     }
 }
 Add-Report ("OPTIONAL_PATCHES_VERIFIED=" + ($verifiedOptionalPatches -join ';'))
-if ($verifiedOptionalPatches.Count -eq 0) { throw "No new official feature group passed its isolated 21.39.525 probe; refusing to build a duplicate daily-use update." }
+
+# Video Information is a new official production feature group in this build.
+# Count it only when the preceding source-build log proves patch application,
+# both time/duration hook insertions, both playback-speed factory return paths,
+# final APK signing, and the overall source build succeeded.
+$sourceBuildLogs = @(Get-ChildItem -LiteralPath $LogRoot -Filter 'VERTICAL-VIDEO-SWIPE-SOURCE-BUILD-*.log' -File)
+if ($sourceBuildLogs.Count -ne 1) {
+    throw "Expected exactly one completed target source-build log for production feature qualification; found $($sourceBuildLogs.Count)."
+}
+$sourceBuildText = [IO.File]::ReadAllText($sourceBuildLogs[0].FullName)
+$sourceVideoInformationMarkers = @(
+    'VIDEO_INFORMATION_PRODUCTION_PATCH_REQUESTED=True',
+    'VIDEO_INFORMATION_PRODUCTION_ENTRYPOINT_SOURCE_VERIFIED=True',
+    'REQUIRED_PATCH_SUCCESS=Video information',
+    'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED',
+    'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED',
+    'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED',
+    'PATCHED_APK_SIGNATURE=VERIFIED',
+    'SOURCE_BUILD_RESULT=SUCCESS',
+    'YOUTUBE_APK_PATCHED=True',
+    'YOUTUBE_APK_SIGNED=True',
+    'DEVICE_RUNTIME_TEST_PERFORMED=False'
+)
+foreach ($marker in $sourceVideoInformationMarkers) {
+    if (-not $sourceBuildText.Contains($marker)) {
+        throw "Production Video Information source-build evidence is missing: $marker"
+    }
+}
+$verifiedProductionFeatureGroups = @('Video information')
+Add-Report 'PRODUCTION_VIDEO_INFORMATION_SOURCE_BUILD_AND_DEX_GATE=PASS'
+Add-Report ("PRODUCTION_FEATURE_GROUPS_VERIFIED=" + ($verifiedProductionFeatureGroups -join ';'))
+
+$verifiedFeatureGroups = @($verifiedProductionFeatureGroups) + @($verifiedOptionalPatches)
+if ($verifiedFeatureGroups.Count -eq 0) {
+    throw 'No new official production or optional feature group passed its independent 21.39.525 verification; refusing to build a duplicate daily-use update.'
+}
+Add-Report ("VERIFIED_NEW_FEATURE_GROUPS=" + ($verifiedFeatureGroups -join ';'))
 Add-Report "NEW_FEATURE_GROUP_PROBE_GATE=PASS"
 
 $VersionFloor = [int][Math]::Max([int]$MinimumInstalledVersionCode, [int]$DiagnosticComplianceVersionCode)
