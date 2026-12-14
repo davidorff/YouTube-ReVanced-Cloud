@@ -195,11 +195,31 @@ $relativeAlternativeThumbnails = 'patches/src/main/kotlin/app/revanced/patches/y
 $relativePlaybackSpeedGroupPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt'
 $relativeLithoFilterPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt'
 $relativePlayerControls = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/playercontrols/PlayerControlsPatch.kt'
+$relativeAnnouncements = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/announcements/AnnouncementsPatch.kt'
+$relativePauseOnAudioInterrupt = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/audiofocus/PauseOnAudioInterruptPatch.kt'
+$relativeBackgroundPlayback = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/backgroundplayback/BackgroundPlaybackPatch.kt'
+$relativeEnableDebugging = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt'
+$relativeSpoofDimensions = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/dimensions/spoof/SpoofDeviceDimensionsPatch.kt'
+$relativeCheckWatchDns = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/dns/CheckWatchHistoryDomainNameResolutionPatch.kt'
+$relativeBypassRedirects = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/links/BypassURLRedirectsPatch.kt'
+$relativeOpenLinksExternally = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/links/OpenLinksExternallyPatch.kt'
+$relativeLoopVideo = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/loopvideo/LoopVideoPatch.kt'
+$relativeSanitizeSharingLinks = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/privacy/SanitizeSharingLinksPatch.kt'
 $portManagedTargets = @(
     $relativeAlternativeThumbnails,
     $relativePlaybackSpeedGroupPatch,
     $relativeLithoFilterPatch,
     $relativePlayerControls,
+    relativeAnnouncements,
+    relativePauseOnAudioInterrupt,
+    relativeBackgroundPlayback,
+    relativeEnableDebugging,
+    relativeSpoofDimensions,
+    relativeCheckWatchDns,
+    relativeBypassRedirects,
+    relativeOpenLinksExternally,
+    relativeLoopVideo,
+    relativeSanitizeSharingLinks,
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt',
@@ -214,6 +234,43 @@ foreach ($relative in $portManagedTargets) {
     Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESET PORT-MANAGED SOURCE TO PINNED BASELINE $relative" | Out-Null
 }
 Add-Report 'GMSCORE_PORTED_SOURCE_FILES_RESET_TO_PINNED_BASELINE=True'
+
+# Unlock the target version only for isolated patch probes. This does not assert
+# compatibility: each candidate is applied independently to the exact pinned
+# stock APK, and only an explicit patch success plus identity checks may enter
+# the combined update. Final decoded DEX/resource checks remain mandatory.
+$miscPatchProbeSources = @(
+    @{ Path = $relativeAnnouncements; Label = 'Announcements' },
+    @{ Path = $relativePauseOnAudioInterrupt; Label = 'Pause on audio interrupt' },
+    @{ Path = $relativeBackgroundPlayback; Label = 'Remove background playback restrictions' },
+    @{ Path = $relativeEnableDebugging; Label = 'Enable debugging' },
+    @{ Path = $relativeSpoofDimensions; Label = 'Spoof device dimensions' },
+    @{ Path = $relativeCheckWatchDns; Label = 'Check watch history domain name resolution' },
+    @{ Path = $relativeBypassRedirects; Label = 'Bypass URL redirects' },
+    @{ Path = $relativeOpenLinksExternally; Label = 'Open links externally' },
+    @{ Path = $relativeLoopVideo; Label = 'Loop video' },
+    @{ Path = $relativeSanitizeSharingLinks; Label = 'Sanitize sharing links' }
+)
+foreach ($candidate in $miscPatchProbeSources) {
+    $candidatePath = Join-Path $PortRoot $candidate.Path
+    if (-not (Test-Path -LiteralPath $candidatePath -PathType Leaf)) {
+        throw "Miscellaneous patch source is missing: $($candidate.Path)"
+    }
+    $candidateText = [IO.File]::ReadAllText($candidatePath)
+    if ($candidateText -notmatch '"21\.39\.525"') {
+        $candidateText = Replace-ExactlyOnce $candidateText '"20.40.45"' (
+            '"20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+        ) ("Target-version probe unlock for " + $candidate.Label)
+    }
+    if ($candidateText -notmatch '"21\.39\.525"') {
+        throw "Target-version probe unlock failed for $($candidate.Label)."
+    }
+    Write-Utf8NoBom $candidatePath $candidateText
+    Add-Report ("MISC_PROBE_UNLOCKED_SOURCE=" + $candidate.Path)
+    Add-Report ("MISC_PROBE_UNLOCKED_SOURCE_SHA256=" + (Get-Hash $candidatePath))
+    Add-Report ("MISC_PROBE_UNLOCKED_SELECTOR=" + $candidate.Label)
+}
+Add-Report 'YOUTUBE_MISCELLANEOUS_TEN_PATCHES_TARGET_PROBE_UNLOCK=PASS'
 
 # YouTube 21.39.525 no longer uses the legacy android.support-qualified
 # ConstraintLayout node name in every bottom-controls layout variant.
