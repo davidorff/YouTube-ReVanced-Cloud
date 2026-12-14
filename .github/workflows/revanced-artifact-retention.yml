@@ -3,39 +3,52 @@ name: ReVanced report artifact retention
 on:
   push:
     branches:
-      - cloud/revanced-ubuntu24-port-20261211
+      - work/revanced-video-information-dex-injection-gate-20261214
     paths:
       - .github/workflows/revanced-artifact-retention.yml
   workflow_dispatch:
-  schedule:
-    - cron: "15 3 * * *"
 
 permissions:
   actions: write
 
 jobs:
-  remove-oversized-build-artifacts:
+  prune-report-artifacts:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Remove duplicated APK/RVP Actions artifacts
+      - name: Prune Artifacts older than 3 days and reject oversized build bundles
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
+          cutoff_epoch="$(date -u -d '3 days ago' +%s)"
           rows="$(gh api --paginate "repos/$GH_REPO/actions/artifacts?per_page=100" \
-            --jq '.artifacts[] | select(.name | startswith("YouTube-ReVanced-21.39.525-")) | [.id,.name,.size_in_bytes] | @tsv')"
+            --jq '.artifacts[] | [.id,.name,.created_at,.size_in_bytes] | @tsv')"
           deleted=0
-          while IFS=$'\t' read -r artifact_id artifact_name artifact_bytes; do
-            [[ -z "$artifact_id" ]] && continue
-            if [[ "$artifact_bytes" =~ ^[0-9]+$ ]] && (( artifact_bytes > 2097152 )); then
+          deleted_bytes=0
+          retained=0
+          while IFS=\t' read -r artifact_id artifact_name created_at artifact_bytes; do
+            [[ -z "${artifact_id:-}" ]] && continue
+            created_epoch="$(date -u -d "$created_at" +%s)"
+            too_old=0
+            oversized_build=0
+            if (( created_epoch < cutoff_epoch )); then too_old=1; fi
+            if [[ "$artifact_name" == YouTube-ReVanced-21.39.525-* ]] &&
+               [[ "$artifact_bytes" =~ ^[0-9]+$ ]] && (( artifact_bytes > 2097152 )); then
+              oversized_build=1
+            fi
+            if (( too_old == 1 || oversized_build == 1 )); then
               gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact_id" >/dev/null
-              echo "DELETED_OVERSIZED_ARTIFACT_ID=$artifact_id NAME=$artifact_name BYTES=$artifact_bytes"
+              echo "DELETED_ARTIFACT_ID=$artifact_id NAME=$artifact_name AGE_CUTOFF=$too_old OVERSIZED_BUILD=$oversized_build BYTES=$artifact_bytes"
               ((deleted+=1))
+              if [[ "$artifact_bytes" =~ ^[0-9]+$ ]]; then ((deleted_bytes+=artifact_bytes)); fi
             else
-              echo "PRESERVED_REPORT_ARTIFACT_ID=$artifact_id NAME=$artifact_name BYTES=$artifact_bytes"
+              echo "RETAINED_RECENT_REPORT_ID=$artifact_id NAME=$artifact_name CREATED=$created_at BYTES=$artifact_bytes"
+              ((retained+=1))
             fi
           done <<< "$rows"
-          echo "OVERSIZED_ARTIFACTS_DELETED=$deleted"
+          echo "ARTIFACTS_DELETED=$deleted"
+          echo "ARTIFACT_BYTES_FREED=$deleted_bytes"
+          echo "ARTIFACTS_RETAINED_UNDER_3_DAYS=$retained"

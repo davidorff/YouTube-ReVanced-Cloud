@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/revanced-full-feature-ports-20261213
+      - work/revanced-video-information-dex-injection-gate-20261214
     paths:
       - .github/workflows/revanced-21.39.525-feature-dex-audit.yml
       - tools/inspect_youtube_feature_fingerprints.py
@@ -98,4 +99,4 @@ jobs:
           path: ${{ runner.temp }}/feature-audit/
           if-no-files-found: error
           compression-level: 6
-          retention-days: 7
+          retention-days: 1
