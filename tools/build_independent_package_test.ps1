@@ -148,8 +148,14 @@ $stock = Find-Hash @($DownloadsRoot,$WorkRoot) '*.apk' $StockHash
 if (-not $cli -or -not $rvp -or -not $stock) { throw "Verified build input missing: CLI=$cli RVP=$rvp STOCK=$stock" }
 if (-not (Test-Path -LiteralPath $OriginalApk -PathType Leaf)) { throw "Prior signed baseline APK missing: $OriginalApk" }
 
-$javaPath = Join-Path $JdkRoot 'bin/java'
-if (-not (Test-Path -LiteralPath $javaPath -PathType Leaf)) { throw "JDK 17 java not found: $javaPath" }
+$isWindowsRunner = $env:OS -eq 'Windows_NT'
+$javaRelativeCandidates = if ($isWindowsRunner) { @('bin/java.exe','bin/java') } else { @('bin/java','bin/java.exe') }
+$javaPath = $null
+foreach ($candidate in $javaRelativeCandidates) {
+    $candidatePath = Join-Path $JdkRoot $candidate
+    if (Test-Path -LiteralPath $candidatePath -PathType Leaf) { $javaPath = $candidatePath; break }
+}
+if (-not $javaPath) { throw "JDK 17 java not found under $JdkRoot (checked: $($javaRelativeCandidates -join ', '))" }
 $javaVersion = @(& $javaPath -version 2>&1 | ForEach-Object { [string]$_ }) -join ' '
 if ($javaVersion -notmatch 'version "17\.') { throw "Expected Java 17 under $JdkRoot; got $javaVersion" }
 $javaDir = Split-Path -Parent $javaPath
@@ -157,12 +163,19 @@ $env:JAVA_HOME = Split-Path -Parent $javaDir
 if (-not ($env:PATH -split [regex]::Escape([string][IO.Path]::PathSeparator) | Where-Object { $_ -ieq $javaDir })) {
     $env:PATH = "$javaDir$([IO.Path]::PathSeparator)$env:PATH"
 }
-$aapt = Join-Path $AndroidSdkRoot 'build-tools/36.0.0/aapt'
-$apksigner = Join-Path $AndroidSdkRoot 'build-tools/36.0.0/apksigner'
-$adb = Join-Path $AndroidSdkRoot 'platform-tools/adb'
+$aaptRelative = if ($isWindowsRunner) { 'build-tools/36.0.0/aapt.exe' } else { 'build-tools/36.0.0/aapt' }
+$apksignerRelative = if ($isWindowsRunner) { 'build-tools/36.0.0/apksigner.bat' } else { 'build-tools/36.0.0/apksigner' }
+$adbRelative = if ($isWindowsRunner) { 'platform-tools/adb.exe' } else { 'platform-tools/adb' }
+$aapt = Join-Path $AndroidSdkRoot $aaptRelative
+$apksigner = Join-Path $AndroidSdkRoot $apksignerRelative
+$adb = Join-Path $AndroidSdkRoot $adbRelative
 foreach($tool in @($aapt,$apksigner)) {
     if (-not (Test-Path -LiteralPath $tool -PathType Leaf)) { throw "Required Android/JDK tool missing: $tool" }
 }
+Add-Report "RUNNER_PLATFORM=$(if ($isWindowsRunner) { 'Windows' } else { 'Linux' })"
+Add-Report "JAVA_EXECUTABLE=$javaPath"
+Add-Report "ANDROID_AAPT_EXECUTABLE=$aapt"
+Add-Report "ANDROID_APKSIGNER_EXECUTABLE=$apksigner"
 
 New-Item -ItemType Directory -Force -Path $OutputRoot,$BackupRoot,$DesktopRoot,$LogRoot | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
