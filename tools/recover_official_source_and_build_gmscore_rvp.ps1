@@ -1033,9 +1033,9 @@ $youtubeSpoofExtensionText = Replace-ExactlyOnce $youtubeSpoofExtensionText $old
 
 $oldClientOrder = @'
         List<ClientType> availableClients = List.of(
-                VISIONOS,
+                ANDROID_CREATOR,
                 ANDROID_VR_1_43_32,
-                ANDROID_CREATOR
+                VISIONOS
         );
 '@
 $newClientOrder = @'
