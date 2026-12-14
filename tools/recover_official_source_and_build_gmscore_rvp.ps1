@@ -617,10 +617,9 @@ $helperReplacement = @'
                 total += count;
             }
             return new String(output.toByteArray(), StandardCharsets.UTF_8)
-                    .replace('', ' ')
-                    .replace('
-', ' ')
-                    .replace('	', ' ');
+                    .replace((char) 13, ' ')
+                    .replace((char) 10, ' ')
+                    .replace((char) 9, ' ');
         } catch (IOException ex) {
             return "<unavailable:" + ex.getClass().getSimpleName() + ">";
         }
