@@ -1666,8 +1666,8 @@ if (-not $spoofPatchText.Contains('logStreamingDataHook()V')) {
                             :disabled
 '@ 'Add completed streamingData protobuf assignment marker'
 }
-if (-not $spoofPatchText.Contains('logStreamingDataHook()V') -or
-    -not $spoofPatchText.Contains('logStreamingDataApplied()V')) {
+if (-not $spoofPatchText.Contains('invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->logStreamingDataHook()V') -or
+    -not $spoofPatchText.Contains('invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->logStreamingDataApplied()V')) {
     throw 'StreamingData replacement instrumentation did not apply to the bytecode patch.'
 }
 
@@ -2313,9 +2313,9 @@ if ($ValidateOnly) {
             throw "ValidateOnly: spoof stream cache/hook diagnostic missing: $marker"
         }
     }
-    if (-not $validatedSpoofPatchText.Contains('logStreamingDataHook()V') -or
-        -not $validatedSpoofPatchText.Contains('logStreamingDataApplied()V')) {
-        throw 'ValidateOnly: player-response bytecode hook misses the replacement-entry or applied marker.'
+    if (-not $validatedSpoofPatchText.Contains('invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->logStreamingDataHook()V') -or
+        -not $validatedSpoofPatchText.Contains('invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->logStreamingDataApplied()V')) {
+        throw 'ValidateOnly: player-response bytecode hook misses the replacement-entry or applied call sites.'
     }
     foreach ($marker in @('videoFormats=','audioFormats=')) {
         if (-not $validatedStreamingDataRequestText.Contains($marker)) {
