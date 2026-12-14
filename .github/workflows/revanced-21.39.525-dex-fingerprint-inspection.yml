@@ -130,6 +130,89 @@ jobs:
               print("DEBUGGING_FINGERPRINT_PREFLIGHT=NO_EXACT_OR_SHAPED_CANDIDATE")
           PY
 
+      - name: Inspect ExperimentFlagUtil class and typed feature flag accessor methods
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/youtube-stock-decoded" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          files = sorted(p for p in root.glob("smali*/**/*.smali") if p.is_file())
+          marker = "Unable to parse proto typed experiment flag: "
+          marker_owners = set()
+          class_records = {}
+          typed = []
+
+          def parse_types(desc):
+              out=[]; i=0
+              while i < len(desc):
+                  start=i
+                  while i < len(desc) and desc[i] == '[': i += 1
+                  if i >= len(desc): break
+                  if desc[i] == 'L':
+                      end=desc.find(';', i)
+                      if end < 0: break
+                      i=end+1
+                  else:
+                      i += 1
+                  out.append(desc[start:i])
+              return out
+
+          for path in files:
+              try: lines=path.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError: continue
+              cl=next((x for x in lines if x.startswith(".class ")), "")
+              mo=re.search(r"(L[^ ]+;)$",cl); owner=mo.group(1) if mo else "UNKNOWN"
+              methods=[]; i=0
+              while i < len(lines):
+                  if not lines[i].startswith(".method "): i+=1; continue
+                  start=i; end=next((j for j in range(start+1,len(lines)) if lines[j]==".end method"),start)
+                  decl=lines[start]; body=lines[start:end+1]
+                  if marker in "\\n".join(body): marker_owners.add(owner)
+                  m=re.search(r"\\((.*?)\\)(\\S+)$",decl)
+                  if m:
+                      params=parse_types(m.group(1)); ret=m.group(2); flags=decl.split("(",1)[0]
+                      expected = (
+                          (ret=="Z" and len(params)==3 and params[0].startswith("L") and params[1:]==["J","Z"]) or
+                          (ret=="D" and len(params)==3 and params[0].startswith("L") and params[1:]==["J","D"]) or
+                          (ret=="J" and len(params)==3 and params[0].startswith("L") and params[1:]==["J","J"]) or
+                          (ret=="Ljava/lang/String;" and len(params)==3 and params[0].startswith("L") and params[1:]==["J","Ljava/lang/String;"])
+                      )
+                      if expected and "public" in flags and "static" in flags:
+                          typed.append((path,owner,decl,body))
+                  methods.append(decl)
+                  i=end+1
+              if owner in marker_owners or "ExperimentFlagUtil" in "\\n".join(lines):
+                  class_records[owner]=(path,methods)
+
+          # Re-scan after collecting all marker owners, so classes discovered late are included.
+          for path in files:
+              try: lines=path.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError: continue
+              cl=next((x for x in lines if x.startswith(".class ")), "")
+              mo=re.search(r"(L[^ ]+;)$",cl); owner=mo.group(1) if mo else "UNKNOWN"
+              if owner not in marker_owners: continue
+              methods=[x for x in lines if x.startswith(".method ")]
+              print(f"\\n=== EXPERIMENT_FLAG_MARKER_CLASS {owner} ===")
+              print(f"SMALI_FILE={path.relative_to(root)}")
+              print(f"METHOD_COUNT={len(methods)}")
+              for decl in methods: print(decl)
+
+          print(f"EXPERIMENT_FLAG_MARKER_OWNER_COUNT={len(marker_owners)}")
+          print(f"TYPED_STATIC_ACCESSOR_CANDIDATE_COUNT={len(typed)}")
+          for n,(path,owner,decl,body) in enumerate(typed[:100],1):
+              print(f"\\n=== TYPED_ACCESSOR_{n} ===")
+              print(f"SMALI_FILE={path.relative_to(root)}")
+              print(f"OWNER={owner}")
+              print(f"DECLARATION={decl}")
+              for line in body:
+                  if line.strip(): print(line)
+              print(f"=== END_TYPED_ACCESSOR_{n} ===")
+          PY
+
       - name: Inspect GmsCore device-compliance check method
         shell: bash
         run: |
