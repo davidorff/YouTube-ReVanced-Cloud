@@ -459,7 +459,8 @@
     }
   ],
   "playback_diagnostic_stages": [
-    "alternate client HTTP request and response",
+    "active default and fallback client order",
+    "alternate client HTTP request, status and bounded error response",
     "playability status and adaptive/video/audio format parsing",
     "video-ID Future/cache insertion",
     "PlayerResponse hook entry with video ID",
@@ -660,5 +661,40 @@
       }
     ],
     "enforcement": "Excluded selectors must not appear in isolated_probe_groups, active probe source unlock lists, build allowlists, runtime DEX hook maps, settings-resource maps, or final APK selections."
+  },
+  "playback_recovery_policy": {
+    "objective": "Resolve ordinary video startup buffering/failure while preserving package identity, signer, user data and required features.",
+    "source_findings": {
+      "previous_default_client": "ANDROID_REEL_NO_AUTH",
+      "upstream_warning": "Pinned upstream source warns Android Reel can take up to one minute to start and says it should only be used when the user selected it.",
+      "correction": "Default to VISIONOS; try ANDROID_VR_1_43_32 then ANDROID_CREATOR as automatic fallbacks. Keep Android Reel only for explicit saved user selection.",
+      "confidence": "strong source-level defect candidate; real-device root cause still unproven"
+    },
+    "client_order": [
+      "VISIONOS",
+      "ANDROID_VR_1_43_32",
+      "ANDROID_CREATOR"
+    ],
+    "explicit_user_override": "Preserved. EnumSetting loads the stored user choice; changing its default only affects users without a saved override.",
+    "diagnostics_added": [
+      "HTTP status and message per client",
+      "bounded HTTP error response body preview (maximum 512 bytes)",
+      "existing playability status and rejection reason",
+      "existing cache/Future and StreamingData replacement diagnostics"
+    ],
+    "ipv4_visitor_id_policy": "Not changed. Investigate after device logs; do not invent Visitor IDs or alter credentials without evidence.",
+    "device_validation": "Required across multiple ordinary video IDs. CI and DEX checks do not certify runtime playback."
+  },
+  "last_build_attempt": {
+    "run_number": 98,
+    "run_id": "49233922674",
+    "head_sha": "5b9e608fede09d520c9d4c8b2d2c8aa7071b3489",
+    "conclusion": "failure_before_source_compilation",
+    "failed_stage": "Restore only current 21.39.525 source baseline and build RVP",
+    "cause": "Repeated HTTP 429 from Maven Central while resolving com.github.ReVanced:protobuf-gradle-plugin:master-SNAPSHOT metadata; Gradle UnknownPluginException after retries.",
+    "apk_produced": false,
+    "smoke_run_number": 58,
+    "smoke_run_id": "49233922670",
+    "smoke_result": "success; focused RVP/patch smoke only; not full APK or device playback."
   }
 }
