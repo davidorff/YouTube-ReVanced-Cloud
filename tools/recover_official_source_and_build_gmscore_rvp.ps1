@@ -610,7 +610,7 @@ $sharedDebuggingPatchText = [IO.File]::ReadAllText($sharedDebuggingPatchPath)
 $newBooleanHelper = @'
 val helperMethod = cloneMutable(name = "patch_getBooleanFeatureFlag")
                 val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
-                    "invoke-static { p0, p1, p2, p3 }, $helperMethod"
+                    "invoke-" + "static { p0, p1, p2, p3 }, $helperMethod"
                 } else {
                     "invoke-virtual/range { p0 .. p3 }, $helperMethod"
                 }
@@ -620,7 +620,7 @@ $sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val h
 $newDoubleHelper = @'
 val helperMethod = cloneMutable(name = "patch_getDoubleFeatureFlag")
                     val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
-                        "invoke-static/range { p0 .. p4 }, $helperMethod"
+                        "invoke-" + "static/range { p0 .. p4 }, $helperMethod"
                     } else {
                         "invoke-virtual/range { p0 .. p4 }, $helperMethod"
                     }
@@ -630,7 +630,7 @@ $sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val h
 $newLongHelper = @'
 val helperMethod = cloneMutable(name = "patch_getLongFeatureFlag")
                     val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
-                        "invoke-static/range { p0 .. p4 }, $helperMethod"
+                        "invoke-" + "static/range { p0 .. p4 }, $helperMethod"
                     } else {
                         "invoke-virtual/range { p0 .. p4 }, $helperMethod"
                     }
@@ -640,7 +640,7 @@ $sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val h
 $newStringHelper = @'
 val helperMethod = cloneMutable(name = "patch_getStringFeatureFlag")
                     val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
-                        "invoke-static { p0, p1, p2, p3 }, $helperMethod"
+                        "invoke-" + "static { p0, p1, p2, p3 }, $helperMethod"
                     } else {
                         "invoke-virtual/range { p0 .. p3 }, $helperMethod"
                     }
