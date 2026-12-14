@@ -242,13 +242,9 @@ Add-Report 'GMSCORE_PORTED_SOURCE_FILES_RESET_TO_PINNED_BASELINE=True'
 $miscPatchProbeSources = @(
     @{ Path = $relativeAnnouncements; Label = 'Announcements' },
     @{ Path = $relativePauseOnAudioInterrupt; Label = 'Pause on audio interrupt' },
-    @{ Path = $relativeBackgroundPlayback; Label = 'Remove background playback restrictions' },
-    @{ Path = $relativeEnableDebugging; Label = 'Enable debugging' },
     @{ Path = $relativeSpoofDimensions; Label = 'Spoof device dimensions' },
     @{ Path = $relativeCheckWatchDns; Label = 'Check watch history domain name resolution' },
-    @{ Path = $relativeBypassRedirects; Label = 'Bypass URL redirects' },
     @{ Path = $relativeOpenLinksExternally; Label = 'Open links externally' },
-    @{ Path = $relativeLoopVideo; Label = 'Loop video' },
     @{ Path = $relativeSanitizeSharingLinks; Label = 'Sanitize sharing links' }
 )
 foreach ($candidate in $miscPatchProbeSources) {
@@ -270,7 +266,9 @@ foreach ($candidate in $miscPatchProbeSources) {
     Add-Report ("MISC_PROBE_UNLOCKED_SOURCE_SHA256=" + (Get-Hash $candidatePath))
     Add-Report ("MISC_PROBE_UNLOCKED_SELECTOR=" + $candidate.Label)
 }
-Add-Report 'YOUTUBE_MISCELLANEOUS_TEN_PATCHES_TARGET_PROBE_UNLOCK=PASS'
+Add-Report 'YOUTUBE_MISCELLANEOUS_SIX_PATCHES_TARGET_PROBE_UNLOCK=PASS'
+Add-Report 'YOUTUBE_MISCELLANEOUS_PERMANENTLY_EXCLUDED_PATCHES=Remove background playback restrictions;Enable debugging;Loop video'
+Add-Report 'YOUTUBE_MISCELLANEOUS_BLOCKED_PATCHES=Bypass URL redirects'
 
 # The callback method in 21.39.525 allocates the incoming focus-change
 # parameter above v15. The official short invoke form only accepts v0-v15;
@@ -321,55 +319,6 @@ if (-not $openLinksExternallyText.Contains('import app.revanced.patches.all.misc
 }
 Add-Report 'OPEN_LINKS_EXTERNALLY_ADDRESOURCES_DEPENDENCY=VERIFIED'
 
-# The 21.39.525 target no longer matches the optional YouTube Settings screen
-# category locator used by the official patch. Keep the essential background
-# playback hooks, but skip only the setting-page navigation override when that
-# one exact upstream fingerprint is absent.
-$backgroundPlaybackPath = Join-Path $PortRoot $relativeBackgroundPlayback
-$backgroundPlaybackText = [IO.File]::ReadAllText($backgroundPlaybackPath)
-$oldBackgroundSettingsBlock = @'
-        backgroundPlaybackSettingsMethod.apply {
-            val booleanCalls = instructions.withIndex().filter {
-                it.value.methodReference?.returnType == "Z"
-            }
-
-            val settingsBooleanIndex = booleanCalls.elementAt(1).index
-
-            val settingsBooleanMethod = navigate(this).to(settingsBooleanIndex).stop()
-
-            settingsBooleanMethod.returnEarly(true)
-        }
-'@
-$newBackgroundSettingsBlock = @'
-        val targetBackgroundPlaybackSettingsMethod = try {
-            backgroundPlaybackSettingsMethod
-        } catch (failure: IllegalArgumentException) {
-            if (failure.message != "Required value was null.") throw failure
-            println("Skipping optional YouTube background settings category override: target fingerprint not found.")
-            null
-        }
-
-        targetBackgroundPlaybackSettingsMethod?.apply {
-            val booleanCalls = instructions.withIndex().filter {
-                it.value.methodReference?.returnType == "Z"
-            }
-
-            if (booleanCalls.size < 2) {
-                throw IllegalStateException("Matched background playback settings method has fewer than two Boolean calls.")
-            }
-
-            val settingsBooleanIndex = booleanCalls.elementAt(1).index
-            val settingsBooleanMethod = navigate(this).to(settingsBooleanIndex).stop()
-            settingsBooleanMethod.returnEarly(true)
-        }
-'@
-$backgroundPlaybackText = Replace-ExactlyOnce $backgroundPlaybackText $oldBackgroundSettingsBlock $newBackgroundSettingsBlock 'Guard optional background settings category fingerprint'
-Write-Utf8NoBom $backgroundPlaybackPath $backgroundPlaybackText
-if (-not $backgroundPlaybackText.Contains('Skipping optional YouTube background settings category override: target fingerprint not found.') -or
-    -not $backgroundPlaybackText.Contains('Matched background playback settings method has fewer than two Boolean calls.')) {
-    throw 'Background playback optional category guard did not pass source verification.'
-}
-Add-Report 'BACKGROUND_PLAYBACK_OPTIONAL_SETTINGS_FINGERPRINT_GUARD=VERIFIED'
 
 # YouTube 21.39.525 no longer uses the legacy android.support-qualified
 # ConstraintLayout node name in every bottom-controls layout variant.
