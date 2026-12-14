@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - cloud/revanced-ubuntu24-port-20261211
-      - work/revanced-full-catalog-debugging-spoof-diagnostics-20261215
     paths:
       - .github/workflows/revanced-21.39.525-dex-fingerprint-inspection.yml
       - tools/stock-dex-inspection-trigger.txt
