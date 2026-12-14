@@ -607,38 +607,45 @@ Write-Utf8NoBom $debugFingerprintsPath $debugFingerprintsText
 # cloned helper preserves static/instance identity and register layout.
 $sharedDebuggingPatchPath = Join-Path $PortRoot $relativeSharedDebuggingPatch
 $sharedDebuggingPatchText = [IO.File]::ReadAllText($sharedDebuggingPatchPath)
-$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getBooleanFeatureFlag")' @'
+$newBooleanHelper = @'
 val helperMethod = cloneMutable(name = "patch_getBooleanFeatureFlag")
                 val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
                     "invoke-static { p0, p1, p2, p3 }, $helperMethod"
                 } else {
                     "invoke-virtual/range { p0 .. p3 }, $helperMethod"
                 }
-'@ 'Enable debugging Boolean invocation mode'
-$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getDoubleFeatureFlag")' @'
+'@
+$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getBooleanFeatureFlag")' $newBooleanHelper 'Enable debugging Boolean invocation mode'
+
+$newDoubleHelper = @'
 val helperMethod = cloneMutable(name = "patch_getDoubleFeatureFlag")
                     val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
                         "invoke-static/range { p0 .. p4 }, $helperMethod"
                     } else {
                         "invoke-virtual/range { p0 .. p4 }, $helperMethod"
                     }
-'@ 'Enable debugging Double invocation mode'
-$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getLongFeatureFlag")' @'
+'@
+$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getDoubleFeatureFlag")' $newDoubleHelper 'Enable debugging Double invocation mode'
+
+$newLongHelper = @'
 val helperMethod = cloneMutable(name = "patch_getLongFeatureFlag")
                     val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
                         "invoke-static/range { p0 .. p4 }, $helperMethod"
                     } else {
                         "invoke-virtual/range { p0 .. p4 }, $helperMethod"
                     }
-'@ 'Enable debugging Long invocation mode'
-$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getStringFeatureFlag")' @'
+'@
+$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getLongFeatureFlag")' $newLongHelper 'Enable debugging Long invocation mode'
+
+$newStringHelper = @'
 val helperMethod = cloneMutable(name = "patch_getStringFeatureFlag")
                     val helperInvocation = if (AccessFlags.STATIC.isSet(accessFlags)) {
                         "invoke-static { p0, p1, p2, p3 }, $helperMethod"
                     } else {
                         "invoke-virtual/range { p0 .. p3 }, $helperMethod"
                     }
-'@ 'Enable debugging String invocation mode'
+'@
+$sharedDebuggingPatchText = Replace-ExactlyOnce $sharedDebuggingPatchText 'val helperMethod = cloneMutable(name = "patch_getStringFeatureFlag")' $newStringHelper 'Enable debugging String invocation mode'
 $sharedDebuggingPatchText = Replace-ExpectedOccurrences $sharedDebuggingPatchText 'invoke-static { p0, p1, p2, p3 }, $helperMethod' '$helperInvocation' 2 'Enable debugging Boolean/String cloned helper invocations'
 $sharedDebuggingPatchText = Replace-ExpectedOccurrences $sharedDebuggingPatchText 'invoke-static/range { p0 .. p4 }, $helperMethod' '$helperInvocation' 2 'Enable debugging Double/Long cloned helper invocations'
 Write-Utf8NoBom $sharedDebuggingPatchPath $sharedDebuggingPatchText
