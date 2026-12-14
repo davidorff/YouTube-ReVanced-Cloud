@@ -11,6 +11,7 @@ on:
       - work/revanced-video-information-preflight-comment-sync-20261214
       - work/revanced-video-information-dex-injection-gate-20261214
       - work/revanced-spoof-client-profile-refresh-20261214
+      - work/revanced-full-catalog-debugging-spoof-diagnostics-20261215
     paths:
       - .github/workflows/revanced-21.39.525-rvp-compatibility-smoke.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -287,6 +288,39 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "Focused GmsCore/Spoof RVP compatibility build failed: $LASTEXITCODE"
           }
+
+      - name: Export complete official YouTube patch catalog from pinned RVP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $rvpRoot = Join-Path $env:REVANCED_WORK_ROOT "vertical-video-swipe-source-test"
+          $rvps = @(Get-ChildItem -LiteralPath $rvpRoot -Filter "*.rvp" -File)
+          if ($rvps.Count -ne 1) { throw "Expected exactly one recovered official RVP; found $($rvps.Count)." }
+          $toolRoots = @($env:REVANCED_WORK_ROOT,$env:REVANCED_DOWNLOADS_ROOT)
+          $cliCandidates = @()
+          foreach ($root in $toolRoots) {
+            if (Test-Path -LiteralPath $root -PathType Container) {
+              $cliCandidates += @(Get-ChildItem -LiteralPath $root -Filter "revanced-cli-6.0.0-all.jar" -File -Recurse -ErrorAction SilentlyContinue)
+            }
+          }
+          $cli = $cliCandidates | Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -eq "c25549bc17d59d2eb94fa5f86e60e9b77a02772ca88f7050f8f1276f923a9958" } | Select-Object -First 1
+          if (-not $cli) { throw "Pinned official ReVanced CLI 6.0.0 was not found by SHA-256." }
+          $catalogArgs = @("list-patches","--packages","--versions","--filter-package-name","com.google.android.youtube","-bp",$rvps[0].FullName)
+          $catalogLines = @(& java -jar $cli.FullName @catalogArgs 2>&1)
+          $catalogExit = $LASTEXITCODE
+          if ($catalogExit -ne 0) { throw "Official RVP catalog listing failed: $catalogExit" }
+          $catalogText = ($catalogLines | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+          if (-not $catalogText.Contains("Name: Enable debugging")) { throw "Pinned RVP catalog does not contain Enable debugging." }
+          if (-not $catalogText.Contains("Name: Spoof video streams")) { throw "Pinned RVP catalog does not contain Spoof video streams." }
+          $catalogPath = Join-Path $env:REVANCED_OUTPUT_ROOT "OFFICIAL-YOUTUBE-PATCH-CATALOG.txt"
+          [IO.File]::WriteAllLines($catalogPath,$catalogLines,(New-Object System.Text.UTF8Encoding($false)))
+          $patchCount = ([regex]::Matches($catalogText,"(?m)^Name: ")).Count
+          Write-Host "OFFICIAL_YOUTUBE_PATCH_CATALOG_COUNT=$patchCount"
+          Write-Host "OFFICIAL_YOUTUBE_PATCH_CATALOG_PATH=$catalogPath"
+          Write-Host "OFFICIAL_YOUTUBE_PATCH_CATALOG_SHA256=$((Get-FileHash -LiteralPath $catalogPath -Algorithm SHA256).Hash.ToLowerInvariant())"
+          Write-Host "OFFICIAL_YOUTUBE_PATCH_CATALOG_BEGIN"
+          Write-Host $catalogText
+          Write-Host "OFFICIAL_YOUTUBE_PATCH_CATALOG_END"
 
       - name: Verify RVP and focused patch application logs
         shell: pwsh
