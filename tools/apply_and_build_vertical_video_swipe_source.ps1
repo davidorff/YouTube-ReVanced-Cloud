@@ -321,13 +321,7 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
             'method.returnType == "Lqjf;"',
             'method.parameterTypes == listOf("Lcf;", "Ljava/lang/String;")',
             'playbackSpeedFactoryReturnObjectCount(method) == 2',
-            'val playbackSpeedFactoryStockClass = onPlaybackSpeedItemClickParentMethod.immutableClassDef',
-            'val playbackSpeedFactoryStockClassMethodCount = playbackSpeedFactoryStockClass.methods.count()',
-            'val playbackSpeedFactoryInjectedOverrideMethodCount = playbackSpeedFactoryClass.methods.count',
-            'playbackSpeedFactoryStockClass.type == "Lqjf;"',
-            'playbackSpeedFactoryStockClassMethodCount == 8',
-            'playbackSpeedFactoryClassMethodCount == playbackSpeedFactoryStockClassMethodCount + 1',
-            'playbackSpeedFactoryInjectedOverrideMethodCount == 1',
+            'playbackSpeedFactoryClassMethodCount == 8',
             'playbackSpeedFactoryHasOnItemClick',
             'playbackSpeedFactoryCandidatesMatching.size != 1',
             'DEX candidate diagnostics',
@@ -338,6 +332,12 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
                 throw "Target playback-speed factory DEX resolver is missing required exact guard: $marker"
             }
         }
+        $factoryResolverIndex = $videoInformationPatchText.IndexOf('// Resolve the audited factory by its full DEX descriptor and class shape.')
+        $overrideInsertionIndex = $videoInformationPatchText.IndexOf('// Add override playback speed method.')
+        if ($factoryResolverIndex -lt 0 -or $overrideInsertionIndex -lt 0 -or $factoryResolverIndex -ge $overrideInsertionIndex) {
+            throw 'Playback-speed factory DEX validation must run before overridePlaybackSpeed mutates the Lqjf class.'
+        }
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_VALIDATION_PRECEDES_OVERRIDE_INJECTION=True'
         Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_SOURCE_VERIFIED=True'
         $videoInformationPatchPath = Join-Path $PortRoot $RelativeVideoInformationPatch
         $videoInformationPatchText = [IO.File]::ReadAllText($videoInformationPatchPath)

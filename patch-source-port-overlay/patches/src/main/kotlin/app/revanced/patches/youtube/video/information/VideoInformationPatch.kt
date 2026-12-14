@@ -250,6 +250,90 @@ val videoInformationPatch = bytecodePatch(
          */
         videoTimeHook(EXTENSION_CLASS_DESCRIPTOR, "setVideoTime")
 
+        // Resolve the audited factory by its full DEX descriptor and class shape.
+        // Do not rely on the declarative instructions() matcher here: the stock
+        // DEX audit proves the exact method, but the matcher returned null in CLI.
+        val playbackSpeedFactoryClass = firstClassDef("Lqjf;")
+        val playbackSpeedFactoryCandidates = playbackSpeedFactoryClass.methods.filter {
+            it.name == "aW"
+        }
+        val playbackSpeedFactoryClassMethodCount = playbackSpeedFactoryClass.methods.count()
+        val playbackSpeedFactoryHasOnItemClick = playbackSpeedFactoryClass.methods.any {
+            it.name == "onItemClick"
+        }
+
+        fun playbackSpeedFactoryReturnObjectCount(method: Method) =
+            method.implementation?.instructions?.count {
+                it.opcode == Opcode.RETURN_OBJECT
+            } ?: 0
+
+        val playbackSpeedFactoryCandidatesMatching = playbackSpeedFactoryCandidates.filter { method ->
+            method.definingClass == "Lqjf;" &&
+                (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
+                (method.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                method.returnType == "Lqjf;" &&
+                method.parameterTypes == listOf("Lcf;", "Ljava/lang/String;") &&
+                playbackSpeedFactoryReturnObjectCount(method) == 2 &&
+                playbackSpeedFactoryClassMethodCount == 8 &&
+                playbackSpeedFactoryHasOnItemClick
+        }
+
+        if (playbackSpeedFactoryCandidatesMatching.size != 1) {
+            val candidateDiagnostics = playbackSpeedFactoryCandidates.joinToString(" | ") { method ->
+                "owner=${method.definingClass}, flags=0x${method.accessFlags.toString(16)}, " +
+                    "public=${(method.accessFlags and AccessFlags.PUBLIC.value) != 0}, " +
+                    "static=${(method.accessFlags and AccessFlags.STATIC.value) != 0}, " +
+                    "return=${method.returnType}, parameters=${method.parameterTypes}, " +
+                    "returnObjectCount=${playbackSpeedFactoryReturnObjectCount(method)}"
+            }.ifEmpty { "<no method named aW in Lqjf;>" }
+
+            throw PatchException(
+                "Expected exactly one audited Lqjf.aW(Lcf;Ljava/lang/String;)Lqjf; factory; " +
+                    "found ${playbackSpeedFactoryCandidatesMatching.size}. " +
+                    "classMethodCount=$playbackSpeedFactoryClassMethodCount, " +
+                    "hasOnItemClick=$playbackSpeedFactoryHasOnItemClick. " +
+                    "DEX candidate diagnostics: $candidateDiagnostics",
+            )
+        }
+
+        playbackSpeedFactoryCandidatesMatching.single().apply {
+            val playbackSpeedClass = returnType
+            val returnObjectIndices = instructions.mapIndexedNotNull { index, instruction ->
+                index.takeIf { instruction.opcode == Opcode.RETURN_OBJECT }
+            }
+            // Both audited factory return paths must be patched: existing fragment and new fragment.
+            if (returnObjectIndices.size != 2) {
+                throw PatchException(
+                    "Expected exactly two Lqjf playback-speed factory return paths, found ${returnObjectIndices.size}.",
+                )
+            }
+            returnObjectIndices.asReversed().forEach { index ->
+                val register = getInstruction<OneRegisterInstruction>(index).registerA
+                addInstructionsAtControlFlowLabel(
+                    index,
+                    "sput-object v$register, $EXTENSION_CLASS_DESCRIPTOR->playbackSpeedClass:$playbackSpeedClass",
+                )
+            }
+
+            val smaliInstructions =
+                """
+                    if-eqz v0, :ignore
+                    invoke-virtual {v0, p0}, $playbackSpeedClass->overridePlaybackSpeed(F)V
+                    return-void
+                    :ignore
+                    nop
+                """
+
+            addStaticFieldToExtension(
+                EXTENSION_CLASS_DESCRIPTOR,
+                "overridePlaybackSpeed",
+                "playbackSpeedClass",
+                playbackSpeedClass,
+                smaliInstructions,
+            )
+        }
+
+
         /*
          * Hook the user playback speed selection.
          */
@@ -342,101 +426,6 @@ val videoInformationPatch = bytecodePatch(
                         null,
                     ),
                 ).toMutable(),
-            )
-        }
-
-        // Resolve the audited factory by its full DEX descriptor and class shape.
-        // Do not rely on the declarative instructions() matcher here: the stock
-        // DEX audit proves the exact method, but the matcher returned null in CLI.
-        val playbackSpeedFactoryClass = firstClassDef("Lqjf;")
-        val playbackSpeedFactoryCandidates = playbackSpeedFactoryClass.methods.filter {
-            it.name == "aW"
-        }
-        val playbackSpeedFactoryClassMethodCount = playbackSpeedFactoryClass.methods.count()
-        // The matched immutable class is the stock, pre-injection DEX snapshot.
-        // The preceding playback-speed hook adds exactly one overridePlaybackSpeed method to Lqjf.
-        val playbackSpeedFactoryStockClass = onPlaybackSpeedItemClickParentMethod.immutableClassDef
-        val playbackSpeedFactoryStockClassMethodCount = playbackSpeedFactoryStockClass.methods.count()
-        val playbackSpeedFactoryInjectedOverrideMethodCount = playbackSpeedFactoryClass.methods.count {
-            it.name == "overridePlaybackSpeed"
-        }
-        val playbackSpeedFactoryHasOnItemClick = playbackSpeedFactoryStockClass.methods.any {
-            it.name == "onItemClick"
-        }
-
-        fun playbackSpeedFactoryReturnObjectCount(method: Method) =
-            method.implementation?.instructions?.count {
-                it.opcode == Opcode.RETURN_OBJECT
-            } ?: 0
-
-        val playbackSpeedFactoryCandidatesMatching = playbackSpeedFactoryCandidates.filter { method ->
-            method.definingClass == "Lqjf;" &&
-                (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
-                (method.accessFlags and AccessFlags.STATIC.value) != 0 &&
-                method.returnType == "Lqjf;" &&
-                method.parameterTypes == listOf("Lcf;", "Ljava/lang/String;") &&
-                playbackSpeedFactoryReturnObjectCount(method) == 2 &&
-                playbackSpeedFactoryStockClass.type == "Lqjf;" &&
-                playbackSpeedFactoryStockClassMethodCount == 8 &&
-                playbackSpeedFactoryClassMethodCount == playbackSpeedFactoryStockClassMethodCount + 1 &&
-                playbackSpeedFactoryInjectedOverrideMethodCount == 1 &&
-                playbackSpeedFactoryHasOnItemClick
-        }
-
-        if (playbackSpeedFactoryCandidatesMatching.size != 1) {
-            val candidateDiagnostics = playbackSpeedFactoryCandidates.joinToString(" | ") { method ->
-                "owner=${method.definingClass}, flags=0x${method.accessFlags.toString(16)}, " +
-                    "public=${(method.accessFlags and AccessFlags.PUBLIC.value) != 0}, " +
-                    "static=${(method.accessFlags and AccessFlags.STATIC.value) != 0}, " +
-                    "return=${method.returnType}, parameters=${method.parameterTypes}, " +
-                    "returnObjectCount=${playbackSpeedFactoryReturnObjectCount(method)}"
-            }.ifEmpty { "<no method named aW in Lqjf;>" }
-
-            throw PatchException(
-                "Expected exactly one audited Lqjf.aW(Lcf;Ljava/lang/String;)Lqjf; factory; " +
-                    "found ${playbackSpeedFactoryCandidatesMatching.size}. " +
-                    "liveClassMethodCount=$playbackSpeedFactoryClassMethodCount, " +
-                    "stockClassMethodCount=$playbackSpeedFactoryStockClassMethodCount, " +
-                    "injectedOverrideMethodCount=$playbackSpeedFactoryInjectedOverrideMethodCount, " +
-                    "stockHasOnItemClick=$playbackSpeedFactoryHasOnItemClick. " +
-                    "DEX candidate diagnostics: $candidateDiagnostics",
-            )
-        }
-
-        playbackSpeedFactoryCandidatesMatching.single().apply {
-            val playbackSpeedClass = returnType
-            val returnObjectIndices = instructions.mapIndexedNotNull { index, instruction ->
-                index.takeIf { instruction.opcode == Opcode.RETURN_OBJECT }
-            }
-            // Both audited factory return paths must be patched: existing fragment and new fragment.
-            if (returnObjectIndices.size != 2) {
-                throw PatchException(
-                    "Expected exactly two Lqjf playback-speed factory return paths, found ${returnObjectIndices.size}.",
-                )
-            }
-            returnObjectIndices.asReversed().forEach { index ->
-                val register = getInstruction<OneRegisterInstruction>(index).registerA
-                addInstructionsAtControlFlowLabel(
-                    index,
-                    "sput-object v$register, $EXTENSION_CLASS_DESCRIPTOR->playbackSpeedClass:$playbackSpeedClass",
-                )
-            }
-
-            val smaliInstructions =
-                """
-                    if-eqz v0, :ignore
-                    invoke-virtual {v0, p0}, $playbackSpeedClass->overridePlaybackSpeed(F)V
-                    return-void
-                    :ignore
-                    nop
-                """
-
-            addStaticFieldToExtension(
-                EXTENSION_CLASS_DESCRIPTOR,
-                "overridePlaybackSpeed",
-                "playbackSpeedClass",
-                playbackSpeedClass,
-                smaliInstructions,
             )
         }
 

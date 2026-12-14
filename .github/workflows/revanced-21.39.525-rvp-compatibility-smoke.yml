@@ -81,7 +81,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//VideoInformationPatch.kt"
-              GitBlobSha1 = "17d77e989cc56d4ea42b2a05411d98b0373d2679"
+              GitBlobSha1 = "5032fea1f6c1d82cb070d731a399dacc5da333e2"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//VideoInformationMatcherSmokePatch.kt"
