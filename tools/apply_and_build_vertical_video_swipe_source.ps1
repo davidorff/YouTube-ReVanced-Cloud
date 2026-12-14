@@ -13,6 +13,10 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1' -and $env:REVANCED_VIDEO_INFORMATION_PRODUCTION -eq '1') {
+    throw 'Select either the report-only Video Information smoke entry or the production Video information entry, not both.'
+}
+
 $ExpectedBranch = 'port/youtube-21.39.525'
 $ExpectedHead = '5590017e457db37e5eddd69c8f8efc465da87155'
 $ExpectedAutoCaptionsHash = '7997df5f4750283f1726b329d337b71ad38001444b0b313c3336c13cd4600722'
@@ -288,15 +292,14 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckFingerprint.kt' $RelativeGmsComplianceFingerprint
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckPatch.kt' $RelativeGmsCompliancePatch
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt' $RelativeVideoInformationPatch
-    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
-        # YouTube 21.39.525 changed only the logger format literal in
-        # LocalDirector.broadcastCurrentProgress. Keep the original exact
-        # INVOKE_DIRECT_RANGE -> IGET_OBJECT opcode sequence; update only the
-        # literal so CompositeMatch still anchors to one proven method.
-        Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt' $RelativeVideoInformationFingerprints
-        $timeFingerprintPath = Join-Path $PortRoot $RelativeVideoInformationFingerprints
-        $timeFingerprintText = [IO.File]::ReadAllText($timeFingerprintPath)
-        $expectedTimeFingerprint = @'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt' $RelativeVideoInformationFingerprints
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt'
+
+    # The target-specific time literal and playback-speed factory resolver are
+    # production inputs, not smoke-only test code. Fail before Gradle if they drift.
+    $timeFingerprintPath = Join-Path $PortRoot $RelativeVideoInformationFingerprints
+    $timeFingerprintText = [IO.File]::ReadAllText($timeFingerprintPath)
+    $expectedTimeFingerprint = @'
 internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodMatch by
 composingFirstMethod("Media progress reported outside media playback: %s") {
     opcodes(
@@ -305,52 +308,61 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     )
 }
 '@
-        if (-not $timeFingerprintText.Contains($expectedTimeFingerprint) -or
-            ([regex]::Matches($timeFingerprintText, 'playerControllerSetTimeReferenceMethodMatch')).Count -ne 1) {
-            throw 'YouTube 21.39.525 time-hook fingerprint does not preserve the exact target literal and opcode pair.'
+    if (-not $timeFingerprintText.Contains($expectedTimeFingerprint) -or
+        ([regex]::Matches($timeFingerprintText, 'playerControllerSetTimeReferenceMethodMatch')).Count -ne 1) {
+        throw 'YouTube 21.39.525 time-hook fingerprint does not preserve the exact target literal and opcode pair.'
+    }
+    Write-Log 'VIDEO_INFORMATION_TIMEHOOK_FINGERPRINT_SOURCE_VERIFIED=True'
+
+    $videoInformationPatchPath = Join-Path $PortRoot $RelativeVideoInformationPatch
+    $videoInformationPatchText = [IO.File]::ReadAllText($videoInformationPatchPath)
+    foreach ($marker in @(
+        'val playbackSpeedFactoryClass = firstClassDef("Lqjf;")',
+        'val playbackSpeedFactoryCandidates = playbackSpeedFactoryClass.methods.filter',
+        'method.definingClass == "Lqjf;"',
+        '(method.accessFlags and AccessFlags.PUBLIC.value) != 0',
+        '(method.accessFlags and AccessFlags.STATIC.value) != 0',
+        'method.returnType == "Lqjf;"',
+        'method.parameterTypes == listOf("Lcf;", "Ljava/lang/String;")',
+        'playbackSpeedFactoryReturnObjectCount(method) == 2',
+        'playbackSpeedFactoryClassMethodCount == 8',
+        'playbackSpeedFactoryHasOnItemClick',
+        'playbackSpeedFactoryCandidatesMatching.size != 1',
+        'DEX candidate diagnostics',
+        'returnObjectIndices.size != 2',
+        'returnObjectIndices.asReversed().forEach'
+    )) {
+        if (-not $videoInformationPatchText.Contains($marker)) {
+            throw "Target playback-speed factory DEX resolver is missing required exact guard: $marker"
         }
-        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_FINGERPRINT_SOURCE_VERIFIED=True'
-        $videoInformationPatchPath = Join-Path $PortRoot $RelativeVideoInformationPatch
-        $videoInformationPatchText = [IO.File]::ReadAllText($videoInformationPatchPath)
-        foreach ($marker in @(
-            'val playbackSpeedFactoryClass = firstClassDef("Lqjf;")',
-            'val playbackSpeedFactoryCandidates = playbackSpeedFactoryClass.methods.filter',
-            'method.definingClass == "Lqjf;"',
-            '(method.accessFlags and AccessFlags.PUBLIC.value) != 0',
-            '(method.accessFlags and AccessFlags.STATIC.value) != 0',
-            'method.returnType == "Lqjf;"',
-            'method.parameterTypes == listOf("Lcf;", "Ljava/lang/String;")',
-            'playbackSpeedFactoryReturnObjectCount(method) == 2',
-            'playbackSpeedFactoryClassMethodCount == 8',
-            'playbackSpeedFactoryHasOnItemClick',
-            'playbackSpeedFactoryCandidatesMatching.size != 1',
-            'DEX candidate diagnostics',
-            'returnObjectIndices.size != 2',
-            'returnObjectIndices.asReversed().forEach'
-        )) {
-            if (-not $videoInformationPatchText.Contains($marker)) {
-                throw "Target playback-speed factory DEX resolver is missing required exact guard: $marker"
-            }
+    }
+    $factoryResolverIndex = $videoInformationPatchText.IndexOf('// Resolve the audited factory by its full DEX descriptor and class shape.')
+    $overrideInsertionIndex = $videoInformationPatchText.IndexOf('// Add override playback speed method.')
+    if ($factoryResolverIndex -lt 0 -or $overrideInsertionIndex -lt 0 -or $factoryResolverIndex -ge $overrideInsertionIndex) {
+        throw 'Playback-speed factory DEX validation must run before overridePlaybackSpeed mutates the Lqjf class.'
+    }
+    Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_VALIDATION_PRECEDES_OVERRIDE_INJECTION=True'
+    Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_SOURCE_VERIFIED=True'
+    foreach ($marker in @(
+        'val returnObjectIndices = instructions.mapIndexedNotNull',
+        'returnObjectIndices.size != 2',
+        'returnObjectIndices.asReversed().forEach'
+    )) {
+        if (-not $videoInformationPatchText.Contains($marker)) {
+            throw "Target playback-speed factory return-path guard missing: $marker"
         }
-        $factoryResolverIndex = $videoInformationPatchText.IndexOf('// Resolve the audited factory by its full DEX descriptor and class shape.')
-        $overrideInsertionIndex = $videoInformationPatchText.IndexOf('// Add override playback speed method.')
-        if ($factoryResolverIndex -lt 0 -or $overrideInsertionIndex -lt 0 -or $factoryResolverIndex -ge $overrideInsertionIndex) {
-            throw 'Playback-speed factory DEX validation must run before overridePlaybackSpeed mutates the Lqjf class.'
-        }
-        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_VALIDATION_PRECEDES_OVERRIDE_INJECTION=True'
-        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_SOURCE_VERIFIED=True'
-        $videoInformationPatchPath = Join-Path $PortRoot $RelativeVideoInformationPatch
-        $videoInformationPatchText = [IO.File]::ReadAllText($videoInformationPatchPath)
-        foreach ($marker in @(
-            'val returnObjectIndices = instructions.mapIndexedNotNull',
-            'returnObjectIndices.size != 2',
-            'returnObjectIndices.asReversed().forEach'
-        )) {
-            if (-not $videoInformationPatchText.Contains($marker)) {
-                throw "Target playback-speed factory return-path guard missing: $marker"
-            }
-        }
-        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_TWO_RETURN_PATHS_GUARDED=True'
+    }
+    Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_TWO_RETURN_PATHS_GUARDED=True'
+
+    $videoInformationFeaturePath = Join-Path $PortRoot 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt'
+    $videoInformationFeatureText = [IO.File]::ReadAllText($videoInformationFeaturePath)
+    if (-not $videoInformationFeatureText.Contains('name = "Video information"') -or
+        -not $videoInformationFeatureText.Contains('dependsOn(videoInformationPatch)')) {
+        throw 'Production Video information entry point must select the verified videoInformationPatch dependency.'
+    }
+    Write-Log 'VIDEO_INFORMATION_PRODUCTION_ENTRYPOINT_SOURCE_VERIFIED=True'
+
+    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
         Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationMatcherSmokePatch.kt' $RelativeVideoInformationMatcherSmokePatch
         Write-Log 'VIDEO_INFORMATION_MATCHER_SMOKE_SOURCE_COPIED=True'
     }
@@ -760,6 +772,10 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
         '--keystore-entry-alias', 'ReVanced Key',
         '-o', $outApk, $stockPath
     )
+    if ($env:REVANCED_VIDEO_INFORMATION_PRODUCTION -eq '1') {
+        $patchArguments += @('-e', 'Video information')
+        Write-Log 'VIDEO_INFORMATION_PRODUCTION_PATCH_REQUESTED=True'
+    }
     if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
         $patchArguments += @('-e', 'Video information matcher smoke')
         Write-Log 'VIDEO_INFORMATION_MATCHER_SMOKE_REQUESTED=True'
@@ -781,6 +797,12 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
         @{ Name='Spoof video streams'; Pattern='(?i)"Spoof video streams"\s+succeeded' },
         @{ Name='Change package name'; Pattern='(?i)"Change package name"\s+succeeded' }
     )
+    if ($env:REVANCED_VIDEO_INFORMATION_PRODUCTION -eq '1') {
+        $requiredPatchSuccess += @{
+            Name='Video information'
+            Pattern='(?i)"Video information"\s+succeeded'
+        }
+    }
     if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
         $requiredPatchSuccess += @{
             Name='Video information matcher smoke'
@@ -970,7 +992,7 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     Write-Log 'VERTICAL_SWIPE_EXTENSION_BYTECODE=VERIFIED'
 
     Write-Log '=== FINAL APK BUILD VERIFICATION ==='
-    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
+    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1' -or $env:REVANCED_VIDEO_INFORMATION_PRODUCTION -eq '1') {
         if ($videoInformationTimeHookInvokeCount -lt 1) {
             throw 'Decoded APK is missing the VideoInformation.setVideoTime(J)V invocation.'
         }

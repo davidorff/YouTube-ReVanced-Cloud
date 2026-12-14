@@ -101,6 +101,25 @@
       "regression_required": true
     }
   ],
+  "features_in_9949": [
+    {
+      "id": "video_information_hooks",
+      "selector": "Video information",
+      "status": "source_verified_build_and_final_dex_gate",
+      "regression_required": true,
+      "source_files": [
+        "patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt",
+        "patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt",
+        "patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt"
+      ],
+      "hooks": [
+        "current video time",
+        "video duration",
+        "playback-speed factory both return paths"
+      ],
+      "device_runtime": "pending"
+    }
+  ],
   "isolated_probe_groups": [
     {
       "id": "playback_speed",

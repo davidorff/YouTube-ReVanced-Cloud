@@ -448,6 +448,7 @@ $updateArgs = @(
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
     '-e','Spoof video streams',
+    '-e','Video information',
     '-e','Alternative thumbnails',
     '-e','Change package name',
     '-e','Change version code',
@@ -467,12 +468,16 @@ $updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
     throw 'Could not build the same-package versionCode increment candidate.'
 }
-$requiredUpdatePatches = @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Alternative thumbnails','Change package name','Change version code') + @($verifiedOptionalPatches)
+$requiredUpdatePatches = @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Video information','Alternative thumbnails','Change package name','Change version code') + @($verifiedOptionalPatches)
 foreach ($patchName in $requiredUpdatePatches) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
 }
 Assert-PlaybackStartDescriptorHook -Output $updateBuild.Text -Context 'UPDATE_BUILD'
+if ($updateBuild.Text -match '(?i)"Video information matcher smoke"\s+succeeded') {
+    throw 'Report-only Video information matcher smoke selector must never be included in the daily-use update.'
+}
+Add-Report 'UPDATE_CANDIDATE_VIDEO_INFORMATION_PATCH_RESULT=PASS'
 Add-Report "UPDATE_CANDIDATE_APK=$updateApk"
 $updateBadging = Invoke-Captured 'VERIFY UPDATE CANDIDATE PACKAGE AND VERSION' $aapt @('dump','badging',$updateApk)
 if ($updateBadging.ExitCode -ne 0 -or $updateBadging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$UpdateVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
@@ -577,7 +582,80 @@ Add-Report 'VERTICAL_SWIPE_TOUCH_AREA=FULL_WATCH_PLAYER_VIEW'
 Add-Report 'VERTICAL_SWIPE_CENTRAL_REGION_LIMIT=REMOVED'
 Add-Report 'VERTICAL_SWIPE_TOP_BOTTOM_EDGE_DEAD_ZONES=REMOVED'
 Add-Report 'VERTICAL_SWIPE_GESTURE_DIAGNOSTICS=VERIFIED'
-$allUpdateSmaliText = ((Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.smali' -File -Recurse) | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+$allUpdateSmaliFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.smali' -File -Recurse)
+$allUpdateSmaliText = ($allUpdateSmaliFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+
+# Independently verify the production Video Information bytecode in the final
+# same-signer update APK, not only in the intermediate source-build APK.
+$videoInformationTimeHookCount = [regex]::Matches(
+    $allUpdateSmaliText,
+    '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->setVideoTime\(J\)V\s*$'
+).Count
+$videoInformationLengthHookCount = [regex]::Matches(
+    $allUpdateSmaliText,
+    '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->setVideoLength\(J\)V\s*$'
+).Count
+if ($videoInformationTimeHookCount -lt 1) {
+    throw 'Final update DEX is missing the VideoInformation.setVideoTime(J)V call site.'
+}
+if ($videoInformationLengthHookCount -lt 1) {
+    throw 'Final update DEX is missing the VideoInformation.setVideoLength(J)V call site.'
+}
+$playbackSpeedFactoryClassFiles = @(
+    $allUpdateSmaliFiles | Where-Object {
+        ([IO.File]::ReadAllText($_.FullName)) -match '(?m)^\.class\s+.*\s+Lqjf;$'
+    }
+)
+if ($playbackSpeedFactoryClassFiles.Count -ne 1) {
+    throw "Expected exactly one final-update DEX class Lqjf;, found $($playbackSpeedFactoryClassFiles.Count)."
+}
+$playbackSpeedFactorySmali = [IO.File]::ReadAllText($playbackSpeedFactoryClassFiles[0].FullName)
+$factoryMethodMatches = [regex]::Matches(
+    $playbackSpeedFactorySmali,
+    '(?s)\.method\s+public\s+static\s+aW\(Lcf;Ljava/lang/String;\)Lqjf;\s*(.*?)\.end method'
+)
+if ($factoryMethodMatches.Count -ne 1) {
+    throw "Expected exactly one final-update Lqjf.aW(Context, String) method, found $($factoryMethodMatches.Count)."
+}
+$factoryInstructionLines = @(
+    $factoryMethodMatches[0].Groups[1].Value -split '\r?\n' |
+        ForEach-Object { $_.Trim() } |
+        Where-Object {
+            $_ -and
+            -not $_.StartsWith('#') -and
+            -not $_.StartsWith('.') -and
+            -not $_.StartsWith(':')
+        }
+)
+$factoryReturnIndices = @()
+$factoryStoreCount = 0
+for ($instructionIndex = 0; $instructionIndex -lt $factoryInstructionLines.Count; $instructionIndex++) {
+    $instruction = $factoryInstructionLines[$instructionIndex]
+    if ($instruction -match '^return-object\s+[vp]\d+\s*$') {
+        $factoryReturnIndices += $instructionIndex
+    }
+    if ($instruction -match '^sput-object\s+[vp]\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
+        $factoryStoreCount++
+    }
+}
+if ($factoryReturnIndices.Count -ne 2 -or $factoryStoreCount -ne 2) {
+    throw "Final update does not guard both Lqjf.aW return paths: returns=$($factoryReturnIndices.Count) stores=$factoryStoreCount."
+}
+foreach ($returnIndex in $factoryReturnIndices) {
+    if ($returnIndex -eq 0 -or
+        $factoryInstructionLines[$returnIndex - 1] -notmatch '^sput-object\s+[vp]\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
+        throw "Final update Lqjf.aW return path $returnIndex is missing its immediately preceding VideoInformation extension store."
+    }
+}
+Add-Report "VIDEO_INFORMATION_TIMEHOOK_DEX_INVOKE_COUNT=$videoInformationTimeHookCount"
+Add-Report 'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED'
+Add-Report "VIDEO_INFORMATION_LENGTH_HOOK_DEX_INVOKE_COUNT=$videoInformationLengthHookCount"
+Add-Report 'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED'
+Add-Report "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_RETURN_OBJECT_COUNT=$($factoryReturnIndices.Count)"
+Add-Report "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_EXTENSION_STORE_COUNT=$factoryStoreCount"
+Add-Report 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
+Add-Report 'VIDEO_INFORMATION_FINAL_UPDATE_DEX=VERIFIED'
+
 foreach ($requiredAltThumbHook in @(
     'AlternativeThumbnailsPatch;->overrideImageURL',
     'AlternativeThumbnailsPatch;->handleCronetSuccess',
