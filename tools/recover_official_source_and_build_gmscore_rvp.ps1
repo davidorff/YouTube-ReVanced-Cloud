@@ -1032,6 +1032,13 @@ $newAv1Selection = @'
 $youtubeSpoofExtensionText = Replace-ExactlyOnce $youtubeSpoofExtensionText $oldAv1Selection $newAv1Selection 'Map AV1 setting to versioned client profiles'
 
 $oldClientOrder = @'
+        List<ClientType> availableClients = List.of(
+                VISIONOS,
+                ANDROID_VR_1_43_32,
+                ANDROID_CREATOR
+        );
+'@
+$newClientOrder = @'
         List<ClientType> availableClients = new ArrayList<>(List.of(
                 VISIONOS_1_06,
                 VISIONOS_1_06_AV1,
@@ -1050,14 +1057,7 @@ $oldClientOrder = @'
             availableClients.remove(ClientType.ANDROID_VR_1_61_48);
         }
 '@
-$newClientOrder = @'
-        List<ClientType> availableClients = List.of(
-                VISIONOS,
-                ANDROID_VR_1_43_32,
-                ANDROID_CREATOR
-        );
-'@
-$youtubeSpoofExtensionText = Replace-ExactlyOnce $youtubeSpoofExtensionText $oldClientOrder $newClientOrder 'Add authenticated Android Reel last-resort fallback'
+$youtubeSpoofExtensionText = Replace-ExactlyOnce $youtubeSpoofExtensionText $oldClientOrder $newClientOrder 'Install versioned Spoof client fallback order'
 Write-Utf8NoBom $youtubeSpoofExtensionPath $youtubeSpoofExtensionText
 if (-not $youtubeSpoofExtensionText.Contains('VISIONOS') -or
     -not $youtubeSpoofExtensionText.Contains('ANDROID_VR_1_43_32') -or
@@ -1877,20 +1877,24 @@ if ($ValidateOnly) {
     if (-not $validatedSharedSpoofExtensionText.Contains('preferredClient = ClientType.VISIONOS_1_06;')) {
         throw 'ValidateOnly: shared Spoof preferred-client default is not VISIONOS 1.06.'
     }
-    $clientOrderStart = $validatedYoutubeSpoofExtensionText.IndexOf('List<ClientType> availableClients = List.of(')
-    $clientOrderEnd = $validatedYoutubeSpoofExtensionText.IndexOf(');', $clientOrderStart)
-    if ($clientOrderStart -lt 0 -or $clientOrderEnd -lt $clientOrderStart) {
-        throw 'ValidateOnly: Spoof available-client order list is missing.'
+    $clientOrderPattern = '(?s)List<ClientType>\s+availableClients\s*=\s*new ArrayList<>\(List\.of\((?<profiles>.*?)\)\);\s*if\s*\(!Settings\.SPOOF_VIDEO_STREAMS_AV1\.get\(\)\s*\|\|\s*Settings\.FORCE_AVC_CODEC\.get\(\)\)\s*\{(?<av1Gate>.*?)\}'
+    $clientOrderMatch = [regex]::Match($validatedYoutubeSpoofExtensionText, $clientOrderPattern)
+    if (-not $clientOrderMatch.Success) {
+        throw 'ValidateOnly: mutable Spoof fallback must use ArrayList(List.of(...)); with the expected AV1/Force AVC guard.'
     }
-    $clientOrder = $validatedYoutubeSpoofExtensionText.Substring($clientOrderStart, $clientOrderEnd - $clientOrderStart)
-    foreach ($profileName in @('VISIONOS_1_06','VISIONOS_1_06_AV1','VISIONOS_1_03','VISIONOS_1_02','ANDROID_VR_1_64_34','ANDROID_VR_1_61_48','ANDROID_VR_1_43_32','ANDROID_CREATOR_26_10_000','ANDROID_CREATOR')) {
+    $clientOrder = $clientOrderMatch.Groups['profiles'].Value
+    $av1Gate = $clientOrderMatch.Groups['av1Gate'].Value
+    foreach ($profileName in @('VISIONOS_1_06','VISIONOS_1_06_AV1','VISIONOS_1_03','VISIONOS_1_02','VISIONOS','ANDROID_VR_1_64_34','ANDROID_VR_1_61_48','ANDROID_VR_1_43_32','ANDROID_CREATOR_26_10_000','ANDROID_CREATOR')) {
         if (-not $clientOrder.Contains($profileName)) { throw "ValidateOnly: fallback profile missing: $profileName" }
     }
     if ($clientOrder.Contains('ANDROID_REEL')) {
         throw 'ValidateOnly: Android Reel must not be an automatic fallback.'
     }
-    if (-not $validatedYoutubeSpoofExtensionText.Contains('availableClients.remove(VISIONOS_1_03)')) {
-        throw 'ValidateOnly: AV1 profiles are not gated by the AV1 preference.'
+    foreach ($av1Profile in @('VISIONOS_1_06_AV1','VISIONOS_1_03','ClientType.ANDROID_VR_1_61_48')) {
+        $removePattern = 'availableClients\.remove\(\s*' + [regex]::Escape($av1Profile) + '\s*\)\s*;'
+        if (-not [regex]::IsMatch($av1Gate, $removePattern)) {
+            throw "ValidateOnly: AV1 candidate is not removed when AV1 is disabled or Force AVC is enabled: $av1Profile"
+        }
     }
     if (-not $validatedStreamingDataRequestText.Contains('Spoof stream HTTP failure: client=') -or
         -not $validatedStreamingDataRequestText.Contains('readErrorBodyPreview(connection)') -or
