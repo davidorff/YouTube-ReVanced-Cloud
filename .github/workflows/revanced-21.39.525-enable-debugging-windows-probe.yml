@@ -1,0 +1,274 @@
+name: YouTube 21.39.525 - Enable debugging Windows probe
+
+on:
+  push:
+    branches:
+      - work/revanced-full-catalog-debugging-spoof-diagnostics-20261215
+    paths:
+      - .github/workflows/revanced-21.39.525-enable-debugging-windows-probe.yml
+      - tools/probe_enable_debugging.ps1
+      - tools/recover_official_source_and_build_gmscore_rvp.ps1
+      - tools/apply_and_build_vertical_video_swipe_source.ps1
+      - migration-inputs/official-revanced-extension-gradle-environment.txt
+      - patch-source-port-overlay/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: revanced-21-39-525-enable-debugging-windows-probe
+  cancel-in-progress: false
+
+jobs:
+  enable-debugging-probe:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ github.actor }}
+      ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+      REVANCED_VIDEO_INFORMATION_PRODUCTION: "1"
+    steps:
+      - name: Checkout isolated development branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@d1376f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          architecture: x64
+
+      - name: Set up Android SDK tools
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Verify Windows runner tools and PowerShell sources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:OS -ne 'Windows_NT') { throw "Expected Windows runner, found OS=$env:OS" }
+          foreach ($command in @('git','pwsh','java','curl.exe')) {
+            $resolved = Get-Command $command -ErrorAction Stop
+            Write-Host "COMMAND_AVAILABLE=$command PATH=$($resolved.Source)"
+          }
+          $javaPath = Join-Path $env:JAVA_HOME 'bin/java.exe'
+          if (-not (Test-Path -LiteralPath $javaPath -PathType Leaf)) { throw "JDK 17 executable missing: $javaPath" }
+          $javaOutput = @(& $javaPath -version 2>&1) -join ' '
+          if ($javaOutput -notmatch 'version "17\.') { throw "Expected JDK 17; got $javaOutput" }
+          Write-Host 'JDK_17_WINDOWS=PASS'
+
+          $scriptPaths = @(
+            'tools/recover_official_source_and_build_gmscore_rvp.ps1',
+            'tools/apply_and_build_vertical_video_swipe_source.ps1',
+            'tools/probe_enable_debugging.ps1'
+          )
+          foreach ($relative in $scriptPaths) {
+            $fullPath = Join-Path $env:GITHUB_WORKSPACE $relative
+            if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) { throw "Missing PowerShell source: $relative" }
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($fullPath,[ref]$tokens,[ref]$parseErrors) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $details = ($parseErrors | ForEach-Object { "$($_.Extent.StartLineNumber): $($_.Message)" }) -join ' | '
+              throw "PowerShell parser rejected $relative : $details"
+            }
+            Write-Host "POWERSHELL_PARSE_PASS=$relative"
+          }
+
+          $archive = Join-Path $env:GITHUB_WORKSPACE 'migration-inputs/official-revanced-extension-gradle-environment.txt'
+          if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) { throw 'Pinned source-preservation archive is missing.' }
+          $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($archiveHash -ne '4236d7cc6c0987f4fb70fbafdf411bfb3b9f5698d73794ca7898779299530cd0') {
+            throw "Pinned source-preservation archive SHA-256 mismatch: $archiveHash"
+          }
+          Write-Host "SOURCE_ARCHIVE_SHA256=$archiveHash"
+          Write-Host 'WINDOWS_RUNNER_SOURCE_PREFLIGHT=PASS'
+
+      - name: Install Android platform 36 and build-tools 36.0.0
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdkRoot = $env:ANDROID_HOME
+          if ([string]::IsNullOrWhiteSpace($sdkRoot)) { $sdkRoot = $env:ANDROID_SDK_ROOT }
+          if ([string]::IsNullOrWhiteSpace($sdkRoot)) { throw 'Android SDK root is unavailable.' }
+          $sdkManager = Get-Command sdkmanager.bat -ErrorAction SilentlyContinue
+          if (-not $sdkManager) { $sdkManager = Get-Command sdkmanager -ErrorAction Stop }
+          & $sdkManager.Source "--sdk_root=$sdkRoot" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
+          if ($LASTEXITCODE -ne 0) { throw "Android SDK component installation failed: $LASTEXITCODE" }
+
+          $required = @(
+            'platforms/android-36/android.jar',
+            'build-tools/36.0.0/aapt.exe',
+            'build-tools/36.0.0/apksigner.bat',
+            'platform-tools/adb.exe'
+          )
+          foreach ($relative in $required) {
+            $fullPath = Join-Path $sdkRoot $relative
+            if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) { throw "Windows Android SDK component missing: $relative" }
+            Write-Host "ANDROID_SDK_COMPONENT_PASS=$relative"
+          }
+          "REVANCED_ANDROID_SDK_ROOT=$sdkRoot" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Prepare isolated cloud workspace and pinned signing key
+        shell: pwsh
+        env:
+          REVANCED_SIGNING_KEY_B64: ${{ secrets.REVANCED_SIGNING_KEY_B64 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:REVANCED_SIGNING_KEY_B64)) {
+            throw 'Required repository secret REVANCED_SIGNING_KEY_B64 is missing.'
+          }
+          $cloud = Join-Path $env:RUNNER_TEMP 'ReVanced-21.39.525'
+          $work = Join-Path $cloud 'work'
+          $logs = Join-Path $cloud 'logs'
+          $backup = Join-Path $cloud 'backup'
+          $output = Join-Path $cloud 'output'
+          $downloads = Join-Path $cloud 'downloads'
+          $baseline = Join-Path $work 'vertical-video-swipe-source-test'
+          foreach ($folder in @($cloud,$work,$logs,$backup,$output,$downloads)) {
+            New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          }
+          $keyBytes = [Convert]::FromBase64String(($env:REVANCED_SIGNING_KEY_B64 -replace '\s',''))
+          $keyPath = Join-Path $downloads 'youtube-21.39.525-revanced-vertical-swipe.keystore'
+          [IO.File]::WriteAllBytes($keyPath,$keyBytes)
+          $keyHash = (Get-FileHash -LiteralPath $keyPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($keyHash -ne 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa518bdfa03e3f') {
+            throw "Pinned signing keystore SHA-256 mismatch: $keyHash"
+          }
+          $variables = @{
+            REVANCED_CLOUD_ROOT=$cloud
+            REVANCED_WORK_ROOT=$work
+            REVANCED_LOG_ROOT=$logs
+            REVANCED_BACKUP_ROOT=$backup
+            REVANCED_OUTPUT_ROOT=$output
+            REVANCED_DOWNLOADS_ROOT=$downloads
+            REVANCED_BASELINE_ROOT=$baseline
+          }
+          foreach ($entry in $variables.GetEnumerator()) {
+            "$($entry.Key)=$($entry.Value)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          "REVANCED_SIGNING_KEY_PATH=$keyPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "SIGNING_KEY_SHA256=$keyHash"
+          Write-Host "CLOUD_WORK_ROOT=$cloud"
+          Write-Host 'SIGNING_KEY_PREFLIGHT=PASS'
+
+      - name: Verify pinned ReVanced Gradle plugin package access
+        shell: pwsh
+        env:
+          GH_PACKAGES_USERNAME: ${{ github.actor }}
+          GH_PACKAGES_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '1.0.0-dev.10'
+          $base = 'https://maven.pkg.github.com/revanced/revanced-patches-gradle-plugin/app/revanced/revanced-patches-gradle-plugin'
+          $plainCredential = "$($env:GH_PACKAGES_USERNAME):$($env:GH_PACKAGES_TOKEN)"
+          $credential = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($plainCredential))
+          $headers = @{ Authorization = "Basic $credential" }
+          foreach ($suffix in @('pom','jar')) {
+            $uri = "$base/$version/revanced-patches-gradle-plugin-$version.$suffix"
+            $target = Join-Path $env:RUNNER_TEMP "revanced-gradle-plugin-$suffix"
+            $response = Invoke-WebRequest -Uri $uri -Headers $headers -OutFile $target -PassThru
+            if ([int]$response.StatusCode -ne 200 -or -not (Test-Path -LiteralPath $target -PathType Leaf)) {
+              throw "ReVanced Gradle plugin package access failed for .$suffix"
+            }
+            Write-Host "REVANCED_GRADLE_PLUGIN_$($suffix.ToUpperInvariant())_HTTP_STATUS=$($response.StatusCode)"
+          }
+          Write-Host 'REVANCED_GRADLE_PLUGIN_PACKAGE_ACCESS=PASS'
+
+      - name: Download and verify pinned stock APK and Apktool
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+          REVANCED_STOCK_APK_REPOSITORY: davidorff/youtube-apk-compare
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stockAssetId = 781462510
+          $expectedStockHash = '6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807'
+          $stock = Join-Path $env:REVANCED_DOWNLOADS_ROOT 'youtube-21.39.525-original.apk'
+          $assetUri = "https://api.github.com/repos/$env:REVANCED_STOCK_APK_REPOSITORY/releases/assets/$stockAssetId"
+          $metadataHeaders = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+          }
+          $metadata = Invoke-RestMethod -Uri $assetUri -Headers $metadataHeaders -Method Get
+          if ($metadata.id -ne $stockAssetId -or $metadata.state -ne 'uploaded' -or
+              $metadata.size -ne 204622029 -or $metadata.digest -ne "sha256:$expectedStockHash") {
+            throw 'Pinned YouTube 21.39.525 stock APK release metadata mismatch.'
+          }
+          $downloadHeaders = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/octet-stream'
+            'X-GitHub-Api-Version' = '2022-11-28'
+          }
+          Invoke-WebRequest -Uri $assetUri -Headers $downloadHeaders -OutFile $stock
+          $stockHash = (Get-FileHash -LiteralPath $stock -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($stockHash -ne $expectedStockHash) { throw "Pinned stock APK SHA-256 mismatch: $stockHash" }
+          $apktool = Join-Path $env:REVANCED_DOWNLOADS_ROOT 'apktool_2.11.1.jar'
+          Invoke-WebRequest -Uri 'https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar' -OutFile $apktool
+          if ((Get-Item -LiteralPath $apktool).Length -lt 1000000) { throw 'Downloaded Apktool JAR is unexpectedly small.' }
+          Write-Host "STOCK_APK_SHA256=$stockHash"
+          Write-Host "APKTOOL_BYTES=$((Get-Item -LiteralPath $apktool).Length)"
+
+      - name: Recover pinned source and compile the RVP on Windows
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REVANCED_GRADLE_INFO: "1"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $script = Join-Path $env:GITHUB_WORKSPACE 'tools/recover_official_source_and_build_gmscore_rvp.ps1'
+          $arguments = @(
+            '-NoLogo','-NoProfile','-File',$script,
+            '-WorkRoot',$env:REVANCED_WORK_ROOT,
+            '-LogRoot',$env:REVANCED_LOG_ROOT,
+            '-BackupRoot',$env:REVANCED_BACKUP_ROOT,
+            '-OutputRoot',$env:REVANCED_OUTPUT_ROOT,
+            '-RepositoryRoot',$env:GITHUB_WORKSPACE,
+            '-BaselineArchivePath',(Join-Path $env:GITHUB_WORKSPACE 'migration-inputs/official-revanced-extension-gradle-environment.txt'),
+            '-SigningKeyPath',(Join-Path $env:REVANCED_DOWNLOADS_ROOT 'youtube-21.39.525-revanced-vertical-swipe.keystore'),
+            '-DownloadsRoot',$env:REVANCED_DOWNLOADS_ROOT,
+            '-JdkRoot',$env:JAVA_HOME,
+            '-AndroidSdkRoot',$env:REVANCED_ANDROID_SDK_ROOT
+          )
+          & pwsh @arguments
+          if ($LASTEXITCODE -ne 0) { throw "Pinned source recovery/RVP build failed: $LASTEXITCODE" }
+
+      - name: Apply only Enable debugging and verify target DEX
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rvps = @(Get-ChildItem -LiteralPath $env:REVANCED_BASELINE_ROOT -Filter 'official-vertical-video-swipe-gmscore-*.rvp' -File)
+          if ($rvps.Count -ne 1) { throw "Expected exactly one freshly generated RVP; found $($rvps.Count)." }
+          $rvpHash = (Get-FileHash -LiteralPath $rvps[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $script = Join-Path $env:GITHUB_WORKSPACE 'tools/probe_enable_debugging.ps1'
+          $arguments = @(
+            '-NoLogo','-NoProfile','-File',$script,
+            '-PortRoot',(Join-Path $env:REVANCED_WORK_ROOT 'patch-source-recovery/src'),
+            '-WorkRoot',$env:REVANCED_WORK_ROOT,
+            '-DownloadsRoot',$env:REVANCED_DOWNLOADS_ROOT,
+            '-JdkRoot',$env:JAVA_HOME,
+            '-AndroidSdkRoot',$env:REVANCED_ANDROID_SDK_ROOT,
+            '-OutputRoot',$env:REVANCED_OUTPUT_ROOT,
+            '-LogRoot',$env:REVANCED_LOG_ROOT,
+            '-OriginalApkDirectory',$env:REVANCED_BASELINE_ROOT,
+            '-ExpectedRvpHash',$rvpHash
+          )
+          & pwsh @arguments
+          if ($LASTEXITCODE -ne 0) { throw "Enable debugging isolated probe failed: $LASTEXITCODE" }
+
+      - name: Upload isolated probe APK and reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YouTube-21.39.525-Enable-Debugging-Windows-Probe-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/ReVanced-21.39.525/output/YouTube-21.39.525-Enable-Debugging-Probe-*.apk
+            ${{ runner.temp }}/ReVanced-21.39.525/output/ENABLE-DEBUGGING-PROBE-*.txt
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 7
