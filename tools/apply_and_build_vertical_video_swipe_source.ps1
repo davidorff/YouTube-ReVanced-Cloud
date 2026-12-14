@@ -35,6 +35,8 @@ $RelativeGmsCompliancePatch = 'patches/src/main/kotlin/app/revanced/patches/yout
 $RelativeAccountCredentials = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt'
 $RelativeSharedSpoofFingerprints = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/Fingerprints.kt'
 $RelativeSharedSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
+$RelativeClientType = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/ClientType.java'
+$RelativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
 $RelativeVideoIdFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/videoid/Fingerprints.kt'
 $RelativeVideoInformationPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt'
 $RelativeVideoInformationMatcherSmokePatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationMatcherSmokePatch.kt'
@@ -202,7 +204,7 @@ try {
     }
 
     $expectedUserPaths = @($RelativeAutoCaptions, $RelativeFingerprints, $RelativeSettingsPatch)
-    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,$RelativeVideoInformationFingerprints,$RelativePlayerControlsPatch,$RelativeAnnouncementsPatch,$RelativePauseOnAudioInterruptPatch,$RelativeSpoofDeviceDimensionsPatch,$RelativeCheckWatchDnsPatch,$RelativeOpenLinksExternallyPatch,$RelativeSanitizeSharingLinksPatch,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
+    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeClientType,$RelativeSpoofClientArrays,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,$RelativeVideoInformationFingerprints,$RelativePlayerControlsPatch,$RelativeAnnouncementsPatch,$RelativePauseOnAudioInterruptPatch,$RelativeSpoofDeviceDimensionsPatch,$RelativeCheckWatchDnsPatch,$RelativeOpenLinksExternallyPatch,$RelativeSanitizeSharingLinksPatch,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
     $statusPaths = @()
     foreach ($entry in $statusLines) {
         if ($entry.Length -lt 4) { throw "Unexpected git status entry: $entry" }
@@ -238,6 +240,43 @@ try {
             throw "Unexpected changed path in official source worktree: $statusPath"
         }
     }
+
+    if ($RelativeClientType -notin $statusPaths) {
+        throw 'Versioned Spoof ClientType source modification is missing.'
+    }
+    $clientTypeSourcePath = Join-Path $PortRoot $RelativeClientType
+    $clientTypeSourceText = [IO.File]::ReadAllText($clientTypeSourcePath)
+    foreach ($profileName in @('VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000')) {
+        $profileDeclarationPattern = '(?m)^\s*' + [regex]::Escape($profileName) + '\s*\('
+        $profileDeclarationCount = ([regex]::Matches($clientTypeSourceText, $profileDeclarationPattern)).Count
+        if ($profileDeclarationCount -ne 1) {
+            throw "Expected exactly one ClientType enum declaration for $profileName; found $profileDeclarationCount."
+        }
+    }
+    Write-Log 'SPOOF_CLIENT_TYPE_ENUM_DECLARATIONS_VERIFIED=True'
+    if ($RelativeSpoofClientArrays -notin $statusPaths) {
+        throw 'Versioned Spoof client settings arrays modification is missing.'
+    }
+    $spoofClientArraysPath = Join-Path $PortRoot $RelativeSpoofClientArrays
+    $spoofClientArraysText = [IO.File]::ReadAllText($spoofClientArraysPath)
+    $clientEntriesMatch = [regex]::Match($spoofClientArraysText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entries"\s*>(.*?)</string-array>')
+    $clientValuesMatch = [regex]::Match($spoofClientArraysText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entry_values"\s*>(.*?)</string-array>')
+    if (-not $clientEntriesMatch.Success -or -not $clientValuesMatch.Success) {
+        throw 'Spoof client display/value string arrays are missing or malformed.'
+    }
+    $clientEntryItems = @([regex]::Matches($clientEntriesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+    $clientValueItems = @([regex]::Matches($clientValuesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+    $expectedClientEntryItems = @('Android Reel','Android Reel (no auth)','Android VR 1.43.32','Android VR 1.64.34 (DASH)','Android Creator 26.10.000','visionOS (legacy 0.1)','visionOS 1.02','visionOS 1.03 (AV1)','visionOS Experimental 1.06','visionOS Experimental 1.06 (AV1)')
+    $expectedClientValueItems = @('ANDROID_REEL','ANDROID_REEL_NO_AUTH','ANDROID_VR_1_43_32','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000','VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1')
+    if ($clientEntryItems.Count -ne $expectedClientEntryItems.Count -or $clientValueItems.Count -ne $expectedClientValueItems.Count -or $clientEntryItems.Count -ne $clientValueItems.Count) {
+        throw "Spoof client settings array item counts do not match: entries=$($clientEntryItems.Count), values=$($clientValueItems.Count)."
+    }
+    for ($arrayIndex = 0; $arrayIndex -lt $expectedClientValueItems.Count; $arrayIndex++) {
+        if ($clientEntryItems[$arrayIndex] -ne $expectedClientEntryItems[$arrayIndex] -or $clientValueItems[$arrayIndex] -ne $expectedClientValueItems[$arrayIndex]) {
+            throw "Spoof client settings entry/value mismatch at index $arrayIndex."
+        }
+    }
+    Write-Log 'SPOOF_CLIENT_SETTINGS_ARRAY_ENTRY_VALUE_COUNT_AND_ORDER_VERIFIED=True'
 
     # Validate the newly allowed Video ID source change precisely. The settings
     # Fingerprints.kt path above remains a protected user edit; this is a distinct

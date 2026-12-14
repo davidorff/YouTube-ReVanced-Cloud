@@ -1868,8 +1868,21 @@ if ($ValidateOnly) {
         throw 'ValidateOnly: VISIONOS 1.06 is not the default YouTube Spoof client.'
     }
     $validatedClientTypeText = [IO.File]::ReadAllText($clientTypePath)
-    foreach ($profileName in @('VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000')) {
-        if (-not $validatedClientTypeText.Contains($profileName)) { throw "ValidateOnly: missing client profile $profileName" }
+    foreach ($profileName in @('VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000')) {
+        $profileDeclarationPattern = '(?m)^\s*' + [regex]::Escape($profileName) + '\s*\('
+        $profileDeclarationCount = ([regex]::Matches($validatedClientTypeText, $profileDeclarationPattern)).Count
+        if ($profileDeclarationCount -ne 1) { throw "ValidateOnly: expected one ClientType declaration for $profileName; found $profileDeclarationCount." }
+    }
+    $clientEntriesMatch = [regex]::Match($spoofClientArraysText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entries"\s*>(.*?)</string-array>')
+    $clientValuesMatch = [regex]::Match($spoofClientArraysText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entry_values"\s*>(.*?)</string-array>')
+    if (-not $clientEntriesMatch.Success -or -not $clientValuesMatch.Success) { throw 'ValidateOnly: Spoof client settings arrays are missing or malformed.' }
+    $clientEntryItems = @([regex]::Matches($clientEntriesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+    $clientValueItems = @([regex]::Matches($clientValuesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+    $expectedClientEntryItems = @('Android Reel','Android Reel (no auth)','Android VR 1.43.32','Android VR 1.64.34 (DASH)','Android Creator 26.10.000','visionOS (legacy 0.1)','visionOS 1.02','visionOS 1.03 (AV1)','visionOS Experimental 1.06','visionOS Experimental 1.06 (AV1)')
+    $expectedClientValueItems = @('ANDROID_REEL','ANDROID_REEL_NO_AUTH','ANDROID_VR_1_43_32','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000','VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1')
+    if ($clientEntryItems.Count -ne $expectedClientEntryItems.Count -or $clientValueItems.Count -ne $expectedClientValueItems.Count -or $clientEntryItems.Count -ne $clientValueItems.Count) { throw 'ValidateOnly: Spoof client settings array item counts do not match.' }
+    for ($arrayIndex = 0; $arrayIndex -lt $expectedClientValueItems.Count; $arrayIndex++) {
+        if ($clientEntryItems[$arrayIndex] -ne $expectedClientEntryItems[$arrayIndex] -or $clientValueItems[$arrayIndex] -ne $expectedClientValueItems[$arrayIndex]) { throw "ValidateOnly: Spoof client settings entry/value mismatch at index $arrayIndex." }
     }
     if (-not $spoofClientArraysText.Contains('<item>VISIONOS_1_06</item>')) {
         throw 'ValidateOnly: VISIONOS 1.06 is missing from settings resources.'
