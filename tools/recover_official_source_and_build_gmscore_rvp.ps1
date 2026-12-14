@@ -1193,10 +1193,12 @@ if (-not $gradleSettingsText.Contains($pluginModuleMarker)) {
 pluginManagement {
     repositories {
         gradlePluginPortal()
+        google()
 '@
     $newPluginRepositories = @'
 pluginManagement {
     repositories {
+        google()
         maven {
             name = "verifiedRevancedLocalPlugin"
             url = uri(System.getenv("REVANCED_LOCAL_PLUGIN_MAVEN_REPO"))
