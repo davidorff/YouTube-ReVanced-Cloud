@@ -1344,6 +1344,7 @@ def main() -> int:
                     "instruction_index": instruction_index,
                     "instruction": stripped_instruction,
                     "snippet": method.lines[max(0, instruction_index - 10):min(len(method.lines), instruction_index + 18)],
+                    "caller_full_method": method.lines[:2000],
                 })
         redirect_candidate = url_redirect_candidate(method)
         if redirect_candidate is not None:
