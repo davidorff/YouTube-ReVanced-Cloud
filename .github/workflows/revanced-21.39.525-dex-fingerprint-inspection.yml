@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - cloud/revanced-ubuntu24-port-20261211
+      - work/revanced-full-catalog-debugging-spoof-diagnostics-20261215
     paths:
       - .github/workflows/revanced-21.39.525-dex-fingerprint-inspection.yml
       - tools/stock-dex-inspection-trigger.txt
@@ -55,6 +56,79 @@ jobs:
             "$RUNNER_TEMP/youtube-stock.apk"
           find "$RUNNER_TEMP/youtube-stock-decoded" -maxdepth 1 -type d -name 'smali*' -print
           echo "DEX_DECODE=PASS"
+
+      - name: Inspect Enable debugging feature-flag DEX fingerprints
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/youtube-stock-decoded" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          smali_files = sorted(p for p in root.glob("smali*/**/*.smali") if p.is_file())
+          marker = "Unable to parse proto typed experiment flag: "
+          exact = []
+          shaped = []
+          textual = []
+
+          for path in smali_files:
+              try:
+                  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError:
+                  continue
+              class_line = next((line for line in lines if line.startswith(".class ")), "")
+              owner_match = re.search(r"(L[^ ]+;)$", class_line)
+              owner = owner_match.group(1) if owner_match else "UNKNOWN"
+              i = 0
+              while i < len(lines):
+                  if not lines[i].startswith(".method "):
+                      i += 1
+                      continue
+                  start = i
+                  end = next((j for j in range(start + 1, len(lines)) if lines[j] == ".end method"), start)
+                  declaration = lines[start]
+                  body = lines[start:end + 1]
+                  block = "\\n".join(body)
+                  flags = declaration.split("(", 1)[0]
+                  descriptor = declaration.split("(", 1)[1] if "(" in declaration else ""
+                  is_object_return = ")Ljava/lang/Object;" in declaration
+                  has_expected_shape = is_object_return and "J" in descriptor and ("Ljava/lang/Object;" in descriptor or "Ljava/lang/String;" in descriptor)
+                  if marker in block:
+                      exact.append((path, owner, declaration, body))
+                  if has_expected_shape and ("static" in flags and "public" in flags):
+                      shaped.append((path, owner, declaration, body))
+                  if re.search(r"(?i)experiment|feature.?flag|phenotype", block):
+                      textual.append((path, owner, declaration, body))
+                  i = end + 1
+
+          print(f"SMALI_FILE_COUNT={len(smali_files)}")
+          print(f"DEBUGGING_EXACT_MARKER_METHOD_COUNT={len(exact)}")
+          print(f"DEBUGGING_EXPECTED_SHAPE_METHOD_COUNT={len(shaped)}")
+          print(f"DEBUGGING_EXPERIMENT_TEXT_METHOD_COUNT={len(textual)}")
+
+          def emit(label, entries, limit):
+              for n, (path, owner, declaration, body) in enumerate(entries[:limit], 1):
+                  print(f"\\n=== {label}_{n} ===")
+                  print(f"SMALI_FILE={path.relative_to(root)}")
+                  print(f"OWNER={owner}")
+                  print(f"DECLARATION={declaration}")
+                  for line in body:
+                      if line.strip():
+                          print(line)
+                  print(f"=== END_{label}_{n} ===")
+
+          emit("DEBUGGING_EXACT_MARKER", exact, 20)
+          emit("DEBUGGING_EXPECTED_SHAPE", shaped, 40)
+          emit("DEBUGGING_EXPERIMENT_TEXT", textual, 40)
+          if exact:
+              print("DEBUGGING_FINGERPRINT_PREFLIGHT=EXACT_MARKER_PRESENT")
+          elif shaped:
+              print("DEBUGGING_FINGERPRINT_PREFLIGHT=NO_EXACT_MARKER_BUT_SHAPED_CANDIDATES_EXIST")
+          else:
+              print("DEBUGGING_FINGERPRINT_PREFLIGHT=NO_EXACT_OR_SHAPED_CANDIDATE")
+          PY
 
       - name: Inspect GmsCore device-compliance check method
         shell: bash
