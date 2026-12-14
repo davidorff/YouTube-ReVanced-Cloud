@@ -172,7 +172,7 @@ jobs:
                   start=i; end=next((j for j in range(start+1,len(lines)) if lines[j]==".end method"),start)
                   decl=lines[start]; body=lines[start:end+1]
                   if marker in "\\n".join(body): marker_owners.add(owner)
-                  m=re.search(r"\\((.*?)\\)(\\S+)$",decl)
+                  m=re.search(r"\((.*?)\)(\S+)$",decl)
                   if m:
                       params=parse_types(m.group(1)); ret=m.group(2); flags=decl.split("(",1)[0]
                       expected = (
