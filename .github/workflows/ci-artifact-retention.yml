@@ -1,0 +1,56 @@
+name: CI Artifact Retention Guard
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/ci-artifact-retention.yml
+      - CI_ARTIFACT_RETENTION_POLICY.md
+  workflow_dispatch:
+  schedule:
+    - cron: "25 3 * * *"
+
+permissions:
+  actions: write
+
+concurrency:
+  group: ci-artifact-retention
+  cancel-in-progress: false
+
+jobs:
+  prune-old-artifacts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Delete Actions Artifacts older than 3 days
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cutoff_epoch="$(date -u -d '3 days ago' +%s)"
+          rows="$(gh api --paginate "repos/$GH_REPO/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | [.id,.name,.created_at,.size_in_bytes] | @tsv')"
+          deleted=0
+          retained=0
+          deleted_bytes=0
+          while IFS=$'\t' read -r artifact_id artifact_name created_at artifact_bytes; do
+            [[ -z "${artifact_id:-}" ]] && continue
+            created_epoch="$(date -u -d "$created_at" +%s)"
+            if (( created_epoch < cutoff_epoch )); then
+              gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact_id" >/dev/null
+              echo "DELETED_OLD_ARTIFACT_ID=$artifact_id NAME=$artifact_name CREATED=$created_at BYTES=$artifact_bytes"
+              ((deleted+=1))
+              if [[ "$artifact_bytes" =~ ^[0-9]+$ ]]; then
+                ((deleted_bytes+=artifact_bytes))
+              fi
+            else
+              echo "RETAINED_RECENT_ARTIFACT_ID=$artifact_id NAME=$artifact_name CREATED=$created_at BYTES=$artifact_bytes"
+              ((retained+=1))
+            fi
+          done <<< "$rows"
+          echo "ARTIFACTS_DELETED=$deleted"
+          echo "ARTIFACT_BYTES_FREED=$deleted_bytes"
+          echo "ARTIFACTS_RETAINED_UNDER_3_DAYS=$retained"
