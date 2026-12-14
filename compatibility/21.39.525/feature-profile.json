@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "profile_id": "youtube-21.39.525-daily-use-full",
-  "created_date": "2026-12-13",
+  "created_date": "2026-12-14",
   "target": {
     "youtube_version": "21.39.525",
     "stock_version_code": "1561299928",
@@ -22,24 +22,24 @@
   },
   "current_baseline": {
     "branch": "work/revanced-video-information-dex-injection-gate-20261214",
-    "head": "771084ffda7f28bc33f7c6c916f7d5bc69c6c4cf",
-    "actions_run_number": 80,
-    "actions_run_id": "49203809372",
-    "apk_version_code": "1561299949",
-    "apk_sha256": "1e60ef23b5f2d8b8be890a84165451afd4a1dff4a297521a762594906c68d4e6",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-2736f42727d637851822",
+    "head": "32cc76bbeaecb706b76d9f2eb6b66e8266071673",
+    "actions_run_number": 94,
+    "actions_run_id": "49225289950",
+    "apk_version_code": "1561299950",
+    "apk_sha256": "eea189b98e778d161e76e00d3766a766add52cd4b518317489961738ad449eb2",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-14cb1e59d40d89824c6b",
     "build_result": "success",
-    "device_playback_result": "user_installed; ordinary_video_playback_unresolved; new_misc_settings_not_observed",
-    "feature_scope_note": "Run #80 created versionCode 1561299949. User reports ordinary video playback remains broken and no new ReVanced settings were added; next update must be 1561299950."
+    "device_playback_result": "not_verified_after_run_94; ordinary_video_playback_unresolved; spoof_video_stream_diagnostics_required",
+    "feature_scope_note": "Run #94 built VersionCode 1561299950. The six selected Miscellaneous patches passed patch-application, final DEX hook, and settings-resource checks. Ordinary-video real-device playback remains unresolved and is not certified by CI."
   },
   "update_version_policy": {
     "current_highest_daily_use_version_code": "1561299949",
-    "minimum_next_update_version_code": "1561299950",
+    "minimum_next_update_version_code": "1561299951",
     "minimum_installed_version_code_for_builder": "1561299949",
-    "previous_full_feature_update_version_code": "1561299949",
+    "previous_full_feature_update_version_code": "1561299950",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299949"
+    "current_highest_built_candidate_version_code": "1561299950"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
@@ -330,7 +330,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "PASS_RUN89_INDEPENDENT_PATCH_PACKAGE_AND_SIGNATURE"
+      "target_port_status": "PASS_RUN94_PATCH_APPLICATION_FINAL_DEX_HOOK_AND_SETTINGS_RESOURCE_VERIFICATION"
     },
     {
       "id": "pause_on_audio_interrupt",
@@ -348,47 +348,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "PASS_RUN89_INDEPENDENT_PATCH_PACKAGE_AND_SIGNATURE; HIGH_REGISTER_FALLBACK_HOOK_PATCH_ADDED_AFTER_RUN89_NOT_YET_RETESTED"
-    },
-    {
-      "id": "background_playback",
-      "selector": "Remove background playback restrictions",
-      "feature_scope": [
-        "background playback",
-        "kids-video background playback",
-        "Shorts background playback"
-      ],
-      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/backgroundplayback/BackgroundPlaybackPatch.kt",
-      "upstream_supported_versions": [
-        "20.14.43",
-        "20.21.37",
-        "20.26.46",
-        "20.31.42",
-        "20.37.48",
-        "20.40.45"
-      ],
-      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "FAILED_RUN89_SETTINGS_CATEGORY_FINGERPRINT_MISSING; OPTIONAL_CATEGORY_GUARD_ADDED_AFTER_RUN89_NOT_YET_RETESTED"
-    },
-    {
-      "id": "enable_debugging",
-      "selector": "Enable debugging",
-      "feature_scope": [
-        "debug logs",
-        "feature flags",
-        "export logs"
-      ],
-      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt",
-      "upstream_supported_versions": [
-        "20.14.43",
-        "20.21.37",
-        "20.26.46",
-        "20.31.42",
-        "20.37.48",
-        "20.40.45"
-      ],
-      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "FAILED_RUN89_EXPERIMENTAL_FEATURE_FLAG_UTIL_FINGERPRINT_MISSING; DEX_TARGET_AUDIT_REQUIRED"
+      "target_port_status": "PASS_RUN94_PATCH_APPLICATION_FINAL_DEX_HOOK_AND_SETTINGS_RESOURCE_VERIFICATION"
     },
     {
       "id": "spoof_device_dimensions",
@@ -407,7 +367,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "PASS_RUN89_INDEPENDENT_PATCH_PACKAGE_AND_SIGNATURE"
+      "target_port_status": "PASS_RUN94_PATCH_APPLICATION_FINAL_DEX_HOOK_AND_SETTINGS_RESOURCE_VERIFICATION"
     },
     {
       "id": "check_watch_history_dns",
@@ -425,25 +385,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "PASS_RUN89_INDEPENDENT_PATCH_PACKAGE_AND_SIGNATURE"
-    },
-    {
-      "id": "bypass_url_redirects",
-      "selector": "Bypass URL redirects",
-      "feature_scope": [
-        "open original URL without redirect parameters"
-      ],
-      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/links/BypassURLRedirectsPatch.kt",
-      "upstream_supported_versions": [
-        "20.14.43",
-        "20.21.37",
-        "20.26.46",
-        "20.31.42",
-        "20.37.48",
-        "20.40.45"
-      ],
-      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "BLOCKED_UPSTREAM_INTENTIONALLY_SKIPS_20_49_PLUS_REDIRECT_HOOK; SHARE_LINK_CALLSITE_NOT_PROVEN"
+      "target_port_status": "PASS_RUN94_PATCH_APPLICATION_FINAL_DEX_HOOK_AND_SETTINGS_RESOURCE_VERIFICATION"
     },
     {
       "id": "open_links_externally",
@@ -461,26 +403,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "FAILED_RUN89_STAGED_RESOURCES_NOT_INITIALIZED; ADDRESSESRESOURCEPATCH_DEPENDENCY_ADDED_AFTER_RUN89_NOT_YET_RETESTED"
-    },
-    {
-      "id": "loop_video",
-      "selector": "Loop video",
-      "feature_scope": [
-        "repeat video",
-        "player loop button"
-      ],
-      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/loopvideo/LoopVideoPatch.kt",
-      "upstream_supported_versions": [
-        "20.14.43",
-        "20.21.37",
-        "20.26.46",
-        "20.31.42",
-        "20.37.48",
-        "20.40.45"
-      ],
-      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "FAILED_RUN89_PLAYER_CONTROLS_OVERLAY_VIEW_INFLATE_FINGERPRINT_MISSING; BUTTON_DEPENDENCY_BLOCKS_FULL_PATCH"
+      "target_port_status": "PASS_RUN94_PATCH_APPLICATION_FINAL_DEX_HOOK_AND_SETTINGS_RESOURCE_VERIFICATION"
     },
     {
       "id": "sanitize_sharing_links",
@@ -498,7 +421,7 @@
         "20.40.45"
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
-      "target_port_status": "PASS_RUN89_INDEPENDENT_PATCH_PACKAGE_AND_SIGNATURE"
+      "target_port_status": "PASS_RUN94_PATCH_APPLICATION_FINAL_DEX_HOOK_AND_SETTINGS_RESOURCE_VERIFICATION"
     }
   ],
   "additional_port_targets": [
@@ -551,7 +474,7 @@
     "resources": "all referenced resources and preference keys resolve",
     "package_identity": "app.revanced.android.youtube",
     "signing": "certificate matches established update identity",
-    "update": "versionCode >= 1561299950; in-place update only; app data retained",
+    "update": "versionCode >= 1561299951; in-place update only; app data retained",
     "runtime": "each feature verified on a real device",
     "playback": "ordinary videos across multiple IDs; fetch success alone is insufficient",
     "release": "CI/static build success is not real-device runtime certification"
@@ -563,47 +486,179 @@
     "rerun_only_failed_or_changed_feature_groups": true,
     "generate_compatibility_diff_reports": true,
     "never_auto_accept_unverified_fingerprint_matches": true,
-    "preserve_all_previous_profile_revisions": true
+    "preserve_all_previous_profile_revisions": true,
+    "enforce_excluded_patch_policy": true,
+    "build_versioncode_from_previous_full_feature_update": true
   },
   "miscellaneous_patch_family": {
     "official_catalog_indices": "309-321",
     "selectors": [
       "Announcements",
       "Pause on audio interrupt",
-      "Remove background playback restrictions",
-      "Enable debugging",
       "Spoof device dimensions",
       "Check watch history domain name resolution",
       "GmsCore support",
       "Suppress GmsCore uncertified-device screen",
-      "Bypass URL redirects",
       "Open links externally",
-      "Loop video",
       "Sanitize sharing links",
       "Spoof video streams"
     ],
-    "scope_note": "GmsCore support, GmsCore compliance-screen suppression and Spoof video streams are already part of the required baseline. The other ten selectors are independently probed. A successful patch status is not accepted when the implementation intentionally omits the target hook.",
+    "scope_note": "GmsCore support, GmsCore uncertified-device-screen suppression and Spoof video streams remain required baseline patches. The six remaining optional Miscellaneous selectors passed Run #94 patch-application, final DEX-hook and settings-resource checks. Remove background playback restrictions, Enable debugging and Loop video are permanently excluded; Bypass URL redirects remains blocked until a safe target call site is proven.",
     "last_probe_run": {
-      "run_number": 89,
-      "run_id": "49222340330",
-      "outcome": "failed_at_final_dex_runtime_hook_gate_after_five_optional_patches_had_independent_apply_package_and_signature_pass",
-      "next_candidate_version_code": "1561299950",
-      "no_distribution_artifact": true,
+      "run_number": 94,
+      "run_id": "49225289950",
+      "commit": "32cc76bbeaecb706b76d9f2eb6b66e8266071673",
+      "outcome": "success_build_package_signing_final_dex_and_settings_resource_validation",
+      "apk_version_code": "1561299950",
+      "apk_sha256": "eea189b98e778d161e76e00d3766a766add52cd4b518317489961738ad449eb2",
+      "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-14cb1e59d40d89824c6b",
+      "artifact_id": "16723139861",
       "independently_verified": [
         "Announcements",
         "Pause on audio interrupt",
         "Spoof device dimensions",
         "Check watch history domain name resolution",
+        "Open links externally",
         "Sanitize sharing links"
       ],
       "not_included_or_blocked": [
         "Remove background playback restrictions",
         "Enable debugging",
-        "Open links externally",
         "Loop video",
         "Bypass URL redirects"
       ],
-      "required_next_step": "Re-run after the post-Run-89 source fixes for high-register audio-focus hook, optional background-settings fingerprint, OpenLinksExternally resource dependency, and baseline Misc settings resource verification."
+      "device_playback_result": "not_verified; ordinary video playback unresolved; spoof video stream diagnostics remain required",
+      "next_candidate_version_code": "1561299951",
+      "required_next_step": "Build VersionCode 1561299951 with the six verified optional Miscellaneous patches and all required baseline features; enforce the exclusion list in source recovery, candidate selection, DEX hook checks and settings-resource checks."
     }
+  },
+  "features_in_9950": [
+    {
+      "id": "vertical_video_swipe",
+      "selector": "Vertical video swipe",
+      "status": "build_and_dex_checked_device_regression_pending",
+      "regression_required": true
+    },
+    {
+      "id": "swipe_controls",
+      "selector": "Swipe controls",
+      "status": "build_and_dex_checked_device_pending",
+      "regression_required": true
+    },
+    {
+      "id": "disable_auto_captions",
+      "selector": "Disable auto captions",
+      "status": "user_source_preserved_build_checked_device_pending",
+      "regression_required": true
+    },
+    {
+      "id": "gmscore",
+      "selector": "GmsCore support",
+      "status": "build_and_manifest_checked_device_pending",
+      "regression_required": true
+    },
+    {
+      "id": "suppress_gmscore_uncertified_screen",
+      "selector": "Suppress GmsCore uncertified-device screen",
+      "status": "build_checked_device_pending",
+      "regression_required": true
+    },
+    {
+      "id": "spoof_video_streams",
+      "selector": "Spoof video streams",
+      "status": "build_dex_diagnostics_verified_playback_unstable",
+      "must_remain_enabled": true,
+      "regression_required": true
+    },
+    {
+      "id": "alternative_thumbnails",
+      "selector": "Alternative thumbnails",
+      "status": "build_dex_resource_checked_runtime_pending",
+      "regression_required": true
+    },
+    {
+      "id": "video_information_hooks",
+      "selector": "Video information",
+      "status": "source_verified_build_and_final_dex_gate",
+      "regression_required": true,
+      "source_files": [
+        "patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt",
+        "patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt",
+        "patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt"
+      ],
+      "hooks": [
+        "current video time",
+        "video duration",
+        "playback-speed factory both return paths"
+      ],
+      "device_runtime": "pending"
+    },
+    {
+      "id": "announcements",
+      "selector": "Announcements",
+      "status": "run_94_patch_apply_dex_hook_and_settings_resource_verified_device_pending",
+      "regression_required": true
+    },
+    {
+      "id": "pause_on_audio_interrupt",
+      "selector": "Pause on audio interrupt",
+      "status": "run_94_patch_apply_two_dex_hooks_and_settings_resource_verified_device_pending",
+      "regression_required": true
+    },
+    {
+      "id": "spoof_device_dimensions",
+      "selector": "Spoof device dimensions",
+      "status": "run_94_patch_apply_two_dex_hooks_and_settings_resource_verified_device_pending",
+      "regression_required": true
+    },
+    {
+      "id": "check_watch_history_dns",
+      "selector": "Check watch history domain name resolution",
+      "status": "run_94_patch_apply_dex_hook_and_settings_resources_verified_device_pending",
+      "regression_required": true
+    },
+    {
+      "id": "open_links_externally",
+      "selector": "Open links externally",
+      "status": "run_94_patch_apply_dex_hook_and_settings_resource_verified_device_pending",
+      "regression_required": true
+    },
+    {
+      "id": "sanitize_sharing_links",
+      "selector": "Sanitize sharing links",
+      "status": "run_94_patch_apply_dex_hook_and_settings_resource_verified_device_pending",
+      "regression_required": true
+    }
+  ],
+  "excluded_patch_policy": {
+    "permanently_excluded": [
+      {
+        "id": "background_playback",
+        "selector": "Remove background playback restrictions",
+        "policy": "permanently_excluded_by_user",
+        "reason": "Do not probe, include, expose settings, or reintroduce in future builds."
+      },
+      {
+        "id": "enable_debugging",
+        "selector": "Enable debugging",
+        "policy": "permanently_excluded_by_user",
+        "reason": "Do not probe, include, expose settings, or reintroduce in future builds."
+      },
+      {
+        "id": "loop_video",
+        "selector": "Loop video",
+        "policy": "permanently_excluded_by_user",
+        "reason": "Do not probe, include, expose settings, or reintroduce in future builds."
+      }
+    ],
+    "blocked_until_safe_target_method_proven": [
+      {
+        "id": "bypass_url_redirects",
+        "selector": "Bypass URL redirects",
+        "policy": "excluded_until_safe_target_method_is_proven",
+        "reason": "Do not probe or include until a safe target method/call site is independently proven."
+      }
+    ],
+    "enforcement": "Excluded selectors must not appear in isolated_probe_groups, active probe source unlock lists, build allowlists, runtime DEX hook maps, settings-resource maps, or final APK selections."
   }
 }
