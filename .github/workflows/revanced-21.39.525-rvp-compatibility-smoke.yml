@@ -10,9 +10,11 @@ on:
       - work/revanced-video-information-playbackspeed-opcode-body-fix-20261214
       - work/revanced-video-information-preflight-comment-sync-20261214
       - work/revanced-video-information-dex-injection-gate-20261214
+      - work/revanced-spoof-client-profile-refresh-20261214
     paths:
       - .github/workflows/revanced-21.39.525-rvp-compatibility-smoke.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
+      - compatibility/21.39.525/feature-profile.json
       - tools/apply_and_build_vertical_video_swipe_source.ps1
       - migration-inputs/official-revanced-extension-gradle-environment.txt
       - patch-source-port-overlay/**

@@ -192,11 +192,11 @@ Add-Report 'USER_RESOURCE_STRINGS_SNAPSHOT_RESTORED=True'
 $youtubeSettingsPath = Join-Path $PortRoot $restoreTargets[3]
 $youtubeSettingsText = [IO.File]::ReadAllText($youtubeSettingsPath)
 $oldYoutubeSpoofDefault = 'public static final EnumSetting<ClientType> SPOOF_VIDEO_STREAMS_CLIENT_TYPE = new EnumSetting<>("revanced_spoof_video_streams_client_type", ClientType.ANDROID_REEL_NO_AUTH, true, parent(SPOOF_VIDEO_STREAMS));'
-$newYoutubeSpoofDefault = 'public static final EnumSetting<ClientType> SPOOF_VIDEO_STREAMS_CLIENT_TYPE = new EnumSetting<>("revanced_spoof_video_streams_client_type", ClientType.VISIONOS, true, parent(SPOOF_VIDEO_STREAMS));'
+$newYoutubeSpoofDefault = 'public static final EnumSetting<ClientType> SPOOF_VIDEO_STREAMS_CLIENT_TYPE = new EnumSetting<>("revanced_spoof_video_streams_client_type", ClientType.VISIONOS_1_06, true, parent(SPOOF_VIDEO_STREAMS));'
 $youtubeSettingsText = Replace-ExactlyOnce $youtubeSettingsText $oldYoutubeSpoofDefault $newYoutubeSpoofDefault 'Set responsive default Spoof video streams client'
 Write-Utf8NoBom $youtubeSettingsPath $youtubeSettingsText
 if (-not $youtubeSettingsText.Contains($newYoutubeSpoofDefault)) { throw 'VisionOS default client source verification failed.' }
-Add-Report 'SPOOF_DEFAULT_CLIENT=VISIONOS'
+Add-Report 'SPOOF_DEFAULT_CLIENT=VISIONOS_1_06'
 Add-Report 'SPOOF_EXPLICIT_USER_CLIENT_SELECTION_PRESERVED=True'
 
 # These port files are owned by this recovery script. Reset only these paths in
@@ -246,6 +246,184 @@ foreach ($relative in $portManagedTargets) {
     Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESET PORT-MANAGED SOURCE TO PINNED BASELINE $relative" | Out-Null
 }
 Add-Report 'GMSCORE_PORTED_SOURCE_FILES_RESET_TO_PINNED_BASELINE=True'
+
+# Add versioned client fingerprints to the isolated pinned source tree.
+# Legacy profiles remain available for explicit user choice and controlled fallback.
+$relativeClientType = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/ClientType.java'
+$clientTypePath = Join-Path $PortRoot $relativeClientType
+$clientTypeText = [IO.File]::ReadAllText($clientTypePath)
+$oldVisionOsProfile = @'
+    VISIONOS(101,
+            "VISIONOS",
+            "Apple",
+            "RealityDevice14,1",
+            "visionOS",
+            "1.3.21O771",
+            "0.1",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+            false,
+            false,
+            true,
+            "visionOS"
+    );
+'@
+$newVersionedClientProfiles = @'
+    VISIONOS(101,
+            "VISIONOS",
+            "Apple",
+            "RealityDevice14,1",
+            "visionOS",
+            "1.3.21O771",
+            "0.1",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+            false,
+            false,
+            true,
+            "visionOS (legacy)"
+    ),
+    VISIONOS_1_02(101,
+            "VISIONOS",
+            "Apple",
+            "RealityDevice14,1",
+            "visionOS",
+            "26.6.1",
+            "1.02",
+            "com.google.visionosyoutube/1.02 (RealityDevice14,1; U; CPU visionOS 26_6_1 like Mac OS X; en_US) gzip",
+            false,
+            true,
+            true,
+            "visionOS 1.02"
+    ),
+    VISIONOS_1_03(101,
+            "VISIONOS",
+            "Apple",
+            "RealityDevice17,1",
+            "visionOS",
+            "26.6.1",
+            "1.03",
+            "com.google.visionosyoutube/1.03 (RealityDevice17,1; U; CPU visionOS 26_6_1 like Mac OS X; en_US) gzip",
+            false,
+            true,
+            true,
+            "visionOS 1.03 AV1"
+    ),
+    VISIONOS_1_06(101,
+            "VISIONOS",
+            "Apple",
+            "RealityDevice14,1",
+            "visionOS",
+            "27.2",
+            "1.06",
+            "com.google.visionosyoutube/1.06 (RealityDevice14,1; U; CPU visionOS 27_2 like Mac OS X; en_US) gzip",
+            false,
+            true,
+            true,
+            "visionOS 1.06"
+    ),
+    VISIONOS_1_06_AV1(101,
+            "VISIONOS",
+            "Apple",
+            "RealityDevice17,1",
+            "visionOS",
+            "27.2",
+            "1.06",
+            "com.google.visionosyoutube/1.06 (RealityDevice17,1; U; CPU visionOS 27_2 like Mac OS X; en_US) gzip",
+            false,
+            true,
+            true,
+            "visionOS 1.06 AV1"
+    ),
+    ANDROID_VR_1_64_34(
+            28,
+            "ANDROID_VR",
+            "com.google.android.apps.youtube.vr.pico",
+            "Pico",
+            "A8110",
+            "Android",
+            "10",
+            "29",
+            "5.13.7",
+            "1.64.34",
+            false,
+            false,
+            true,
+            "Android VR 1.64.34 DASH"
+    ),
+    ANDROID_CREATOR_26_10_000(
+            14,
+            "ANDROID_CREATOR",
+            "com.google.android.apps.youtube.creator",
+            "Google",
+            "Pixel 10 Pro XL",
+            "Android",
+            "16",
+            "36",
+            "BD3A.251005.003.W3",
+            "26.10.000",
+            true,
+            false,
+            true,
+            "Android Creator 26.10.000"
+    );
+'@
+$clientTypeText = Replace-ExactlyOnce $clientTypeText $oldVisionOsProfile $newVersionedClientProfiles 'Add versioned Spoof client profiles'
+Write-Utf8NoBom $clientTypePath $clientTypeText
+foreach ($marker in @('VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000')) {
+    if (-not $clientTypeText.Contains($marker)) { throw "Spoof client profile missing: $marker" }
+}
+Add-Report "SPOOF_CLIENT_TYPE_SOURCE=$relativeClientType"
+Add-Report "SPOOF_CLIENT_TYPE_SOURCE_SHA256=$(Get-Hash $clientTypePath)"
+Add-Report 'SPOOF_CLIENT_PROFILE_CATALOG=VISIONOS_1_06;VISIONOS_1_06_AV1;VISIONOS_1_03;VISIONOS_1_02;VISIONOS_LEGACY;ANDROID_VR_1_64_34;ANDROID_VR_1_43_32;ANDROID_CREATOR_26_10_000;ANDROID_CREATOR'
+
+# Expose all supported profiles in Settings without removing legacy choices.
+$relativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
+$spoofClientArraysPath = Join-Path $PortRoot $relativeSpoofClientArrays
+$spoofClientArraysText = [IO.File]::ReadAllText($spoofClientArraysPath)
+$oldSpoofClientArrays = @'
+            <string-array name="revanced_spoof_video_streams_client_type_entries">
+                <item>Android Reel</item>
+                <item>Android Reel (no auth)</item>
+                <item>Android VR</item>
+                <item>visionOS</item>
+            </string-array>
+            <string-array name="revanced_spoof_video_streams_client_type_entry_values">
+                <item>ANDROID_REEL</item>
+                <item>ANDROID_REEL_NO_AUTH</item>
+                <item>ANDROID_VR_1_43_32</item>
+                <item>VISIONOS</item>
+            </string-array>
+'@
+$newSpoofClientArrays = @'
+            <string-array name="revanced_spoof_video_streams_client_type_entries">
+                <item>Android Reel</item>
+                <item>Android Reel (no auth)</item>
+                <item>Android VR 1.43.32</item>
+                <item>Android VR 1.64.34 (DASH)</item>
+                <item>Android Creator 26.10.000</item>
+                <item>visionOS (legacy 0.1)</item>
+                <item>visionOS 1.02</item>
+                <item>visionOS 1.03 (AV1)</item>
+                <item>visionOS Experimental 1.06</item>
+                <item>visionOS Experimental 1.06 (AV1)</item>
+            </string-array>
+            <string-array name="revanced_spoof_video_streams_client_type_entry_values">
+                <item>ANDROID_REEL</item>
+                <item>ANDROID_REEL_NO_AUTH</item>
+                <item>ANDROID_VR_1_43_32</item>
+                <item>ANDROID_VR_1_64_34</item>
+                <item>ANDROID_CREATOR_26_10_000</item>
+                <item>VISIONOS</item>
+                <item>VISIONOS_1_02</item>
+                <item>VISIONOS_1_03</item>
+                <item>VISIONOS_1_06</item>
+                <item>VISIONOS_1_06_AV1</item>
+            </string-array>
+'@
+$spoofClientArraysText = Replace-ExactlyOnce $spoofClientArraysText $oldSpoofClientArrays $newSpoofClientArrays 'Expose versioned client profiles in settings'
+Write-Utf8NoBom $spoofClientArraysPath $spoofClientArraysText
+Add-Report "SPOOF_CLIENT_SETTINGS_ARRAYS=$relativeSpoofClientArrays"
+Add-Report 'SPOOF_CLIENT_SETTINGS_ARRAYS_VERSIONED=True'
+
 
 # Unlock the target version only for isolated patch probes. This does not assert
 # compatibility: each candidate is applied independently to the exact pinned
@@ -494,11 +672,11 @@ $relativeSharedSpoofExtension = 'extensions/shared/library/src/main/java/app/rev
 $sharedSpoofExtensionPath = Join-Path $PortRoot $relativeSharedSpoofExtension
 $sharedSpoofExtensionText = [IO.File]::ReadAllText($sharedSpoofExtensionPath)
 $oldSharedSpoofDefault = 'private static volatile ClientType preferredClient = ClientType.ANDROID_REEL_NO_AUTH;'
-$newSharedSpoofDefault = 'private static volatile ClientType preferredClient = ClientType.VISIONOS;'
+$newSharedSpoofDefault = 'private static volatile ClientType preferredClient = ClientType.VISIONOS_1_06;'
 $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldSharedSpoofDefault $newSharedSpoofDefault 'Set shared Spoof preferred-client fallback'
 Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 if (-not $sharedSpoofExtensionText.Contains($newSharedSpoofDefault)) { throw 'Shared Spoof preferred-client default verification failed.' }
-Add-Report 'SPOOF_SHARED_PREFERRED_CLIENT_DEFAULT=VISIONOS'
+Add-Report 'SPOOF_SHARED_PREFERRED_CLIENT_DEFAULT=VISIONOS_1_06'
 
 # Instrument cache lookup, asynchronous completion and returned replacement bytes.
 if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
@@ -649,6 +827,10 @@ $newAuthSkip = @'
 
             final boolean authorizationWasSent = authHeadersIncludes;
             Logger.printInfo(() -> "Spoof stream request: client=" + clientType
+                    + " clientName=" + clientType.clientName
+                    + " clientVersion=" + clientType.clientVersion
+                    + " device=" + clientType.deviceMake + "/" + clientType.deviceModel
+                    + " os=" + clientType.osName + "/" + clientType.osVersion
                     + " endpoint=" + (clientType.usePlayerEndpoint ? "player" : "reel")
                     + " authorizationAvailable=" + (playerHeaders.get(AUTHORIZATION_HEADER) != null)
                     + " authorizationSent=" + authorizationWasSent
@@ -738,10 +920,6 @@ $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
 
             return responseBuilder.build().toByteArray();
 '@ @'
-            if (preferMultipleAvcQualities) {
-                responseBuilder.setStreamingData(preferMultipleAvcQualities(streamingData));
-            }
-
             int videoFormatCount = 0;
             int audioFormatCount = 0;
             for (var format : streamingData.getAdaptiveFormatsList()) {
@@ -755,6 +933,20 @@ $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
             final int videoFormats = videoFormatCount;
             final int audioFormats = audioFormatCount;
             final int adaptiveFormats = streamingData.getAdaptiveFormatsCount();
+            if (videoFormats == 0 || audioFormats == 0) {
+                Logger.printInfo(() -> "Spoof stream rejected: client=" + clientType
+                        + " incompleteAdaptiveTracks=true"
+                        + " videoFormats=" + videoFormats
+                        + " audioFormats=" + audioFormats
+                        + " adaptiveFormats=" + adaptiveFormats);
+                handleDebugToast("Debug: Missing video/audio adaptive formats (%s)", clientType);
+                return null;
+            }
+
+            if (preferMultipleAvcQualities) {
+                responseBuilder.setStreamingData(preferMultipleAvcQualities(streamingData));
+            }
+
             Logger.printInfo(() -> "Spoof stream accepted: client=" + clientType
                     + " adaptiveFormats=" + adaptiveFormats
                     + " videoFormats=" + videoFormats
@@ -777,18 +969,86 @@ Add-Report "SPOOF_STREAMING_DATA_REQUEST_SOURCE=$relativeStreamingDataRequest"
 Add-Report "SPOOF_STREAMING_DATA_REQUEST_SOURCE_SHA256=$(Get-Hash $streamingDataRequestPath)"
 Add-Report 'SPOOF_STREAM_PER_CLIENT_DIAGNOSTICS=ENABLED'
 Add-Report 'SPOOF_STREAM_PRIVATE_HEADER_VALUES_LOGGED=False'
+Add-Report 'SPOOF_STREAM_REQUIRE_VIDEO_AND_AUDIO_ADAPTIVE_FORMATS=True'
+Add-Report 'SPOOF_STREAM_CLIENT_PROFILE_METADATA_LOGGED=True'
 
 # Prefer the faster VISIONOS client and documented fallback clients. Android Reel
 # can add a long startup delay, so it is not an automatic fallback.
 $relativeYoutubeSpoofExtension = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java'
 $youtubeSpoofExtensionPath = Join-Path $PortRoot $relativeYoutubeSpoofExtension
 $youtubeSpoofExtensionText = [IO.File]::ReadAllText($youtubeSpoofExtensionPath)
+
+$oldArrayListImport = 'import java.util.List;'
+$newArrayListImport = @'
+import java.util.ArrayList;
+import java.util.List;
+'@
+$youtubeSpoofExtensionText = Replace-ExactlyOnce $youtubeSpoofExtensionText $oldArrayListImport $newArrayListImport 'Import mutable client fallback list'
+
+$oldVisionImports = 'import static app.revanced.extension.shared.spoof.ClientType.VISIONOS;'
+$newVisionImports = @'
+import static app.revanced.extension.shared.spoof.ClientType.VISIONOS;
+import static app.revanced.extension.shared.spoof.ClientType.VISIONOS_1_02;
+import static app.revanced.extension.shared.spoof.ClientType.VISIONOS_1_03;
+import static app.revanced.extension.shared.spoof.ClientType.VISIONOS_1_06;
+import static app.revanced.extension.shared.spoof.ClientType.VISIONOS_1_06_AV1;
+'@
+$youtubeSpoofExtensionText = Replace-ExactlyOnce $youtubeSpoofExtensionText $oldVisionImports $newVisionImports 'Import versioned visionOS profiles'
+
+$oldAv1Availability = @'
+            return Settings.SPOOF_VIDEO_STREAMS_CLIENT_TYPE.isAvailable()
+                    && Settings.SPOOF_VIDEO_STREAMS_CLIENT_TYPE.get() == ANDROID_VR_1_43_32;
+'@
+$newAv1Availability = @'
+            ClientType selectedClient = Settings.SPOOF_VIDEO_STREAMS_CLIENT_TYPE.get();
+            return Settings.SPOOF_VIDEO_STREAMS_CLIENT_TYPE.isAvailable()
+                    && (selectedClient == ANDROID_VR_1_43_32 || selectedClient == VISIONOS_1_06
+                    || selectedClient == VISIONOS_1_02);
+'@
+$youtubeSpoofExtensionText = Replace-ExactlyOnce $youtubeSpoofExtensionText $oldAv1Availability $newAv1Availability 'Expose AV1 selector for versioned visionOS profiles'
+
+$oldAv1Selection = @'
+        // Use VR 1.61 client that has AV1 if user settings allow it.
+        // AVC cannot be forced with VR 1.61 because it uses VP9 and AV1.
+        // If both settings are on, then force AVC takes priority and VR 1.43 is used.
+        if (client == ANDROID_VR_1_43_32 && Settings.SPOOF_VIDEO_STREAMS_AV1.get()
+                && !Settings.FORCE_AVC_CODEC.get()) {
+            client = ANDROID_VR_1_61_48;
+        }
+'@
+$newAv1Selection = @'
+        // Select a matching AV1-capable device profile only when the user enables AV1.
+        // The visionOS model, not just the app version, determines AV1 availability.
+        if (Settings.SPOOF_VIDEO_STREAMS_AV1.get() && !Settings.FORCE_AVC_CODEC.get()) {
+            if (client == ANDROID_VR_1_43_32) {
+                client = ANDROID_VR_1_61_48;
+            } else if (client == VISIONOS_1_06) {
+                client = VISIONOS_1_06_AV1;
+            } else if (client == VISIONOS_1_02) {
+                client = VISIONOS_1_03;
+            }
+        }
+'@
+$youtubeSpoofExtensionText = Replace-ExactlyOnce $youtubeSpoofExtensionText $oldAv1Selection $newAv1Selection 'Map AV1 setting to versioned client profiles'
+
 $oldClientOrder = @'
-        List<ClientType> availableClients = List.of(
-                ANDROID_CREATOR,
+        List<ClientType> availableClients = new ArrayList<>(List.of(
+                VISIONOS_1_06,
+                VISIONOS_1_06_AV1,
+                VISIONOS_1_03,
+                VISIONOS_1_02,
+                VISIONOS,
+                ClientType.ANDROID_VR_1_64_34,
+                ClientType.ANDROID_VR_1_61_48,
                 ANDROID_VR_1_43_32,
-                VISIONOS
-        );
+                ClientType.ANDROID_CREATOR_26_10_000,
+                ANDROID_CREATOR
+        ));
+        if (!Settings.SPOOF_VIDEO_STREAMS_AV1.get() || Settings.FORCE_AVC_CODEC.get()) {
+            availableClients.remove(VISIONOS_1_06_AV1);
+            availableClients.remove(VISIONOS_1_03);
+            availableClients.remove(ClientType.ANDROID_VR_1_61_48);
+        }
 '@
 $newClientOrder = @'
         List<ClientType> availableClients = List.of(
@@ -806,7 +1066,8 @@ if (-not $youtubeSpoofExtensionText.Contains('VISIONOS') -or
 }
 Add-Report "YOUTUBE_SPOOF_CLIENT_ORDER_SOURCE=$relativeYoutubeSpoofExtension"
 Add-Report "YOUTUBE_SPOOF_CLIENT_ORDER_SOURCE_SHA256=$(Get-Hash $youtubeSpoofExtensionPath)"
-Add-Report 'YOUTUBE_SPOOF_CLIENT_ORDER=VISIONOS;ANDROID_VR_1_43_32;ANDROID_CREATOR'
+Add-Report 'YOUTUBE_SPOOF_CLIENT_ORDER=VISIONOS_1_06;VISIONOS_1_06_AV1;VISIONOS_1_03;VISIONOS_1_02;VISIONOS_LEGACY;ANDROID_VR_1_64_34;ANDROID_VR_1_61_48;ANDROID_VR_1_43_32;ANDROID_CREATOR_26_10_000;ANDROID_CREATOR'
+Add-Report 'YOUTUBE_SPOOF_AV1_PROFILES_ONLY_WHEN_ENABLED=True'
 Add-Report 'ANDROID_REEL_ONLY_IF_EXPLICITLY_SELECTED=True'
 
 
@@ -1603,11 +1864,18 @@ if ($ValidateOnly) {
     }
     $validatedYoutubeSettingsText = [IO.File]::ReadAllText((Join-Path $PortRoot $restoreTargets[3]))
     if (-not $validatedYoutubeSettingsText.Contains('SPOOF_VIDEO_STREAMS_CLIENT_TYPE') -or
-        -not $validatedYoutubeSettingsText.Contains('ClientType.VISIONOS, true, parent(SPOOF_VIDEO_STREAMS)')) {
-        throw 'ValidateOnly: VISIONOS is not the default YouTube Spoof client.'
+        -not $validatedYoutubeSettingsText.Contains('ClientType.VISIONOS_1_06, true, parent(SPOOF_VIDEO_STREAMS)')) {
+        throw 'ValidateOnly: VISIONOS 1.06 is not the default YouTube Spoof client.'
     }
-    if (-not $validatedSharedSpoofExtensionText.Contains('preferredClient = ClientType.VISIONOS;')) {
-        throw 'ValidateOnly: shared Spoof preferred-client default is not VISIONOS.'
+    $validatedClientTypeText = [IO.File]::ReadAllText($clientTypePath)
+    foreach ($profileName in @('VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000')) {
+        if (-not $validatedClientTypeText.Contains($profileName)) { throw "ValidateOnly: missing client profile $profileName" }
+    }
+    if (-not $spoofClientArraysText.Contains('<item>VISIONOS_1_06</item>')) {
+        throw 'ValidateOnly: VISIONOS 1.06 is missing from settings resources.'
+    }
+    if (-not $validatedSharedSpoofExtensionText.Contains('preferredClient = ClientType.VISIONOS_1_06;')) {
+        throw 'ValidateOnly: shared Spoof preferred-client default is not VISIONOS 1.06.'
     }
     $clientOrderStart = $validatedYoutubeSpoofExtensionText.IndexOf('List<ClientType> availableClients = List.of(')
     $clientOrderEnd = $validatedYoutubeSpoofExtensionText.IndexOf(');', $clientOrderStart)
@@ -1615,16 +1883,21 @@ if ($ValidateOnly) {
         throw 'ValidateOnly: Spoof available-client order list is missing.'
     }
     $clientOrder = $validatedYoutubeSpoofExtensionText.Substring($clientOrderStart, $clientOrderEnd - $clientOrderStart)
-    if (-not $clientOrder.Contains('VISIONOS') -or
-        -not $clientOrder.Contains('ANDROID_VR_1_43_32') -or
-        -not $clientOrder.Contains('ANDROID_CREATOR') -or
-        $clientOrder.Contains('ANDROID_REEL')) {
-        throw 'ValidateOnly: Spoof fallback must be VISIONOS, Android VR, Android Creator; Reel is not automatic.'
+    foreach ($profileName in @('VISIONOS_1_06','VISIONOS_1_06_AV1','VISIONOS_1_03','VISIONOS_1_02','ANDROID_VR_1_64_34','ANDROID_VR_1_61_48','ANDROID_VR_1_43_32','ANDROID_CREATOR_26_10_000','ANDROID_CREATOR')) {
+        if (-not $clientOrder.Contains($profileName)) { throw "ValidateOnly: fallback profile missing: $profileName" }
+    }
+    if ($clientOrder.Contains('ANDROID_REEL')) {
+        throw 'ValidateOnly: Android Reel must not be an automatic fallback.'
+    }
+    if (-not $validatedYoutubeSpoofExtensionText.Contains('availableClients.remove(VISIONOS_1_03)')) {
+        throw 'ValidateOnly: AV1 profiles are not gated by the AV1 preference.'
     }
     if (-not $validatedStreamingDataRequestText.Contains('Spoof stream HTTP failure: client=') -or
         -not $validatedStreamingDataRequestText.Contains('readErrorBodyPreview(connection)') -or
-        -not $validatedStreamingDataRequestText.Contains('total < 512')) {
-        throw 'ValidateOnly: bounded Spoof HTTP error-body diagnostics are missing.'
+        -not $validatedStreamingDataRequestText.Contains('total < 512') -or
+        -not $validatedStreamingDataRequestText.Contains('clientVersion=') -or
+        -not $validatedStreamingDataRequestText.Contains('videoFormats == 0 || audioFormats == 0')) {
+        throw 'ValidateOnly: profile diagnostics or complete audio/video validation are missing.'
     }
     foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
         if (-not $validatedSharedSpoofExtensionText.Contains($marker)) {

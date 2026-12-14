@@ -22,15 +22,15 @@
   },
   "current_baseline": {
     "branch": "work/revanced-video-information-dex-injection-gate-20261214",
-    "head": "32cc76bbeaecb706b76d9f2eb6b66e8266071673",
-    "actions_run_number": 94,
-    "actions_run_id": "49225289950",
-    "apk_version_code": "1561299950",
-    "apk_sha256": "eea189b98e778d161e76e00d3766a766add52cd4b518317489961738ad449eb2",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-14cb1e59d40d89824c6b",
+    "head": "693a837ea3c94100e18031ccf942f2f67083c128",
+    "actions_run_number": 102,
+    "actions_run_id": "49254745196",
+    "apk_version_code": "1561299951",
+    "apk_sha256": "b8e34950242ac2bced60bac83158000d01913026cf1518359ff8899e555a9cc9",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-862e1873f5066be929a2",
     "build_result": "success",
-    "device_playback_result": "not_verified_after_run_94; ordinary_video_playback_unresolved; spoof_video_stream_diagnostics_required",
-    "feature_scope_note": "Run #94 built VersionCode 1561299950. The six selected Miscellaneous patches passed patch-application, final DEX hook, and settings-resource checks. Ordinary-video real-device playback remains unresolved and is not certified by CI."
+    "device_playback_result": "user_confirmed_2026-12-14: ordinary videos play with Spoof Video Streams OFF; fail or remain loading with Spoof ON; exact failure stage still unisolated",
+    "feature_scope_note": "Run #102 created the signed 1561299951 update candidate. CI passed static/package checks. The user's device test then isolated the regression to the Spoof-enabled playback path."
   },
   "update_version_policy": {
     "current_highest_daily_use_version_code": "1561299949",
@@ -663,27 +663,74 @@
     "enforcement": "Excluded selectors must not appear in isolated_probe_groups, active probe source unlock lists, build allowlists, runtime DEX hook maps, settings-resource maps, or final APK selections."
   },
   "playback_recovery_policy": {
-    "objective": "Resolve ordinary video startup buffering/failure while preserving package identity, signer, user data and required features.",
-    "source_findings": {
-      "previous_default_client": "ANDROID_REEL_NO_AUTH",
-      "upstream_warning": "Pinned upstream source warns Android Reel can take up to one minute to start and says it should only be used when the user selected it.",
-      "correction": "Default to VISIONOS; try ANDROID_VR_1_43_32 then ANDROID_CREATOR as automatic fallbacks. Keep Android Reel only for explicit saved user selection.",
-      "confidence": "strong source-level defect candidate; real-device root cause still unproven"
+    "objective": "Make ordinary YouTube videos play reliably with Spoof Video Streams ON; do not solve by disabling the feature.",
+    "confirmed_device_observation": {
+      "date": "2026-12-14",
+      "spoof_off": "ordinary video playback works",
+      "spoof_on": "ordinary video playback fails or remains loading",
+      "interpretation": "The failure is localized to Spoof request, client response compatibility, stream validation/replacement, or subsequent media loading. The exact stage and failing client have not yet been established."
     },
-    "client_order": [
-      "VISIONOS",
-      "ANDROID_VR_1_43_32",
-      "ANDROID_CREATOR"
+    "source_strategy": {
+      "default_client": "VISIONOS_1_06",
+      "visionos_candidates": [
+        "VISIONOS_1_06",
+        "VISIONOS_1_06_AV1",
+        "VISIONOS_1_03",
+        "VISIONOS_1_02",
+        "VISIONOS legacy 0.1"
+      ],
+      "dash_candidates": [
+        "ANDROID_VR_1_64_34",
+        "ANDROID_VR_1_61_48",
+        "ANDROID_VR_1_43_32",
+        "ANDROID_CREATOR_26_10_000",
+        "ANDROID_CREATOR"
+      ],
+      "fallback_order": [
+        "VISIONOS_1_06",
+        "VISIONOS_1_06_AV1",
+        "VISIONOS_1_03",
+        "VISIONOS_1_02",
+        "VISIONOS legacy",
+        "ANDROID_VR_1_64_34",
+        "ANDROID_VR_1_61_48",
+        "ANDROID_VR_1_43_32",
+        "ANDROID_CREATOR_26_10_000",
+        "ANDROID_CREATOR"
+      ],
+      "legacy_profiles_retained": true,
+      "explicit_user_client_preference_preserved": true,
+      "av1_profiles_only_when_user_enables_av1_and_force_avc_is_off": true,
+      "android_reel_automatic_fallback": false,
+      "sabr_profiles": "Excluded; the pinned StreamingDataRequest path handles PlayerResponse/DASH adaptiveFormats and has no SABR parser or media handoff implementation.",
+      "note": "Client fingerprint data is candidate metadata from public client-profile research; newest version is not presumed to be best. Each candidate requires response and real-device validation."
+    },
+    "stream_acceptance_policy": {
+      "http_200_alone_is_success": false,
+      "playability_status_must_be_ok": true,
+      "streaming_data_must_exist": true,
+      "adaptive_formats_must_exist": true,
+      "both_video_and_audio_adaptive_tracks_required": true,
+      "invalid_candidate_causes_next_client_attempt": true,
+      "note": "The validation is deliberately fail-closed; the compiled build must confirm the generated protobuf API and device tests must confirm accepted candidates play."
+    },
+    "diagnostics": [
+      "Per-client HTTP status/message and maximum 512-byte error-body preview",
+      "Client name/version, spoofed device make/model, OS version and endpoint",
+      "Authorization/Visitor-ID/API-format header availability only; never log their values",
+      "Playability status and rejection reason",
+      "Adaptive video/audio format counts and rejection reason when either track is missing",
+      "Cache/Future state, wait duration, replacement-hook entry, StreamingData replacement application",
+      "User device test must capture the first actual media request / playback startup outcome after replacement"
     ],
-    "explicit_user_override": "Preserved. EnumSetting loads the stored user choice; changing its default only affects users without a saved override.",
-    "diagnostics_added": [
-      "HTTP status and message per client",
-      "bounded HTTP error response body preview (maximum 512 bytes)",
-      "existing playability status and rejection reason",
-      "existing cache/Future and StreamingData replacement diagnostics"
-    ],
-    "ipv4_visitor_id_policy": "Not changed. Investigate after device logs; do not invent Visitor IDs or alter credentials without evidence.",
-    "device_validation": "Required across multiple ordinary video IDs. CI and DEX checks do not certify runtime playback."
+    "acceptance": {
+      "Spoof Video Streams remains enabled": true,
+      "multiple ordinary video IDs play with audio and video": "required",
+      "seek and consecutive playback": "required",
+      "package/signing/user data": "unchanged; in-place update only",
+      "CI": "static/source/DEX/package validation is necessary but not proof of real-device playback"
+    },
+    "status": "source candidate prepared; CI and real-device verification pending"
   },
   "last_build_attempt": {
     "run_number": 98,
@@ -696,5 +743,33 @@
     "smoke_run_number": 58,
     "smoke_run_id": "49233922670",
     "smoke_result": "success; focused RVP/patch smoke only; not full APK or device playback."
+  },
+  "last_successful_build": {
+    "run_number": 102,
+    "run_id": "49254745196",
+    "commit": "693a837ea3c94100e18031ccf942f2f67083c128",
+    "conclusion": "success",
+    "apk_name": "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-1561299951-20261214-093520.apk",
+    "apk_sha256": "b8e34950242ac2bced60bac83158000d01913026cf1518359ff8899e555a9cc9",
+    "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-862e1873f5066be929a2"
+  },
+  "work_in_progress": {
+    "branch": "work/revanced-spoof-client-profile-refresh-20261214",
+    "base_commit": "693a837ea3c94100e18031ccf942f2f67083c128",
+    "purpose": "Refresh versioned Spoof client fingerprints and fail over when a HTTP-200 response lacks either adaptive video or audio tracks.",
+    "source_files_to_change": [
+      "tools/recover_official_source_and_build_gmscore_rvp.ps1",
+      "compatibility/21.39.525/feature-profile.json",
+      ".github/workflows/revanced-21.39.525-cloud-build.yml",
+      ".github/workflows/revanced-21.39.525-rvp-compatibility-smoke.yml"
+    ],
+    "required_next_steps": [
+      "Run focused Spoof/GmsCore RVP smoke and full signed update build.",
+      "Inspect generated ClientType.java, SpoofVideoStreamsPatch.java, arrays.xml and StreamingDataRequest.java from the recovery report.",
+      "Install only as an in-place update; do not uninstall or clear app data.",
+      "Keep Spoof Video Streams ON and test multiple ordinary video IDs.",
+      "Use logs to identify the selected profile and first failing stage; only then adjust profile order or media handoff."
+    ]
   }
 }
