@@ -213,6 +213,64 @@ jobs:
               print(f"=== END_TYPED_ACCESSOR_{n} ===")
           PY
 
+      - name: Verify instance-based ExperimentFlagUtil typed accessor methods and call sites
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/youtube-stock-decoded" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          root=Path(sys.argv[1])
+          files=sorted(p for p in root.glob("smali*/**/*.smali") if p.is_file())
+          marker="Unable to parse proto typed experiment flag: "
+          targets={
+              "boolean":("w","(JZ)Z"),
+              "double":("m","(JD)D"),
+              "long":("o","(JJ)J"),
+              "string":("u","(JLjava/lang/String;)Ljava/lang/String;"),
+          }
+          owners=set()
+          for path in files:
+              try: lines=path.read_text(encoding="utf-8",errors="replace").splitlines()
+              except OSError: continue
+              cl=next((x for x in lines if x.startswith(".class ")), "")
+              mo=re.search(r"(L[^ ]+;)$",cl); owner=mo.group(1) if mo else "UNKNOWN"
+              if any(marker in line for line in lines): owners.add(owner)
+          print(f"EXPERIMENT_FLAG_UTIL_OWNERS={';'.join(sorted(owners))}")
+          found={key:[] for key in targets}
+          callsites={key:[] for key in targets}
+          for path in files:
+              try: lines=path.read_text(encoding="utf-8",errors="replace").splitlines()
+              except OSError: continue
+              cl=next((x for x in lines if x.startswith(".class ")), "")
+              mo=re.search(r"(L[^ ]+;)$",cl); owner=mo.group(1) if mo else "UNKNOWN"
+              for i,line in enumerate(lines):
+                  for key,(name,desc) in targets.items():
+                      if owner in owners and line.startswith(".method ") and f" {name}{desc}" in line:
+                          end=next((j for j in range(i+1,len(lines)) if lines[j]==".end method"),i)
+                          found[key].append((path,owner,line,lines[i:end+1]))
+                      if f"->{name}{desc}" in line:
+                          callsites[key].append((path,i+1,line.strip()))
+          for key in targets:
+              print(f"{key.upper()}_METHOD_COUNT={len(found[key])}")
+              for n,(path,owner,decl,body) in enumerate(found[key],1):
+                  print(f"\\n=== {key.upper()}_ACCESSOR_{n} ===")
+                  print(f"SMALI_FILE={path.relative_to(root)}")
+                  print(f"OWNER={owner}")
+                  print(f"DECLARATION={decl}")
+                  for line in body:
+                      if line.strip(): print(line)
+                  print(f"=== END_{key.upper()}_ACCESSOR_{n} ===")
+              print(f"{key.upper()}_CALLSITE_COUNT={len(callsites[key])}")
+              for path,line_no,line in callsites[key][:60]:
+                  print(f"CALLSITE={path.relative_to(root)}:{line_no}:{line}")
+          if not all(len(found[key])==1 for key in targets):
+              raise SystemExit("EXPERIMENT_FLAG_INSTANCE_ACCESSOR_PREFLIGHT=FAIL_NON_UNIQUE_OR_MISSING")
+          print("EXPERIMENT_FLAG_INSTANCE_ACCESSOR_PREFLIGHT=PASS")
+          PY
+
       - name: Inspect GmsCore device-compliance check method
         shell: bash
         run: |
