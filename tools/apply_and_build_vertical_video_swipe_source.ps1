@@ -642,9 +642,15 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     Write-Log 'FINGERPRINTS_USER_CHANGE_TOUCHED=False'
     Write-Log 'SETTINGS_PATCH_USER_CHANGE_TOUCHED=False'
 
-    # Configure the existing JDK 17 and Android SDK.
-    $javaPath = Join-Path $JdkRoot 'bin/java'
-    if (-not (Test-Path -LiteralPath $javaPath -PathType Leaf)) { throw "JDK 17 java not found: $javaPath" }
+    # Configure the pinned JDK 17 and Android SDK on Linux or Windows.
+    $isWindowsRunner = $env:OS -eq 'Windows_NT'
+    $javaRelativeCandidates = if ($isWindowsRunner) { @('bin/java.exe','bin/java') } else { @('bin/java','bin/java.exe') }
+    $javaPath = $null
+    foreach ($candidate in $javaRelativeCandidates) {
+        $candidatePath = Join-Path $JdkRoot $candidate
+        if (Test-Path -LiteralPath $candidatePath -PathType Leaf) { $javaPath = $candidatePath; break }
+    }
+    if (-not $javaPath) { throw "JDK 17 java not found under $JdkRoot (checked: $($javaRelativeCandidates -join ', '))" }
     $javaVersion = @(& $javaPath -version 2>&1 | ForEach-Object { [string]$_ }) -join ' '
     if ($javaVersion -notmatch 'version "17\.') { throw "Expected Java 17 under $JdkRoot; got $javaVersion" }
     $javaBin = Split-Path -Parent $javaPath
@@ -652,6 +658,7 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     $env:PATH = $javaBin + [IO.Path]::PathSeparator + $env:PATH
     $env:ANDROID_HOME = $AndroidSdkRoot
     $env:ANDROID_SDK_ROOT = $AndroidSdkRoot
+    Write-Log "RUNNER_PLATFORM=$(if ($isWindowsRunner) { 'Windows' } else { 'Linux' })"
     Write-Log "JAVA_EXECUTABLE=$javaPath"
     Write-Log "JAVA_HOME=$env:JAVA_HOME"
     Write-Log "ANDROID_HOME=$env:ANDROID_HOME"
@@ -661,10 +668,18 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     if (-not (Test-Path -LiteralPath (Join-Path $AndroidSdkRoot 'build-tools/36.0.0') -PathType Container)) {
         throw "Android build-tools 36.0.0 are missing under $AndroidSdkRoot"
     }
-    $gradlew = Join-Path $PortRoot 'gradlew'
-    if (-not (Test-Path -LiteralPath $gradlew -PathType Leaf)) { throw "Gradle wrapper missing: $gradlew" }
-    & chmod +x -- $gradlew
-    if ($LASTEXITCODE -ne 0) { throw "Could not mark the Linux Gradle wrapper executable: $gradlew" }
+    $gradleWrapperCandidates = if ($isWindowsRunner) { @('gradlew.bat','gradlew') } else { @('gradlew') }
+    $gradlew = $null
+    foreach ($candidate in $gradleWrapperCandidates) {
+        $candidatePath = Join-Path $PortRoot $candidate
+        if (Test-Path -LiteralPath $candidatePath -PathType Leaf) { $gradlew = $candidatePath; break }
+    }
+    if (-not $gradlew) { throw "Gradle wrapper missing under $PortRoot (checked: $($gradleWrapperCandidates -join ', '))" }
+    if (-not $isWindowsRunner) {
+        & chmod +x -- $gradlew
+        if ($LASTEXITCODE -ne 0) { throw "Could not mark the Gradle wrapper executable: $gradlew" }
+    }
+    Write-Log "GRADLE_WRAPPER=$gradlew"
 
     $libs = Join-Path $PortRoot 'patches/build/libs'
     $rvpBefore = @{}
@@ -787,8 +802,10 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     Write-Log 'RVP_GMSCORE_SUPPORT_21_39_525_CATALOG=VERIFIED'
     Write-Log 'RVP_SPOOF_VIDEO_STREAMS_21_39_525_CATALOG=VERIFIED'
 
-    $aapt = Join-Path $AndroidSdkRoot 'build-tools/36.0.0/aapt'
-    $apksigner = Join-Path $AndroidSdkRoot 'build-tools/36.0.0/apksigner'
+    $aaptRelative = if ($isWindowsRunner) { 'build-tools/36.0.0/aapt.exe' } else { 'build-tools/36.0.0/aapt' }
+    $apksignerRelative = if ($isWindowsRunner) { 'build-tools/36.0.0/apksigner.bat' } else { 'build-tools/36.0.0/apksigner' }
+    $aapt = Join-Path $AndroidSdkRoot $aaptRelative
+    $apksigner = Join-Path $AndroidSdkRoot $apksignerRelative
     if (-not (Test-Path -LiteralPath $aapt -PathType Leaf)) { throw "AAPT missing: $aapt" }
     if (-not (Test-Path -LiteralPath $apksigner -PathType Leaf)) { throw "apksigner missing: $apksigner" }
     $stockInfo = Invoke-Native $aapt @('dump', 'badging', $stockPath)
