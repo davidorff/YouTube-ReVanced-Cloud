@@ -293,6 +293,84 @@ if (-not $pauseOnAudioInterruptText.Contains('invoke-static/range { p1 .. p1 }, 
 }
 Add-Report 'PAUSE_ON_AUDIO_INTERRUPT_HIGH_REGISTER_RANGE_HOOK=VERIFIED'
 
+# Open links externally calls addResources(), so its patch must explicitly select
+# AddResourcesPatch. The upstream 21.39.525 probe otherwise reaches the apply
+# block without initializing stagedResources and fails before any bytecode hook.
+$openLinksExternallyPath = Join-Path $PortRoot $relativeOpenLinksExternally
+$openLinksExternallyText = [IO.File]::ReadAllText($openLinksExternallyPath)
+$openResourcesImport = 'import app.revanced.patches.all.misc.resources.addResources'
+$openResourcesImports = @'
+import app.revanced.patches.all.misc.resources.addResources
+import app.revanced.patches.all.misc.resources.addResourcesPatch
+'@
+$openLinksExternallyText = Replace-ExactlyOnce $openLinksExternallyText $openResourcesImport $openResourcesImports 'OpenLinksExternally AddResourcesPatch import'
+$openDependsAnchor = @'
+    dependsOn(
+        transformInstructionsPatch(
+'@
+$openDependsReplacement = @'
+    dependsOn(
+        addResourcesPatch,
+        transformInstructionsPatch(
+'@
+$openLinksExternallyText = Replace-ExactlyOnce $openLinksExternallyText $openDependsAnchor $openDependsReplacement 'OpenLinksExternally AddResourcesPatch dependency'
+Write-Utf8NoBom $openLinksExternallyPath $openLinksExternallyText
+if (-not $openLinksExternallyText.Contains('import app.revanced.patches.all.misc.resources.addResourcesPatch') -or
+    -not $openLinksExternallyText.Contains('    dependsOn(' + [Environment]::NewLine + '        addResourcesPatch,')) {
+    throw 'OpenLinksExternally staged resource dependency did not pass source verification.'
+}
+Add-Report 'OPEN_LINKS_EXTERNALLY_ADDRESOURCES_DEPENDENCY=VERIFIED'
+
+# The 21.39.525 target no longer matches the optional YouTube Settings screen
+# category locator used by the official patch. Keep the essential background
+# playback hooks, but skip only the setting-page navigation override when that
+# one exact upstream fingerprint is absent.
+$backgroundPlaybackPath = Join-Path $PortRoot $relativeBackgroundPlayback
+$backgroundPlaybackText = [IO.File]::ReadAllText($backgroundPlaybackPath)
+$oldBackgroundSettingsBlock = @'
+        backgroundPlaybackSettingsMethod.apply {
+            val booleanCalls = instructions.withIndex().filter {
+                it.value.methodReference?.returnType == "Z"
+            }
+
+            val settingsBooleanIndex = booleanCalls.elementAt(1).index
+
+            val settingsBooleanMethod = navigate(this).to(settingsBooleanIndex).stop()
+
+            settingsBooleanMethod.returnEarly(true)
+        }
+'@
+$newBackgroundSettingsBlock = @'
+        val targetBackgroundPlaybackSettingsMethod = try {
+            backgroundPlaybackSettingsMethod
+        } catch (failure: IllegalArgumentException) {
+            if (failure.message != "Required value was null.") throw failure
+            println("Skipping optional YouTube background settings category override: target fingerprint not found.")
+            null
+        }
+
+        targetBackgroundPlaybackSettingsMethod?.apply {
+            val booleanCalls = instructions.withIndex().filter {
+                it.value.methodReference?.returnType == "Z"
+            }
+
+            if (booleanCalls.size < 2) {
+                throw PatchException("Matched background playback settings method has fewer than two Boolean calls.")
+            }
+
+            val settingsBooleanIndex = booleanCalls.elementAt(1).index
+            val settingsBooleanMethod = navigate(this).to(settingsBooleanIndex).stop()
+            settingsBooleanMethod.returnEarly(true)
+        }
+'@
+$backgroundPlaybackText = Replace-ExactlyOnce $backgroundPlaybackText $oldBackgroundSettingsBlock $newBackgroundSettingsBlock 'Guard optional background settings category fingerprint'
+Write-Utf8NoBom $backgroundPlaybackPath $backgroundPlaybackText
+if (-not $backgroundPlaybackText.Contains('Skipping optional YouTube background settings category override: target fingerprint not found.') -or
+    -not $backgroundPlaybackText.Contains('Matched background playback settings method has fewer than two Boolean calls.')) {
+    throw 'Background playback optional category guard did not pass source verification.'
+}
+Add-Report 'BACKGROUND_PLAYBACK_OPTIONAL_SETTINGS_FINGERPRINT_GUARD=VERIFIED'
+
 # YouTube 21.39.525 no longer uses the legacy android.support-qualified
 # ConstraintLayout node name in every bottom-controls layout variant.
 # Resolve the actual ConstraintLayout by its XML class simple name instead of
