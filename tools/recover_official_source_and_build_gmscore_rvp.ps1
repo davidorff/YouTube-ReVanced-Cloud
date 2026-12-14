@@ -355,7 +355,7 @@ $newBackgroundSettingsBlock = @'
             }
 
             if (booleanCalls.size < 2) {
-                throw PatchException("Matched background playback settings method has fewer than two Boolean calls.")
+                throw IllegalStateException("Matched background playback settings method has fewer than two Boolean calls.")
             }
 
             val settingsBooleanIndex = booleanCalls.elementAt(1).index
