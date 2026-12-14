@@ -34,12 +34,12 @@
   },
   "update_version_policy": {
     "current_highest_daily_use_version_code": "1561299949",
-    "minimum_next_update_version_code": "1561299952",
+    "minimum_next_update_version_code": "1561299953",
     "minimum_installed_version_code_for_builder": "1561299949",
-    "previous_full_feature_update_version_code": "1561299951",
+    "previous_full_feature_update_version_code": "1561299952",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299951"
+    "current_highest_built_candidate_version_code": "1561299952"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
@@ -422,6 +422,55 @@
       ],
       "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
       "target_port_status": "PASS_RUN94_PATCH_APPLICATION_FINAL_DEX_HOOK_AND_SETTINGS_RESOURCE_VERIFICATION"
+    },
+    {
+      "id": "enable_debugging",
+      "selector": "Enable debugging",
+      "feature_scope": [
+        "diagnostic logging",
+        "feature flag inspection and management",
+        "export debugging logs"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Port the target ExperimentFlagUtil instance-method fingerprints and invoke-virtual hooks; then independently apply to the exact 21.39.525 stock APK. Include only after explicit patch success and final DEX/settings-resource verification.",
+      "target_port_status": "SOURCE_PORTED_PENDING_RVP_COMPILE_AND_ISOLATED_APPLY",
+      "target_dex_evidence": {
+        "actions_run_id": "49353583127",
+        "marker_owner": "Lxig;",
+        "exact_static_accessor_candidates": 0,
+        "instance_accessors": {
+          "boolean": {
+            "method": "w(JZ)Z",
+            "unique_method_count": 1,
+            "observed_call_sites": 4815
+          },
+          "double": {
+            "method": "m(JD)D",
+            "unique_method_count": 1,
+            "observed_call_sites": 46
+          },
+          "long": {
+            "method": "o(JJ)J",
+            "unique_method_count": 1,
+            "observed_call_sites": 451
+          },
+          "string": {
+            "method": "u(JLjava/lang/String;)Ljava/lang/String;",
+            "unique_method_count": 1,
+            "observed_call_sites": 29
+          }
+        },
+        "invoke_kind": "invoke-virtual",
+        "preflight": "PASS"
+      }
     }
   ],
   "additional_port_targets": [
@@ -502,9 +551,10 @@
       "Suppress GmsCore uncertified-device screen",
       "Open links externally",
       "Sanitize sharing links",
-      "Spoof video streams"
+      "Spoof video streams",
+      "Enable debugging"
     ],
-    "scope_note": "GmsCore support, GmsCore uncertified-device-screen suppression and Spoof video streams remain required baseline patches. The six remaining optional Miscellaneous selectors passed Run #94 patch-application, final DEX-hook and settings-resource checks. Remove background playback restrictions, Enable debugging and Loop video are permanently excluded; Bypass URL redirects remains blocked until a safe target call site is proven.",
+    "scope_note": "GmsCore support, GmsCore uncertified-device-screen suppression and Spoof video streams remain required baseline patches. The six previously verified optional Miscellaneous selectors remain candidates for the combined update. Enable debugging is now being ported against the 21.39.525 instance-based ExperimentFlagUtil DEX. Remove background playback restrictions and Loop video remain permanently excluded; Bypass URL redirects remains blocked until a safe target call site is proven.",
     "last_probe_run": {
       "run_number": 94,
       "run_id": "49225289950",
@@ -530,7 +580,8 @@
       ],
       "device_playback_result": "not_verified; ordinary video playback unresolved; spoof video stream diagnostics remain required",
       "next_candidate_version_code": "1561299951",
-      "required_next_step": "Build VersionCode 1561299951 with the six verified optional Miscellaneous patches and all required baseline features; enforce the exclusion list in source recovery, candidate selection, DEX hook checks and settings-resource checks."
+      "required_next_step": "Build VersionCode 1561299951 with the six verified optional Miscellaneous patches and all required baseline features; enforce the exclusion list in source recovery, candidate selection, DEX hook checks and settings-resource checks.",
+      "superseded_by": "2026-12-15: Enable debugging exclusion superseded by an explicitly authorized source/DEX port attempt; it is not permanently excluded in the current profile."
     }
   },
   "features_in_9950": [
@@ -636,12 +687,6 @@
       {
         "id": "background_playback",
         "selector": "Remove background playback restrictions",
-        "policy": "permanently_excluded_by_user",
-        "reason": "Do not probe, include, expose settings, or reintroduce in future builds."
-      },
-      {
-        "id": "enable_debugging",
-        "selector": "Enable debugging",
         "policy": "permanently_excluded_by_user",
         "reason": "Do not probe, include, expose settings, or reintroduce in future builds."
       },
