@@ -27,7 +27,7 @@ $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
 $MinimumInstalledVersionCode = '1561299949'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299951'
+$PreviousFullFeatureUpdateVersionCode = '1561299952'
 $DiagnosticNoSpoofVersionCode = '1561299946'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
@@ -38,13 +38,13 @@ $FeatureProfilePath = Join-Path $RepositoryRoot 'compatibility/21.39.525/feature
 if (-not (Test-Path -LiteralPath $FeatureProfilePath -PathType Leaf)) { throw "Reusable feature profile is missing: $FeatureProfilePath" }
 try { $FeatureProfile = Get-Content -LiteralPath $FeatureProfilePath -Raw | ConvertFrom-Json -ErrorAction Stop } catch { throw "Could not parse reusable feature profile: $($_.Exception.Message)" }
 if ($FeatureProfile.schema_version -ne 1 -or $FeatureProfile.target.youtube_version -ne $ExpectedVersionName -or $FeatureProfile.target.stock_version_code -ne $ExpectedVersionCode -or $FeatureProfile.target.stock_apk_sha256 -ne $StockHash -or $FeatureProfile.target.revanced_package -ne $ExpectedPackage) { throw 'Reusable feature profile does not match the pinned YouTube 21.39.525 target identity.' }
-$excludedProbeSelectors = @('Remove background playback restrictions','Enable debugging','Loop video','Bypass URL redirects')
+$excludedProbeSelectors = @('Remove background playback restrictions','Loop video','Bypass URL redirects')
 if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299952') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
 $optionalPatchCandidates = @($FeatureProfile.isolated_probe_groups | ForEach-Object { [string]$_.selector })
-$allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme','Announcements','Pause on audio interrupt','Spoof device dimensions','Check watch history domain name resolution','Open links externally','Sanitize sharing links')
-if ($optionalPatchCandidates.Count -ne 10 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 10) { throw 'Feature profile must declare exactly ten isolated probes: four existing video groups plus six Miscellaneous groups.' }
+$allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme','Announcements','Pause on audio interrupt','Enable debugging','Spoof device dimensions','Check watch history domain name resolution','Open links externally','Sanitize sharing links')
+if ($optionalPatchCandidates.Count -ne 11 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 11) { throw 'Feature profile must declare exactly eleven isolated probes: four existing video groups plus seven Miscellaneous groups, including the authorized Enable debugging port attempt.' }
 if (@($optionalPatchCandidates | Where-Object { $_ -in $excludedProbeSelectors }).Count -ne 0) { throw 'Permanently excluded or blocked Miscellaneous selectors must never enter the isolated probe candidate set.' }
-if (@($FeatureProfile.excluded_patch_policy.permanently_excluded | ForEach-Object { [string]$_.selector } | Where-Object { $_ -notin @('Remove background playback restrictions','Enable debugging','Loop video') }).Count -ne 0 -or @($FeatureProfile.excluded_patch_policy.permanently_excluded).Count -ne 3) { throw 'The permanent Miscellaneous patch exclusion policy is missing or inconsistent.' }
+if (@($FeatureProfile.excluded_patch_policy.permanently_excluded | ForEach-Object { [string]$_.selector } | Where-Object { $_ -notin @('Remove background playback restrictions','Loop video') }).Count -ne 0 -or @($FeatureProfile.excluded_patch_policy.permanently_excluded).Count -ne 2) { throw 'Only Remove background playback restrictions and Loop video may remain permanently excluded.' }
 if (@($FeatureProfile.excluded_patch_policy.blocked_until_safe_target_method_proven | ForEach-Object { [string]$_.selector }) -notcontains 'Bypass URL redirects') { throw 'Bypass URL redirects must remain blocked until a safe target method is proven.' }
 
 if ([string]::IsNullOrWhiteSpace($RvpHash) -or $RvpHash -notmatch '^[0-9a-f]{64}\z') { throw "A valid freshly-built RVP SHA-256 is required: $RvpHash" }
