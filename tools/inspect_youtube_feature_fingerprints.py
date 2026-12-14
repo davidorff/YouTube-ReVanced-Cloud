@@ -1317,11 +1317,34 @@ def main() -> int:
     fingerprint_matches: dict[str, list[dict]] = {}
     url_redirect_candidates: list[dict] = []
     url_redirect_candidate_count = 0
+    redirect_pattern_owner = "Lbrpx;"
+    redirect_pattern_owner_methods: list[dict] = []
+    redirect_pattern_call_sites: list[dict] = []
     dependency_flag_candidates: list[dict] = []
     method_count = 0
     for method in parse_methods(args.decoded_root):
         method_count += 1
         body = method.text
+        if method.owner == redirect_pattern_owner and len(redirect_pattern_owner_methods) < 100:
+            redirect_pattern_owner_methods.append({
+                "owner": method.owner,
+                "path": method.path,
+                "declaration": method.declaration,
+                "flags": method.flags,
+                "descriptor": method.descriptor,
+                "snippet": method.lines[:500],
+            })
+        for instruction_index, instruction in enumerate(method.lines):
+            stripped_instruction = instruction.strip()
+            if redirect_pattern_owner + "->" in stripped_instruction and len(redirect_pattern_call_sites) < 500:
+                redirect_pattern_call_sites.append({
+                    "caller_owner": method.owner,
+                    "caller_path": method.path,
+                    "caller_declaration": method.declaration,
+                    "instruction_index": instruction_index,
+                    "instruction": stripped_instruction,
+                    "snippet": method.lines[max(0, instruction_index - 10):min(len(method.lines), instruction_index + 18)],
+                })
         redirect_candidate = url_redirect_candidate(method)
         if redirect_candidate is not None:
             url_redirect_candidate_count += 1
@@ -1511,6 +1534,14 @@ def main() -> int:
         "r_class_resource_count": sum(len(values) for values in r_class_resources.values()),
         "feature_resources": feature_resources,
         "fingerprint_matches": fingerprint_matches,
+        "redirect_pattern_class_usage": {
+            "target_owner": redirect_pattern_owner,
+            "owner_method_count": len(redirect_pattern_owner_methods),
+            "owner_methods": redirect_pattern_owner_methods,
+            "reference_call_site_count": len(redirect_pattern_call_sites),
+            "reference_call_sites": redirect_pattern_call_sites,
+            "interpretation": "Class and call-site inventory only. Review every use to establish whether a redirect pattern is used for YouTube sharing URLs or an unrelated redirect path."
+        },
         "url_redirect_candidate_audit": {
             "scope": "report-only candidates combining YouTube redirect literals and Android Uri handling; no compatibility or hook-safety conclusion",
             "candidate_count": url_redirect_candidate_count,
@@ -1579,6 +1610,24 @@ def main() -> int:
                 *item["snippet"],
                 "",
             ])
+    markdown.extend(["", "## Redirect pattern class Lbrpx; — all methods and use sites", ""])
+    markdown.append("Methods in class: " + str(len(redirect_pattern_owner_methods)))
+    for item in redirect_pattern_owner_methods:
+        markdown.extend([
+            "### " + item["declaration"],
+            "File: " + item["path"],
+            *item["snippet"],
+            "",
+        ])
+    markdown.append("References to Lbrpx;: " + str(len(redirect_pattern_call_sites)))
+    for item in redirect_pattern_call_sites:
+        markdown.extend([
+            "### " + item["caller_owner"] + " " + item["caller_declaration"],
+            "File: " + item["caller_path"],
+            "Instruction: " + item["instruction"],
+            *item["snippet"],
+            "",
+        ])
     markdown.extend(["", "## URL redirect / Uri handling candidates", ""])
     markdown.append("Report-only candidates. A method match does not prove it handles share redirects; account/deep-link paths must be excluded by inspection.")
     markdown.append("Candidate methods: " + str(url_redirect_candidate_count))
@@ -1765,6 +1814,13 @@ def main() -> int:
               + "|ordered_opcodes=" + str(item["matched_opcode_count"]) + "/" + str(item["required_opcode_count"]))
     for item in video_length_method_candidates["candidates_same_parent_owner"]:
         print("VIDEO_LENGTH_METHOD_CANDIDATE=" + item["owner"] + "|" + item["declaration"])
+    print("REDIRECT_PATTERN_OWNER_METHOD_COUNT=" + str(len(redirect_pattern_owner_methods)))
+    print("REDIRECT_PATTERN_REFERENCE_CALL_SITE_COUNT=" + str(len(redirect_pattern_call_sites)))
+    for item in redirect_pattern_owner_methods:
+        print("REDIRECT_PATTERN_OWNER_METHOD=" + item["owner"] + "|" + item["declaration"])
+    for item in redirect_pattern_call_sites:
+        print("REDIRECT_PATTERN_CALL_SITE=" + item["caller_owner"] + "|" + item["caller_declaration"]
+              + "|" + item["instruction"])
     print("URL_REDIRECT_CANDIDATE_COUNT=" + str(url_redirect_candidate_count))
     for row in url_redirect_candidates[:20]:
         print("URL_REDIRECT_CANDIDATE=" + row["owner"] + "|" + row["declaration"]
