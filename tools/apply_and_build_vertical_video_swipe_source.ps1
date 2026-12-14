@@ -987,7 +987,186 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
             $content,
             '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->setVideoLength\(J\)V\s*$'
         ).Count
-        if ($content -match '(?m)^\.class\s+.*\s+Lqjf;$') {
+        # Apktool on Windows may emit CRLF. Accept either LF or CRLF without weakening the descriptor check.
+        if ($content -match '(?m)^\.class[ \t]+[^\r\n]*[ \t]Lqjf;[ \t]*(?:#.*)?\r?
+            $playbackSpeedFactoryClassContents.Add($content)
+        }
+        if ($content.Contains('VerticalVideoSwipeController;->registerNavigationCallbacks(Ljava/lang/Object;)V')) {
+            $registrationHookFound = $true
+        }
+        if ($content.Contains('GmsCoreSupport;->checkGmsCore(Landroid/app/Activity;)V')) {
+            $gmsCoreStartupHookFound = $true
+        }
+        if ($file.Name -eq 'GmsCoreSupport.smali') {
+            $gmsCoreExtensionFound = $true
+        }
+        if ($content.Contains('VerticalVideoSwipeController;->dispatchTouchEventOrContinue(Landroid/app/Activity;Landroid/view/MotionEvent;)Landroid/view/MotionEvent;')) {
+            $activityDispatchHookFound = $true
+        }
+        if ($file.Name -eq 'MainActivity.smali') {
+            $dispatchMatch = [regex]::Match(
+                $content,
+                '(?s)\.method[^\r\n]*dispatchTouchEvent\(Landroid/view/MotionEvent;\)Z(.*?)\.end method'
+            )
+            if ($dispatchMatch.Success) {
+                $dispatchBody = $dispatchMatch.Groups[1].Value
+                $passthroughPattern = '(?s)invoke-static\s+\{\s*p0,\s*p1\s*\},\s+Lapp/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController;->dispatchTouchEventOrContinue\(Landroid/app/Activity;Landroid/view/MotionEvent;\)Landroid/view/MotionEvent;\s*move-result-object\s+p1\s*if-nez\s+p1,\s*:[A-Za-z0-9_]+\s*const/4\s+(?<returnReg>v0|p0),\s+0x1\s*return\s+\k<returnReg>\s*:[A-Za-z0-9_]+'
+                if ($dispatchBody -match $passthroughPattern) {
+                    $dispatchMethodSequenceVerified = $true
+                }
+            }
+        }
+        if ($file.Name -eq 'zqx.smali') {
+            $primesMethodMatch = [regex]::Match(
+                $content,
+                '(?s)\.method public final a\(\)Z(.*?)\.end method'
+            )
+            if ($primesMethodMatch.Success) {
+                $primesMethodBody = $primesMethodMatch.Groups[1].Value
+                $primesAllowlistPattern = '(?s)const-string\s+v0,\s+"app\.revanced\.android\.youtube".*?move-object/from16\s+v2,\s+p0.*?iget-object\s+v1,\s+v2,\s+Lzqx;->a:Ljava/lang/Object;.*?invoke-virtual\s+\{\s*v0,\s*v1\s*\},\s+Ljava/lang/String;->equals\(Ljava/lang/Object;\)Z.*?move-result\s+v0.*?if-eqz\s+v0,\s*:[A-Za-z0-9_]+.*?const/4\s+v0,\s+0x1.*?return\s+v0'
+                if ($primesMethodBody -match $primesAllowlistPattern) {
+                    $primesIndependentPackageAllowlistVerified = $true
+                }
+            }
+        }
+        if ($file.Name -eq 'VerticalVideoSwipeController.smali') {
+            $controllerSmali = $content
+        }
+    }
+    if (-not $gmsCoreStartupHookFound) { throw 'Decoded APK is missing the GmsCore startup check hook.' }
+    if (-not $gmsCoreExtensionFound) { throw 'Decoded APK is missing the GmsCore support extension class.' }
+    Write-Log 'GMSCORE_STARTUP_HOOK=VERIFIED'
+    Write-Log 'GMSCORE_EXTENSION_BYTECODE=VERIFIED'
+    if (-not $registrationHookFound) { throw 'Decoded APK is missing the Locf constructor callback registration hook.' }
+    if (-not $activityDispatchHookFound) { throw 'Decoded APK is missing the MainActivity dispatchTouchEvent passthrough hook.' }
+    if (-not $dispatchMethodSequenceVerified) { throw 'Decoded MainActivity does not contain the exact non-clobbering MotionEvent passthrough sequence.' }
+    if (-not $primesIndependentPackageAllowlistVerified) { throw 'Decoded APK is missing the exact independent package exemption in the Primes lifecycle guard.' }
+    if ([string]::IsNullOrWhiteSpace($controllerSmali)) { throw 'Decoded APK is missing VerticalVideoSwipeController extension bytecode.' }
+    foreach ($marker in @('arbi', 'aqzt', 'iL', 'iM', 'setTranslationY')) {
+        if (-not $controllerSmali.Contains($marker)) {
+            throw "Decoded extension controller is missing native navigation marker: $marker"
+        }
+    }
+    Write-Log "DECODED_SMALI_FILE_COUNT=$($smaliFiles.Count)"
+    Write-Log "PLAYBACK_SPEED_FACTORY_CLASS_DECLARATION_MATCH_COUNT=$($playbackSpeedFactoryClassContents.Count)"
+    Write-Log 'LOCf_NAVIGATION_CALLBACK_REGISTRATION_HOOK=VERIFIED'
+    Write-Log 'MAIN_ACTIVITY_TOUCH_DISPATCH_HOOK=VERIFIED'
+    Write-Log 'MAIN_ACTIVITY_PASSTHROUGH_SEQUENCE=VERIFIED'
+    Write-Log 'PRIMES_INDEPENDENT_PACKAGE_ALLOWLIST=VERIFIED'
+    Write-Log 'NATIVE_LARBI_NEXT_PREVIOUS_CALLS=VERIFIED'
+    Write-Log 'VERTICAL_SWIPE_EXTENSION_BYTECODE=VERIFIED'
+
+    Write-Log '=== FINAL APK BUILD VERIFICATION ==='
+    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1' -or $env:REVANCED_VIDEO_INFORMATION_PRODUCTION -eq '1') {
+        if ($videoInformationTimeHookInvokeCount -lt 1) {
+            throw 'Decoded APK is missing the VideoInformation.setVideoTime(J)V invocation.'
+        }
+        if ($videoInformationLengthHookInvokeCount -lt 1) {
+            throw 'Decoded APK is missing the VideoInformation.setVideoLength(J)V invocation.'
+        }
+        if ($playbackSpeedFactoryClassContents.Count -ne 1) {
+            throw "Expected exactly one decoded Lqjf class for playback-speed factory verification; found $($playbackSpeedFactoryClassContents.Count)."
+        }
+
+        $factoryMethodMatches = [regex]::Matches(
+            $playbackSpeedFactoryClassContents[0],
+            '(?s)\.method\s+public\s+static\s+aW\(Lcf;Ljava/lang/String;\)Lqjf;\s*(.*?)\.end method'
+        )
+        if ($factoryMethodMatches.Count -ne 1) {
+            throw "Expected exactly one decoded Lqjf.aW(Context, String) factory method; found $($factoryMethodMatches.Count)."
+        }
+
+        $factoryInstructionLines = @(
+            $factoryMethodMatches[0].Groups[1].Value -split '\r?\n' |
+                ForEach-Object { $_.Trim() } |
+                Where-Object {
+                    $_ -and
+                    -not $_.StartsWith('#') -and
+                    -not $_.StartsWith('.') -and
+                    -not $_.StartsWith(':')
+                }
+        )
+        $factoryReturnIndices = @()
+        $factoryStoreCount = 0
+        for ($instructionIndex = 0; $instructionIndex -lt $factoryInstructionLines.Count; $instructionIndex++) {
+            $instruction = $factoryInstructionLines[$instructionIndex]
+            if ($instruction -match '^return-object\s+[vp]\d+\s*$') {
+                $factoryReturnIndices += $instructionIndex
+            }
+            if ($instruction -match '^sput-object\s+[vp]\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
+                $factoryStoreCount++
+            }
+        }
+        if ($factoryReturnIndices.Count -ne 2) {
+            throw "Expected exactly two Lqjf.aW return-object instructions after patching; found $($factoryReturnIndices.Count)."
+        }
+        if ($factoryStoreCount -ne 2) {
+            throw "Expected exactly two playbackSpeedClass extension stores inside Lqjf.aW; found $factoryStoreCount."
+        }
+        foreach ($returnIndex in $factoryReturnIndices) {
+            if ($returnIndex -eq 0 -or
+                $factoryInstructionLines[$returnIndex - 1] -notmatch '^sput-object\s+[vp]\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
+                throw "A Lqjf.aW return-object path is missing its immediately preceding playbackSpeedClass extension store (instruction index $returnIndex)."
+            }
+        }
+
+        Write-Log "VIDEO_INFORMATION_TIMEHOOK_DEX_INVOKE_COUNT=$videoInformationTimeHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_LENGTH_HOOK_DEX_INVOKE_COUNT=$videoInformationLengthHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_RETURN_OBJECT_COUNT=$($factoryReturnIndices.Count)"
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_EXTENSION_STORE_COUNT=$factoryStoreCount"
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
+    }
+
+    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
+    Write-Log 'YOUTUBE_APK_PATCHED=True'
+    Write-Log 'YOUTUBE_APK_SIGNED=True'
+    Write-Log "APK_PATH=$outApk"
+    Write-Log "APK_SHA256=$apkHash"
+    Write-Log "APK_SIZE=$($apkInfo.Length)"
+    Write-Log 'APP_INSTALLED=False'
+    Write-Log 'DEVICE_RUNTIME_TEST_PERFORMED=False'
+
+    $finalStatus = @(Read-Git @('status','--porcelain','--untracked-files=all') | ForEach-Object { $_.TrimEnd() } | Where-Object { $_.Length -gt 0 })
+    Write-Log "PORT_STATUS_AFTER=$($finalStatus -join ' | ')"
+    $reportLines = @(
+        '# Vertical video swipe source build',
+        '',
+        "- Timestamp: $stamp",
+        "- Port branch: $branch",
+        "- Port base HEAD: $head",
+        "- AutoCaptionsPatch SHA-256 preserved: $autoAfter",
+        "- Gradle :patches:buildAndroid exit: $buildExit",
+        "- RVP: $rvpCopy",
+        "- RVP SHA-256: $rvpHash",
+        "- Patched APK: $outApk",
+        "- Patched APK SHA-256: $apkHash",
+        "- Patched APK size: $($apkInfo.Length)",
+        '- Target APK patched: Yes (Vertical video swipe + GmsCore support + Spoof video streams + Change package name)',
+        '- APK signature: Verified by apksigner',
+        '- APK bytecode: Decoded and hook markers verified',
+        '- Device install/runtime test: Not performed',
+        '',
+        '## Source changes',
+        '',
+        "- Added: $RelativeController",
+        "- Added: $RelativePatch",
+        "- Modified: $RelativeSettings (new independent vertical navigation switch)",
+        "- Modified: $RelativeAddResources (new preference labels)",
+        '',
+        'Existing user edits in AutoCaptionsPatch.kt, settings Fingerprints.kt, and SettingsPatch.kt were preserved.'
+    )
+    [IO.File]::WriteAllLines($report,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "REPORT=$report"
+    Write-Log "LOG=$log"
+} catch {
+    Write-Log 'SOURCE_BUILD_RESULT=FAILED'
+    Write-Log "ERROR=$($_.Exception.Message)"
+    Write-Log "LOG=$log"
+    throw
+}
+) {
             $playbackSpeedFactoryClassContents.Add($content)
         }
         if ($content.Contains('VerticalVideoSwipeController;->registerNavigationCallbacks(Ljava/lang/Object;)V')) {
