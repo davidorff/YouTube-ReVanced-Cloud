@@ -1169,8 +1169,154 @@ $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
         Logger.printInfo(() -> "Spoof stream result: no client produced a usable response.");
         handleConnectionError("Could not fetch any client streams", null, true);
 '@ 'Log final spoof fallback exhaustion'
+# Distinguish transport failures per Spoof client and request stage. SSLException
+# is caught before IOException so TLS handshake/certificate errors are not
+# flattened into a generic network failure.
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
+'@ @'
+import java.net.ConnectException;
+import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import javax.net.ssl.SSLException;
+'@ 'Import per-client transport failure exception types'
+
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+        final long startTime = System.currentTimeMillis();
+
+        try {
+'@ @'
+        final long startTime = System.currentTimeMillis();
+        String requestStage = "start";
+
+        try {
+'@ 'Track Spoof transport request stage'
+
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+            Route.CompiledRoute route = clientType.usePlayerEndpoint ?
+'@ @'
+            requestStage = "select_route";
+            Route.CompiledRoute route = clientType.usePlayerEndpoint ?
+'@ 'Mark route selection stage'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+            HttpURLConnection connection = PlayerRoutes.getPlayerResponseConnectionFromRoute(route, clientType);
+            connection.setConnectTimeout(HTTP_TIMEOUT_MILLISECONDS);
+'@ @'
+            requestStage = "open_connection";
+            HttpURLConnection connection = PlayerRoutes.getPlayerResponseConnectionFromRoute(route, clientType);
+            requestStage = "configure_connection";
+            connection.setConnectTimeout(HTTP_TIMEOUT_MILLISECONDS);
+'@ 'Mark connection setup stage'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+            for (String key : REQUEST_HEADER_KEYS) {
+'@ @'
+            requestStage = "configure_headers";
+            for (String key : REQUEST_HEADER_KEYS) {
+'@ 'Mark request header stage'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+            String innerTubeBody = PlayerRoutes.createInnertubeBody(clientType, videoId);
+'@ @'
+            requestStage = "build_request_body";
+            String innerTubeBody = PlayerRoutes.createInnertubeBody(clientType, videoId);
+'@ 'Mark request body creation stage'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
+            connection.getOutputStream().write(requestBody);
+
+            final int responseCode = connection.getResponseCode();
+'@ @'
+            requestStage = "write_request_body";
+            connection.getOutputStream().write(requestBody);
+
+            requestStage = "read_http_response";
+            final int responseCode = connection.getResponseCode();
+'@ 'Mark request write and response stages'
+
+$transportHelperAnchor = @'
+    @Nullable
+    private static HttpURLConnection send(ClientType clientType,
+'@
+$transportHelper = @'
+    private static void logTransportFailure(ClientType clientType, String videoId, String stage,
+                                            String category, Exception exception, boolean showToast) {
+        final String exceptionType = exception.getClass().getSimpleName();
+        final String causeType = exception.getCause() == null
+                ? "<none>" : exception.getCause().getClass().getSimpleName();
+        Logger.printInfo(() -> "Spoof stream transport failure: client=" + clientType
+                + " videoId=" + videoId
+                + " stage=" + stage
+                + " category=" + category
+                + " exception=" + exceptionType
+                + " cause=" + causeType, exception);
+        if (showToast) {
+            Utils.showToastShort("Spoof " + category + " error (" + clientType + ")");
+        }
+    }
+
+    @Nullable
+    private static HttpURLConnection send(ClientType clientType,
+'@
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText $transportHelperAnchor $transportHelper 'Add per-client transport failure logger'
+
+$oldTransportCatch = @'
+        } catch (SocketTimeoutException ex) {
+            handleConnectionError("Connection timeout", ex, showErrorToasts);
+        } catch (IOException ex) {
+            handleConnectionError("Network error", ex, showErrorToasts);
+        } catch (Exception ex) {
+            Logger.printException(() -> "send failed", ex);
+'@
+$newTransportCatch = @'
+        } catch (SSLException ex) {
+            final String failedStage = requestStage;
+            logTransportFailure(clientType, videoId, failedStage, "tls_ssl", ex, showErrorToasts);
+        } catch (UnknownHostException ex) {
+            final String failedStage = requestStage;
+            logTransportFailure(clientType, videoId, failedStage, "dns", ex, showErrorToasts);
+        } catch (ConnectException ex) {
+            final String failedStage = requestStage;
+            logTransportFailure(clientType, videoId, failedStage, "tcp_connect", ex, showErrorToasts);
+        } catch (SocketTimeoutException ex) {
+            final String failedStage = requestStage;
+            logTransportFailure(clientType, videoId, failedStage, "timeout", ex, showErrorToasts);
+        } catch (IOException ex) {
+            final String failedStage = requestStage;
+            logTransportFailure(clientType, videoId, failedStage, "io", ex, showErrorToasts);
+        } catch (Exception ex) {
+            final String failedStage = requestStage;
+            Logger.printException(() -> "Spoof stream unexpected request failure: client=" + clientType
+                    + " videoId=" + videoId + " stage=" + failedStage, ex);
+            if (showErrorToasts) Utils.showToastShort("Spoof request error (" + clientType + ")");
+'@
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText $oldTransportCatch $newTransportCatch 'Classify per-client TLS/DNS/TCP/timeout/I/O failures'
+
+$oldParseCatch = @'
+        } catch (IOException ex) {
+            Logger.printException(() -> "Failed to write player response to buffer array", ex);
+            return null;
+        }
+'@
+$newParseCatch = @'
+        } catch (IOException ex) {
+            Logger.printInfo(() -> "Spoof stream response parse failure: client=" + clientType
+                    + " stage=protobuf_parse exception=" + ex.getClass().getSimpleName(), ex);
+            return null;
+        } catch (RuntimeException ex) {
+            Logger.printInfo(() -> "Spoof stream response processing failure: client=" + clientType
+                    + " stage=stream_validation exception=" + ex.getClass().getSimpleName(), ex);
+            return null;
+        }
+'@
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText $oldParseCatch $newParseCatch 'Log per-client Protobuf parse and response processing failures'
+
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText 'Logger.printInfo(() -> "getStream timed out", ex);' 'Logger.printInfo(() -> "Spoof stream Future timeout: videoId=" + videoId + " waitMs=" + MAX_MILLISECONDS_TO_WAIT_FOR_FETCH, ex);' 'Log Future timeout with video ID'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText 'Logger.printException(() -> "getStream interrupted", ex);' 'Logger.printException(() -> "Spoof stream Future interrupted: videoId=" + videoId, ex);' 'Log Future interruption with video ID'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText 'Logger.printException(() -> "getStream failure", ex);' 'Logger.printException(() -> "Spoof stream Future failure: videoId=" + videoId, ex);' 'Log Future execution failure with video ID'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText 'Logger.printInfo(() -> "Spoof stream result: no client produced a usable response.");' 'Logger.printInfo(() -> "Spoof stream result: no client produced a usable response. attemptedClients=" + Arrays.toString(clientOrderToUse));' 'Log final client list after exhaustion'
+
 Write-Utf8NoBom $streamingDataRequestPath $streamingDataRequestText
-foreach ($marker in @('Spoof stream request: client=','Spoof stream client skipped:','Spoof stream HTTP 200: client=','Spoof stream rejected: client=','Spoof stream accepted: client=','Spoof stream result: no client produced a usable response.')) {
+foreach ($marker in @('Spoof stream request: client=','Spoof stream client skipped:','Spoof stream HTTP 200: client=','Spoof stream rejected: client=','Spoof stream accepted: client=','Spoof stream result: no client produced a usable response.','Spoof stream transport failure: client=','"tls_ssl"','"dns"','"tcp_connect"','"timeout"','stage=protobuf_parse','stage=stream_validation')) {
     if (-not $streamingDataRequestText.Contains($marker)) { throw "Missing Spoof diagnostic source marker: $marker" }
 }
 Add-Report "SPOOF_STREAMING_DATA_REQUEST_SOURCE=$relativeStreamingDataRequest"
@@ -1179,6 +1325,9 @@ Add-Report 'SPOOF_STREAM_PER_CLIENT_DIAGNOSTICS=ENABLED'
 Add-Report 'SPOOF_STREAM_PRIVATE_HEADER_VALUES_LOGGED=False'
 Add-Report 'SPOOF_STREAM_REQUIRE_VIDEO_AND_AUDIO_ADAPTIVE_FORMATS=True'
 Add-Report 'SPOOF_STREAM_CLIENT_PROFILE_METADATA_LOGGED=True'
+Add-Report 'SPOOF_STREAM_TLS_SSL_DNS_TCP_TIMEOUT_DIAGNOSTICS=ENABLED'
+Add-Report 'SPOOF_STREAM_PER_CLIENT_REQUEST_STAGE_DIAGNOSTICS=ENABLED'
+Add-Report 'SPOOF_STREAM_PROTOBUF_PARSE_FAILURE_DIAGNOSTICS=ENABLED'
 
 # Prefer the faster VISIONOS client and documented fallback clients. Android Reel
 # can add a long startup delay, so it is not an automatic fallback.
@@ -2083,7 +2232,7 @@ if ($ValidateOnly) {
         throw 'ValidateOnly: Player response does not include playabilityStatus.'
     }
     if (-not $validatedStreamingDataRequestText.Contains('final boolean authorizationWasSent = authHeadersIncludes;') -or -not $validatedStreamingDataRequestText.Contains('authorizationSent=" + authorizationWasSent')) { throw 'ValidateOnly: request diagnostic lambda captures a mutable local variable.' }
-    foreach ($marker in @('Spoof stream request: client=','Spoof stream client skipped:','Spoof stream HTTP 200: client=','Spoof stream rejected: client=','Spoof stream accepted: client=','Spoof stream result: no client produced a usable response.')) {
+    foreach ($marker in @('Spoof stream request: client=','Spoof stream client skipped:','Spoof stream HTTP 200: client=','Spoof stream rejected: client=','Spoof stream accepted: client=','Spoof stream result: no client produced a usable response.','Spoof stream transport failure: client=','"tls_ssl"','"dns"','"tcp_connect"','"timeout"','stage=protobuf_parse','stage=stream_validation')) {
         if (-not $validatedStreamingDataRequestText.Contains($marker)) {
             throw "ValidateOnly: spoof response diagnostic marker missing: $marker"
         }
@@ -2151,8 +2300,13 @@ if ($ValidateOnly) {
         -not $validatedStreamingDataRequestText.Contains('readErrorBodyPreview(connection)') -or
         -not $validatedStreamingDataRequestText.Contains('total < 512') -or
         -not $validatedStreamingDataRequestText.Contains('clientVersion=') -or
-        -not $validatedStreamingDataRequestText.Contains('videoFormats == 0 || audioFormats == 0')) {
-        throw 'ValidateOnly: profile diagnostics or complete audio/video validation are missing.'
+        -not $validatedStreamingDataRequestText.Contains('videoFormats == 0 || audioFormats == 0') -or
+        -not $validatedStreamingDataRequestText.Contains('"tls_ssl"') -or
+        -not $validatedStreamingDataRequestText.Contains('"dns"') -or
+        -not $validatedStreamingDataRequestText.Contains('"tcp_connect"') -or
+        -not $validatedStreamingDataRequestText.Contains('"timeout"') -or
+        -not $validatedStreamingDataRequestText.Contains('stage=protobuf_parse')) {
+        throw 'ValidateOnly: profile diagnostics, categorized transport failures, or complete audio/video validation are missing.'
     }
     foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
         if (-not $validatedSharedSpoofExtensionText.Contains($marker)) {
