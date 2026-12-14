@@ -21,25 +21,25 @@
     "policy": "Use pinned official source first; do not import Anddea, Morphe or RVX patches."
   },
   "current_baseline": {
-    "branch": "work/revanced-full-feature-ports-20261213",
-    "head": "fa8550d46b33b48b106a80300e3582320d07f52b",
-    "actions_run_number": 65,
-    "actions_run_id": "49022148948",
-    "apk_version_code": "1561299948",
-    "apk_sha256": "b6adee3d65097a03990ccdc3785e383ab1df6bef6e020f2bb8ea0bcf571e02e5",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/youtube-21.39.525-cloud-49022148948",
+    "branch": "work/revanced-video-information-dex-injection-gate-20261214",
+    "head": "771084ffda7f28bc33f7c6c916f7d5bc69c6c4cf",
+    "actions_run_number": 80,
+    "actions_run_id": "49203809372",
+    "apk_version_code": "1561299949",
+    "apk_sha256": "1e60ef23b5f2d8b8be890a84165451afd4a1dff4a297521a762594906c68d4e6",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-2736f42727d637851822",
     "build_result": "success",
-    "device_playback_result": "not_tested_for_9948; 9947_playback_known_unresolved",
-    "feature_scope_note": "9948 repeats the 9947 patch set; no additional reference feature groups integrated."
+    "device_playback_result": "user_installed; ordinary_video_playback_unresolved; new_misc_settings_not_observed",
+    "feature_scope_note": "Run #80 created versionCode 1561299949. User reports ordinary video playback remains broken and no new ReVanced settings were added; next update must be 1561299950."
   },
   "update_version_policy": {
-    "current_highest_daily_use_version_code": "1561299947",
-    "minimum_next_update_version_code": "1561299949",
-    "minimum_installed_version_code_for_builder": "1561299947",
-    "previous_full_feature_update_version_code": "1561299948",
+    "current_highest_daily_use_version_code": "1561299949",
+    "minimum_next_update_version_code": "1561299950",
+    "minimum_installed_version_code_for_builder": "1561299949",
+    "previous_full_feature_update_version_code": "1561299949",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299948"
+    "current_highest_built_candidate_version_code": "1561299949"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
@@ -313,6 +313,192 @@
         "runtime_conclusion": "none",
         "note": "Pinned CLI blocks capped parent before target fingerprint matching; not evidence of target fingerprint mismatch."
       }
+    },
+    {
+      "id": "announcements",
+      "selector": "Announcements",
+      "feature_scope": [
+        "startup announcements"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/announcements/AnnouncementsPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
+      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+    },
+    {
+      "id": "pause_on_audio_interrupt",
+      "selector": "Pause on audio interrupt",
+      "feature_scope": [
+        "pause rather than duck when another app requests audio focus"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/audiofocus/PauseOnAudioInterruptPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
+      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+    },
+    {
+      "id": "background_playback",
+      "selector": "Remove background playback restrictions",
+      "feature_scope": [
+        "background playback",
+        "kids-video background playback",
+        "Shorts background playback"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/backgroundplayback/BackgroundPlaybackPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
+      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+    },
+    {
+      "id": "enable_debugging",
+      "selector": "Enable debugging",
+      "feature_scope": [
+        "debug logs",
+        "feature flags",
+        "export logs"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
+      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+    },
+    {
+      "id": "spoof_device_dimensions",
+      "selector": "Spoof device dimensions",
+      "feature_scope": [
+        "device dimension override",
+        "higher quality capability hint"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/dimensions/spoof/SpoofDeviceDimensionsPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
+      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+    },
+    {
+      "id": "check_watch_history_dns",
+      "selector": "Check watch history domain name resolution",
+      "feature_scope": [
+        "diagnose DNS blocking watch-history persistence"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/dns/CheckWatchHistoryDomainNameResolutionPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
+      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+    },
+    {
+      "id": "bypass_url_redirects",
+      "selector": "Bypass URL redirects",
+      "feature_scope": [
+        "open original URL without redirect parameters"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/links/BypassURLRedirectsPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
+      "target_port_status": "Not yet target-ported: upstream explicitly skips the bytecode hook for is_20_49_or_greater; do not ship a preference-only success."
+    },
+    {
+      "id": "open_links_externally",
+      "selector": "Open links externally",
+      "feature_scope": [
+        "open links in external browser"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/links/OpenLinksExternallyPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
+      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+    },
+    {
+      "id": "loop_video",
+      "selector": "Loop video",
+      "feature_scope": [
+        "repeat video",
+        "player loop button"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/loopvideo/LoopVideoPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
+      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
+    },
+    {
+      "id": "sanitize_sharing_links",
+      "selector": "Sanitize sharing links",
+      "feature_scope": [
+        "remove tracking query parameters from share URLs"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/misc/privacy/SanitizeSharingLinksPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Add the target version to the isolated-probe catalogue only; independently apply against the exact pinned 21.39.525 stock APK, then require DEX/resource checks before inclusion.",
+      "target_port_status": "Not yet probed on 21.39.525; compatibility cap ends at 20.40.45."
     }
   ],
   "additional_port_targets": [
@@ -365,7 +551,7 @@
     "resources": "all referenced resources and preference keys resolve",
     "package_identity": "app.revanced.android.youtube",
     "signing": "certificate matches established update identity",
-    "update": "versionCode >= 1561299949; in-place update only; app data retained",
+    "update": "versionCode >= 1561299950; in-place update only; app data retained",
     "runtime": "each feature verified on a real device",
     "playback": "ordinary videos across multiple IDs; fetch success alone is insufficient",
     "release": "CI/static build success is not real-device runtime certification"
@@ -378,5 +564,24 @@
     "generate_compatibility_diff_reports": true,
     "never_auto_accept_unverified_fingerprint_matches": true,
     "preserve_all_previous_profile_revisions": true
+  },
+  "miscellaneous_patch_family": {
+    "official_catalog_indices": "309-321",
+    "selectors": [
+      "Announcements",
+      "Pause on audio interrupt",
+      "Remove background playback restrictions",
+      "Enable debugging",
+      "Spoof device dimensions",
+      "Check watch history domain name resolution",
+      "GmsCore support",
+      "Suppress GmsCore uncertified-device screen",
+      "Bypass URL redirects",
+      "Open links externally",
+      "Loop video",
+      "Sanitize sharing links",
+      "Spoof video streams"
+    ],
+    "scope_note": "GmsCore support, GmsCore compliance-screen suppression and Spoof video streams are already part of the required baseline. The other ten selectors are independently probed. A successful patch status is not accepted when the implementation intentionally omits the target hook."
   }
 }
