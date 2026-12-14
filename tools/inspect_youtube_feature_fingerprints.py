@@ -581,6 +581,78 @@ def exact_fingerprint_labels(method: Method, resource_ids: dict[str, str]) -> li
     return labels
 
 
+
+
+def url_redirect_candidate(method: Method) -> dict | None:
+    """Return a report-only candidate for YouTube redirect URL handling.
+
+    This deliberately does not identify a patchable target by itself. It ranks
+    methods combining YouTube redirect literals with Uri parsing/query handling,
+    so reviewers can distinguish sharing-link code from account/deep-link code.
+    """
+    body = method.text
+    lowered = body.lower()
+    evidence: list[str] = []
+    score_value = 0
+
+    redirect_literals = []
+    for line in method.lines:
+        if not line.strip().startswith("const-string"):
+            continue
+        literal = line.split(",", 1)[-1].strip()
+        if any(token in literal.lower() for token in (
+            "redirect", "redir_token", "youtube.com/redirect", "youtube.com/attribution_link",
+        )):
+            redirect_literals.append(literal)
+    if redirect_literals:
+        evidence.append("redirect-related string literal")
+        score_value += 8 if any("/redirect" in item.lower() for item in redirect_literals) else 5
+
+    if "Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;" in body:
+        evidence.append("Uri.parse(String)")
+        score_value += 4
+    if "Landroid/net/Uri;->getQueryParameter(Ljava/lang/String;)Ljava/lang/String;" in body:
+        evidence.append("Uri.getQueryParameter(String)")
+        score_value += 4
+    if "Landroid/net/Uri;->getQueryParameters(Ljava/lang/String;)Ljava/util/Set;" in body:
+        evidence.append("Uri.getQueryParameters(String)")
+        score_value += 3
+    if "Landroid/net/Uri;->getPath()Ljava/lang/String;" in body:
+        evidence.append("Uri.getPath()")
+        score_value += 1
+    if "youtube.com" in lowered or "youtubei" in lowered:
+        evidence.append("YouTube host or API literal")
+        score_value += 2
+    if "android.intent.action.view" in lowered or "action_view" in lowered:
+        evidence.append("ACTION_VIEW navigation")
+        score_value += 1
+    if not redirect_literals:
+        # Generic URI parsing is too broad; require a specific combination
+        # that could represent the newer YouTube redirect path.
+        if not (
+            "Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;" in body
+            and "Landroid/net/Uri;->getQueryParameter(Ljava/lang/String;)Ljava/lang/String;" in body
+            and ("youtube.com" in lowered or "redir_token" in lowered)
+        ):
+            return None
+    if score_value < 5:
+        return None
+
+    return {
+        "owner": method.owner,
+        "path": method.path,
+        "declaration": method.declaration,
+        "flags": method.flags,
+        "name": method.name,
+        "descriptor": method.descriptor,
+        "body_lines": len(method.lines),
+        "score": score_value,
+        "evidence": evidence,
+        "redirect_string_literals": redirect_literals[:20],
+        "snippet": method.lines[:300],
+    }
+
+
 def add_top_candidate(rows: list[dict], candidate: dict, limit: int = 25) -> None:
     rows.append(candidate)
     rows.sort(key=lambda row: (-row["score"], row["path"], row["declaration"]))
@@ -1243,11 +1315,17 @@ def main() -> int:
     ]
     occurrences = {anchor: [] for anchor in literal_anchors}
     fingerprint_matches: dict[str, list[dict]] = {}
+    url_redirect_candidates: list[dict] = []
+    url_redirect_candidate_count = 0
     dependency_flag_candidates: list[dict] = []
     method_count = 0
     for method in parse_methods(args.decoded_root):
         method_count += 1
         body = method.text
+        redirect_candidate = url_redirect_candidate(method)
+        if redirect_candidate is not None:
+            url_redirect_candidate_count += 1
+            add_top_candidate(url_redirect_candidates, redirect_candidate, limit=100)
         id_hits_by_group = {
             group: [name for name, rid in resource_map.items() if rid in body]
             for group, resource_map in resource_ids_by_group.items()
@@ -1423,7 +1501,7 @@ def main() -> int:
         all_methods, args.decoded_root
     )
     report = {
-        "report_schema_version": 2,
+        "report_schema_version": 3,
         "source_policy": "candidate discovery only; no automatic patch application",
         "official_patch_source": OFFICIAL_SOURCE,
         "stock_apk": args.stock_apk.name,
@@ -1433,6 +1511,11 @@ def main() -> int:
         "r_class_resource_count": sum(len(values) for values in r_class_resources.values()),
         "feature_resources": feature_resources,
         "fingerprint_matches": fingerprint_matches,
+        "url_redirect_candidate_audit": {
+            "scope": "report-only candidates combining YouTube redirect literals and Android Uri handling; no compatibility or hook-safety conclusion",
+            "candidate_count": url_redirect_candidate_count,
+            "top_candidates": url_redirect_candidates,
+        },
         "video_id_parent_owner_classes": video_id_parent_owner_classes,
         "video_id_class_metadata": video_id_class_metadata,
         "video_id_call_sites": video_id_call_sites,
@@ -1496,6 +1579,21 @@ def main() -> int:
                 *item["snippet"],
                 "",
             ])
+    markdown.extend(["", "## URL redirect / Uri handling candidates", ""])
+    markdown.append("Report-only candidates. A method match does not prove it handles share redirects; account/deep-link paths must be excluded by inspection.")
+    markdown.append("Candidate methods: " + str(url_redirect_candidate_count))
+    for index, item in enumerate(url_redirect_candidates, 1):
+        markdown.extend([
+            "### Candidate " + str(index) + " (score " + str(item["score"]) + ")",
+            "Owner: " + item["owner"],
+            "File: " + item["path"],
+            "Method: " + item["declaration"],
+            "Evidence: " + ", ".join(item["evidence"]),
+            "Redirect literals: " + ", ".join(item["redirect_string_literals"]),
+            "SMALI:",
+            *item["snippet"],
+            "",
+        ])
     markdown.extend(["", "## Video ID parent-owner class inventory", ""])
     if not video_id_parent_owner_classes:
         markdown.append("No parent-owner class was found by the Video ID parent fingerprint.")
@@ -1667,6 +1765,10 @@ def main() -> int:
               + "|ordered_opcodes=" + str(item["matched_opcode_count"]) + "/" + str(item["required_opcode_count"]))
     for item in video_length_method_candidates["candidates_same_parent_owner"]:
         print("VIDEO_LENGTH_METHOD_CANDIDATE=" + item["owner"] + "|" + item["declaration"])
+    print("URL_REDIRECT_CANDIDATE_COUNT=" + str(url_redirect_candidate_count))
+    for row in url_redirect_candidates[:20]:
+        print("URL_REDIRECT_CANDIDATE=" + row["owner"] + "|" + row["declaration"]
+              + "|score=" + str(row["score"]) + "|evidence=" + ",".join(row["evidence"]))
     print("FEATURE_DEX_AUDIT_RESULT=COMPLETE_CANDIDATES_ONLY")
     print("JSON_REPORT=" + str(json_path))
     print("MARKDOWN_REPORT=" + str(md_path))

@@ -35,6 +35,51 @@ class FeatureFingerprintAuditTests(unittest.TestCase):
             self.assertGreaterEqual(points, 3)
             self.assertIn("speed menu resource", reasons)
 
+    def test_youtube_redirect_candidate_requires_redirect_and_uri_evidence(self):
+        method = audit.Method(
+            owner="Lexample/ShareLinkHandler;",
+            path="smali/example/ShareLinkHandler.smali",
+            declaration=".method public final openRedirect(Ljava/lang/String;)Landroid/net/Uri;",
+            flags="public final",
+            name="openRedirect",
+            descriptor="(Ljava/lang/String;)Landroid/net/Uri;",
+            lines=[
+                ".method public final openRedirect(Ljava/lang/String;)Landroid/net/Uri;",
+                '    const-string v0, "https://www.youtube.com/redirect"',
+                '    const-string v1, "redir_token"',
+                "    invoke-static {p1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;",
+                "    move-result-object v2",
+                '    const-string v3, "q"',
+                "    invoke-virtual {v2, v3}, Landroid/net/Uri;->getQueryParameter(Ljava/lang/String;)Ljava/lang/String;",
+                "    move-result-object v4",
+                "    return-object v2",
+                ".end method",
+            ],
+        )
+        candidate = audit.url_redirect_candidate(method)
+        self.assertIsNotNone(candidate)
+        self.assertIn("redirect-related string literal", candidate["evidence"])
+        self.assertIn("Uri.getQueryParameter(String)", candidate["evidence"])
+        self.assertGreaterEqual(candidate["score"], 12)
+
+    def test_generic_uri_parser_is_not_misclassified_as_redirect(self):
+        method = audit.Method(
+            owner="Lexample/AccountUriHandler;",
+            path="smali/example/AccountUriHandler.smali",
+            declaration=".method public final parseAccount(Ljava/lang/String;)Landroid/net/Uri;",
+            flags="public final",
+            name="parseAccount",
+            descriptor="(Ljava/lang/String;)Landroid/net/Uri;",
+            lines=[
+                ".method public final parseAccount(Ljava/lang/String;)Landroid/net/Uri;",
+                "    invoke-static {p1}, Landroid/net/Uri;->parse(Ljava/lang/String;)Landroid/net/Uri;",
+                "    move-result-object v0",
+                "    return-object v0",
+                ".end method",
+            ],
+        )
+        self.assertIsNone(audit.url_redirect_candidate(method))
+
     def test_seekbar_candidate_requires_multiple_anchors(self):
         method = audit.Method(
             owner="Lcom/example/Seekbar;",
