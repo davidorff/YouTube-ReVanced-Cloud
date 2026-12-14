@@ -1003,7 +1003,83 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
         $factoryStoreCount = 0
         for ($instructionIndex = 0; $instructionIndex -lt $factoryInstructionLines.Count; $instructionIndex++) {
             $instruction = $factoryInstructionLines[$instructionIndex]
-            if ($instruction -match '^return-object\s+v\d+\s*$') {
+            if ($instruction -match '^return-object\s+[vp]\d+\s*) {
+                $factoryReturnIndices += $instructionIndex
+            }
+            if ($instruction -match '^sput-object\s+[vp]\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*) {
+                $factoryStoreCount++
+            }
+        }
+        if ($factoryReturnIndices.Count -ne 2) {
+            throw "Expected exactly two Lqjf.aW return-object instructions after patching; found $($factoryReturnIndices.Count)."
+        }
+        if ($factoryStoreCount -ne 2) {
+            throw "Expected exactly two playbackSpeedClass extension stores inside Lqjf.aW; found $factoryStoreCount."
+        }
+        foreach ($returnIndex in $factoryReturnIndices) {
+            if ($returnIndex -eq 0 -or
+                $factoryInstructionLines[$returnIndex - 1] -notmatch '^sput-object\s+v\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
+                throw "A Lqjf.aW return-object path is missing its immediately preceding playbackSpeedClass extension store (instruction index $returnIndex)."
+            }
+        }
+
+        Write-Log "VIDEO_INFORMATION_TIMEHOOK_DEX_INVOKE_COUNT=$videoInformationTimeHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_LENGTH_HOOK_DEX_INVOKE_COUNT=$videoInformationLengthHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_RETURN_OBJECT_COUNT=$($factoryReturnIndices.Count)"
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_EXTENSION_STORE_COUNT=$factoryStoreCount"
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
+    }
+
+    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
+    Write-Log 'YOUTUBE_APK_PATCHED=True'
+    Write-Log 'YOUTUBE_APK_SIGNED=True'
+    Write-Log "APK_PATH=$outApk"
+    Write-Log "APK_SHA256=$apkHash"
+    Write-Log "APK_SIZE=$($apkInfo.Length)"
+    Write-Log 'APP_INSTALLED=False'
+    Write-Log 'DEVICE_RUNTIME_TEST_PERFORMED=False'
+
+    $finalStatus = @(Read-Git @('status','--porcelain','--untracked-files=all') | ForEach-Object { $_.TrimEnd() } | Where-Object { $_.Length -gt 0 })
+    Write-Log "PORT_STATUS_AFTER=$($finalStatus -join ' | ')"
+    $reportLines = @(
+        '# Vertical video swipe source build',
+        '',
+        "- Timestamp: $stamp",
+        "- Port branch: $branch",
+        "- Port base HEAD: $head",
+        "- AutoCaptionsPatch SHA-256 preserved: $autoAfter",
+        "- Gradle :patches:buildAndroid exit: $buildExit",
+        "- RVP: $rvpCopy",
+        "- RVP SHA-256: $rvpHash",
+        "- Patched APK: $outApk",
+        "- Patched APK SHA-256: $apkHash",
+        "- Patched APK size: $($apkInfo.Length)",
+        '- Target APK patched: Yes (Vertical video swipe + GmsCore support + Spoof video streams + Change package name)',
+        '- APK signature: Verified by apksigner',
+        '- APK bytecode: Decoded and hook markers verified',
+        '- Device install/runtime test: Not performed',
+        '',
+        '## Source changes',
+        '',
+        "- Added: $RelativeController",
+        "- Added: $RelativePatch",
+        "- Modified: $RelativeSettings (new independent vertical navigation switch)",
+        "- Modified: $RelativeAddResources (new preference labels)",
+        '',
+        'Existing user edits in AutoCaptionsPatch.kt, settings Fingerprints.kt, and SettingsPatch.kt were preserved.'
+    )
+    [IO.File]::WriteAllLines($report,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "REPORT=$report"
+    Write-Log "LOG=$log"
+} catch {
+    Write-Log 'SOURCE_BUILD_RESULT=FAILED'
+    Write-Log "ERROR=$($_.Exception.Message)"
+    Write-Log "LOG=$log"
+    throw
+}
+) {
                 $factoryReturnIndices += $instructionIndex
             }
             if ($instruction -match '^sput-object\s+v\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
@@ -1019,6 +1095,426 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
         foreach ($returnIndex in $factoryReturnIndices) {
             if ($returnIndex -eq 0 -or
                 $factoryInstructionLines[$returnIndex - 1] -notmatch '^sput-object\s+v\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
+                throw "A Lqjf.aW return-object path is missing its immediately preceding playbackSpeedClass extension store (instruction index $returnIndex)."
+            }
+        }
+
+        Write-Log "VIDEO_INFORMATION_TIMEHOOK_DEX_INVOKE_COUNT=$videoInformationTimeHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_LENGTH_HOOK_DEX_INVOKE_COUNT=$videoInformationLengthHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_RETURN_OBJECT_COUNT=$($factoryReturnIndices.Count)"
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_EXTENSION_STORE_COUNT=$factoryStoreCount"
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
+    }
+
+    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
+    Write-Log 'YOUTUBE_APK_PATCHED=True'
+    Write-Log 'YOUTUBE_APK_SIGNED=True'
+    Write-Log "APK_PATH=$outApk"
+    Write-Log "APK_SHA256=$apkHash"
+    Write-Log "APK_SIZE=$($apkInfo.Length)"
+    Write-Log 'APP_INSTALLED=False'
+    Write-Log 'DEVICE_RUNTIME_TEST_PERFORMED=False'
+
+    $finalStatus = @(Read-Git @('status','--porcelain','--untracked-files=all') | ForEach-Object { $_.TrimEnd() } | Where-Object { $_.Length -gt 0 })
+    Write-Log "PORT_STATUS_AFTER=$($finalStatus -join ' | ')"
+    $reportLines = @(
+        '# Vertical video swipe source build',
+        '',
+        "- Timestamp: $stamp",
+        "- Port branch: $branch",
+        "- Port base HEAD: $head",
+        "- AutoCaptionsPatch SHA-256 preserved: $autoAfter",
+        "- Gradle :patches:buildAndroid exit: $buildExit",
+        "- RVP: $rvpCopy",
+        "- RVP SHA-256: $rvpHash",
+        "- Patched APK: $outApk",
+        "- Patched APK SHA-256: $apkHash",
+        "- Patched APK size: $($apkInfo.Length)",
+        '- Target APK patched: Yes (Vertical video swipe + GmsCore support + Spoof video streams + Change package name)',
+        '- APK signature: Verified by apksigner',
+        '- APK bytecode: Decoded and hook markers verified',
+        '- Device install/runtime test: Not performed',
+        '',
+        '## Source changes',
+        '',
+        "- Added: $RelativeController",
+        "- Added: $RelativePatch",
+        "- Modified: $RelativeSettings (new independent vertical navigation switch)",
+        "- Modified: $RelativeAddResources (new preference labels)",
+        '',
+        'Existing user edits in AutoCaptionsPatch.kt, settings Fingerprints.kt, and SettingsPatch.kt were preserved.'
+    )
+    [IO.File]::WriteAllLines($report,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "REPORT=$report"
+    Write-Log "LOG=$log"
+} catch {
+    Write-Log 'SOURCE_BUILD_RESULT=FAILED'
+    Write-Log "ERROR=$($_.Exception.Message)"
+    Write-Log "LOG=$log"
+    throw
+}
+) {
+                $factoryStoreCount++
+            }
+        }
+        if ($factoryReturnIndices.Count -ne 2) {
+            throw "Expected exactly two Lqjf.aW return-object instructions after patching; found $($factoryReturnIndices.Count)."
+        }
+        if ($factoryStoreCount -ne 2) {
+            throw "Expected exactly two playbackSpeedClass extension stores inside Lqjf.aW; found $factoryStoreCount."
+        }
+        foreach ($returnIndex in $factoryReturnIndices) {
+            if ($returnIndex -eq 0 -or
+                $factoryInstructionLines[$returnIndex - 1] -notmatch '^sput-object\s+[vp]\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*) {
+                throw "A Lqjf.aW return-object path is missing its immediately preceding playbackSpeedClass extension store (instruction index $returnIndex)."
+            }
+        }
+
+        Write-Log "VIDEO_INFORMATION_TIMEHOOK_DEX_INVOKE_COUNT=$videoInformationTimeHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_LENGTH_HOOK_DEX_INVOKE_COUNT=$videoInformationLengthHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_RETURN_OBJECT_COUNT=$($factoryReturnIndices.Count)"
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_EXTENSION_STORE_COUNT=$factoryStoreCount"
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
+    }
+
+    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
+    Write-Log 'YOUTUBE_APK_PATCHED=True'
+    Write-Log 'YOUTUBE_APK_SIGNED=True'
+    Write-Log "APK_PATH=$outApk"
+    Write-Log "APK_SHA256=$apkHash"
+    Write-Log "APK_SIZE=$($apkInfo.Length)"
+    Write-Log 'APP_INSTALLED=False'
+    Write-Log 'DEVICE_RUNTIME_TEST_PERFORMED=False'
+
+    $finalStatus = @(Read-Git @('status','--porcelain','--untracked-files=all') | ForEach-Object { $_.TrimEnd() } | Where-Object { $_.Length -gt 0 })
+    Write-Log "PORT_STATUS_AFTER=$($finalStatus -join ' | ')"
+    $reportLines = @(
+        '# Vertical video swipe source build',
+        '',
+        "- Timestamp: $stamp",
+        "- Port branch: $branch",
+        "- Port base HEAD: $head",
+        "- AutoCaptionsPatch SHA-256 preserved: $autoAfter",
+        "- Gradle :patches:buildAndroid exit: $buildExit",
+        "- RVP: $rvpCopy",
+        "- RVP SHA-256: $rvpHash",
+        "- Patched APK: $outApk",
+        "- Patched APK SHA-256: $apkHash",
+        "- Patched APK size: $($apkInfo.Length)",
+        '- Target APK patched: Yes (Vertical video swipe + GmsCore support + Spoof video streams + Change package name)',
+        '- APK signature: Verified by apksigner',
+        '- APK bytecode: Decoded and hook markers verified',
+        '- Device install/runtime test: Not performed',
+        '',
+        '## Source changes',
+        '',
+        "- Added: $RelativeController",
+        "- Added: $RelativePatch",
+        "- Modified: $RelativeSettings (new independent vertical navigation switch)",
+        "- Modified: $RelativeAddResources (new preference labels)",
+        '',
+        'Existing user edits in AutoCaptionsPatch.kt, settings Fingerprints.kt, and SettingsPatch.kt were preserved.'
+    )
+    [IO.File]::WriteAllLines($report,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "REPORT=$report"
+    Write-Log "LOG=$log"
+} catch {
+    Write-Log 'SOURCE_BUILD_RESULT=FAILED'
+    Write-Log "ERROR=$($_.Exception.Message)"
+    Write-Log "LOG=$log"
+    throw
+}
+) {
+                $factoryReturnIndices += $instructionIndex
+            }
+            if ($instruction -match '^sput-object\s+v\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
+                $factoryStoreCount++
+            }
+        }
+        if ($factoryReturnIndices.Count -ne 2) {
+            throw "Expected exactly two Lqjf.aW return-object instructions after patching; found $($factoryReturnIndices.Count)."
+        }
+        if ($factoryStoreCount -ne 2) {
+            throw "Expected exactly two playbackSpeedClass extension stores inside Lqjf.aW; found $factoryStoreCount."
+        }
+        foreach ($returnIndex in $factoryReturnIndices) {
+            if ($returnIndex -eq 0 -or
+                $factoryInstructionLines[$returnIndex - 1] -notmatch '^sput-object\s+v\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
+                throw "A Lqjf.aW return-object path is missing its immediately preceding playbackSpeedClass extension store (instruction index $returnIndex)."
+            }
+        }
+
+        Write-Log "VIDEO_INFORMATION_TIMEHOOK_DEX_INVOKE_COUNT=$videoInformationTimeHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_LENGTH_HOOK_DEX_INVOKE_COUNT=$videoInformationLengthHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_RETURN_OBJECT_COUNT=$($factoryReturnIndices.Count)"
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_EXTENSION_STORE_COUNT=$factoryStoreCount"
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
+    }
+
+    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
+    Write-Log 'YOUTUBE_APK_PATCHED=True'
+    Write-Log 'YOUTUBE_APK_SIGNED=True'
+    Write-Log "APK_PATH=$outApk"
+    Write-Log "APK_SHA256=$apkHash"
+    Write-Log "APK_SIZE=$($apkInfo.Length)"
+    Write-Log 'APP_INSTALLED=False'
+    Write-Log 'DEVICE_RUNTIME_TEST_PERFORMED=False'
+
+    $finalStatus = @(Read-Git @('status','--porcelain','--untracked-files=all') | ForEach-Object { $_.TrimEnd() } | Where-Object { $_.Length -gt 0 })
+    Write-Log "PORT_STATUS_AFTER=$($finalStatus -join ' | ')"
+    $reportLines = @(
+        '# Vertical video swipe source build',
+        '',
+        "- Timestamp: $stamp",
+        "- Port branch: $branch",
+        "- Port base HEAD: $head",
+        "- AutoCaptionsPatch SHA-256 preserved: $autoAfter",
+        "- Gradle :patches:buildAndroid exit: $buildExit",
+        "- RVP: $rvpCopy",
+        "- RVP SHA-256: $rvpHash",
+        "- Patched APK: $outApk",
+        "- Patched APK SHA-256: $apkHash",
+        "- Patched APK size: $($apkInfo.Length)",
+        '- Target APK patched: Yes (Vertical video swipe + GmsCore support + Spoof video streams + Change package name)',
+        '- APK signature: Verified by apksigner',
+        '- APK bytecode: Decoded and hook markers verified',
+        '- Device install/runtime test: Not performed',
+        '',
+        '## Source changes',
+        '',
+        "- Added: $RelativeController",
+        "- Added: $RelativePatch",
+        "- Modified: $RelativeSettings (new independent vertical navigation switch)",
+        "- Modified: $RelativeAddResources (new preference labels)",
+        '',
+        'Existing user edits in AutoCaptionsPatch.kt, settings Fingerprints.kt, and SettingsPatch.kt were preserved.'
+    )
+    [IO.File]::WriteAllLines($report,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "REPORT=$report"
+    Write-Log "LOG=$log"
+} catch {
+    Write-Log 'SOURCE_BUILD_RESULT=FAILED'
+    Write-Log "ERROR=$($_.Exception.Message)"
+    Write-Log "LOG=$log"
+    throw
+}
+) {
+                throw "A Lqjf.aW return-object path is missing its immediately preceding playbackSpeedClass extension store (instruction index $returnIndex)."
+            }
+        }
+
+        Write-Log "VIDEO_INFORMATION_TIMEHOOK_DEX_INVOKE_COUNT=$videoInformationTimeHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_LENGTH_HOOK_DEX_INVOKE_COUNT=$videoInformationLengthHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_RETURN_OBJECT_COUNT=$($factoryReturnIndices.Count)"
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_EXTENSION_STORE_COUNT=$factoryStoreCount"
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
+    }
+
+    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
+    Write-Log 'YOUTUBE_APK_PATCHED=True'
+    Write-Log 'YOUTUBE_APK_SIGNED=True'
+    Write-Log "APK_PATH=$outApk"
+    Write-Log "APK_SHA256=$apkHash"
+    Write-Log "APK_SIZE=$($apkInfo.Length)"
+    Write-Log 'APP_INSTALLED=False'
+    Write-Log 'DEVICE_RUNTIME_TEST_PERFORMED=False'
+
+    $finalStatus = @(Read-Git @('status','--porcelain','--untracked-files=all') | ForEach-Object { $_.TrimEnd() } | Where-Object { $_.Length -gt 0 })
+    Write-Log "PORT_STATUS_AFTER=$($finalStatus -join ' | ')"
+    $reportLines = @(
+        '# Vertical video swipe source build',
+        '',
+        "- Timestamp: $stamp",
+        "- Port branch: $branch",
+        "- Port base HEAD: $head",
+        "- AutoCaptionsPatch SHA-256 preserved: $autoAfter",
+        "- Gradle :patches:buildAndroid exit: $buildExit",
+        "- RVP: $rvpCopy",
+        "- RVP SHA-256: $rvpHash",
+        "- Patched APK: $outApk",
+        "- Patched APK SHA-256: $apkHash",
+        "- Patched APK size: $($apkInfo.Length)",
+        '- Target APK patched: Yes (Vertical video swipe + GmsCore support + Spoof video streams + Change package name)',
+        '- APK signature: Verified by apksigner',
+        '- APK bytecode: Decoded and hook markers verified',
+        '- Device install/runtime test: Not performed',
+        '',
+        '## Source changes',
+        '',
+        "- Added: $RelativeController",
+        "- Added: $RelativePatch",
+        "- Modified: $RelativeSettings (new independent vertical navigation switch)",
+        "- Modified: $RelativeAddResources (new preference labels)",
+        '',
+        'Existing user edits in AutoCaptionsPatch.kt, settings Fingerprints.kt, and SettingsPatch.kt were preserved.'
+    )
+    [IO.File]::WriteAllLines($report,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "REPORT=$report"
+    Write-Log "LOG=$log"
+} catch {
+    Write-Log 'SOURCE_BUILD_RESULT=FAILED'
+    Write-Log "ERROR=$($_.Exception.Message)"
+    Write-Log "LOG=$log"
+    throw
+}
+) {
+                $factoryReturnIndices += $instructionIndex
+            }
+            if ($instruction -match '^sput-object\s+[vp]\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*) {
+                $factoryStoreCount++
+            }
+        }
+        if ($factoryReturnIndices.Count -ne 2) {
+            throw "Expected exactly two Lqjf.aW return-object instructions after patching; found $($factoryReturnIndices.Count)."
+        }
+        if ($factoryStoreCount -ne 2) {
+            throw "Expected exactly two playbackSpeedClass extension stores inside Lqjf.aW; found $factoryStoreCount."
+        }
+        foreach ($returnIndex in $factoryReturnIndices) {
+            if ($returnIndex -eq 0 -or
+                $factoryInstructionLines[$returnIndex - 1] -notmatch '^sput-object\s+v\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
+                throw "A Lqjf.aW return-object path is missing its immediately preceding playbackSpeedClass extension store (instruction index $returnIndex)."
+            }
+        }
+
+        Write-Log "VIDEO_INFORMATION_TIMEHOOK_DEX_INVOKE_COUNT=$videoInformationTimeHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_LENGTH_HOOK_DEX_INVOKE_COUNT=$videoInformationLengthHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_RETURN_OBJECT_COUNT=$($factoryReturnIndices.Count)"
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_EXTENSION_STORE_COUNT=$factoryStoreCount"
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
+    }
+
+    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
+    Write-Log 'YOUTUBE_APK_PATCHED=True'
+    Write-Log 'YOUTUBE_APK_SIGNED=True'
+    Write-Log "APK_PATH=$outApk"
+    Write-Log "APK_SHA256=$apkHash"
+    Write-Log "APK_SIZE=$($apkInfo.Length)"
+    Write-Log 'APP_INSTALLED=False'
+    Write-Log 'DEVICE_RUNTIME_TEST_PERFORMED=False'
+
+    $finalStatus = @(Read-Git @('status','--porcelain','--untracked-files=all') | ForEach-Object { $_.TrimEnd() } | Where-Object { $_.Length -gt 0 })
+    Write-Log "PORT_STATUS_AFTER=$($finalStatus -join ' | ')"
+    $reportLines = @(
+        '# Vertical video swipe source build',
+        '',
+        "- Timestamp: $stamp",
+        "- Port branch: $branch",
+        "- Port base HEAD: $head",
+        "- AutoCaptionsPatch SHA-256 preserved: $autoAfter",
+        "- Gradle :patches:buildAndroid exit: $buildExit",
+        "- RVP: $rvpCopy",
+        "- RVP SHA-256: $rvpHash",
+        "- Patched APK: $outApk",
+        "- Patched APK SHA-256: $apkHash",
+        "- Patched APK size: $($apkInfo.Length)",
+        '- Target APK patched: Yes (Vertical video swipe + GmsCore support + Spoof video streams + Change package name)',
+        '- APK signature: Verified by apksigner',
+        '- APK bytecode: Decoded and hook markers verified',
+        '- Device install/runtime test: Not performed',
+        '',
+        '## Source changes',
+        '',
+        "- Added: $RelativeController",
+        "- Added: $RelativePatch",
+        "- Modified: $RelativeSettings (new independent vertical navigation switch)",
+        "- Modified: $RelativeAddResources (new preference labels)",
+        '',
+        'Existing user edits in AutoCaptionsPatch.kt, settings Fingerprints.kt, and SettingsPatch.kt were preserved.'
+    )
+    [IO.File]::WriteAllLines($report,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "REPORT=$report"
+    Write-Log "LOG=$log"
+} catch {
+    Write-Log 'SOURCE_BUILD_RESULT=FAILED'
+    Write-Log "ERROR=$($_.Exception.Message)"
+    Write-Log "LOG=$log"
+    throw
+}
+) {
+                $factoryStoreCount++
+            }
+        }
+        if ($factoryReturnIndices.Count -ne 2) {
+            throw "Expected exactly two Lqjf.aW return-object instructions after patching; found $($factoryReturnIndices.Count)."
+        }
+        if ($factoryStoreCount -ne 2) {
+            throw "Expected exactly two playbackSpeedClass extension stores inside Lqjf.aW; found $factoryStoreCount."
+        }
+        foreach ($returnIndex in $factoryReturnIndices) {
+            if ($returnIndex -eq 0 -or
+                $factoryInstructionLines[$returnIndex - 1] -notmatch '^sput-object\s+[vp]\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*) {
+                throw "A Lqjf.aW return-object path is missing its immediately preceding playbackSpeedClass extension store (instruction index $returnIndex)."
+            }
+        }
+
+        Write-Log "VIDEO_INFORMATION_TIMEHOOK_DEX_INVOKE_COUNT=$videoInformationTimeHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_LENGTH_HOOK_DEX_INVOKE_COUNT=$videoInformationLengthHookInvokeCount"
+        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED'
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_RETURN_OBJECT_COUNT=$($factoryReturnIndices.Count)"
+        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_EXTENSION_STORE_COUNT=$factoryStoreCount"
+        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
+    }
+
+    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
+    Write-Log 'YOUTUBE_APK_PATCHED=True'
+    Write-Log 'YOUTUBE_APK_SIGNED=True'
+    Write-Log "APK_PATH=$outApk"
+    Write-Log "APK_SHA256=$apkHash"
+    Write-Log "APK_SIZE=$($apkInfo.Length)"
+    Write-Log 'APP_INSTALLED=False'
+    Write-Log 'DEVICE_RUNTIME_TEST_PERFORMED=False'
+
+    $finalStatus = @(Read-Git @('status','--porcelain','--untracked-files=all') | ForEach-Object { $_.TrimEnd() } | Where-Object { $_.Length -gt 0 })
+    Write-Log "PORT_STATUS_AFTER=$($finalStatus -join ' | ')"
+    $reportLines = @(
+        '# Vertical video swipe source build',
+        '',
+        "- Timestamp: $stamp",
+        "- Port branch: $branch",
+        "- Port base HEAD: $head",
+        "- AutoCaptionsPatch SHA-256 preserved: $autoAfter",
+        "- Gradle :patches:buildAndroid exit: $buildExit",
+        "- RVP: $rvpCopy",
+        "- RVP SHA-256: $rvpHash",
+        "- Patched APK: $outApk",
+        "- Patched APK SHA-256: $apkHash",
+        "- Patched APK size: $($apkInfo.Length)",
+        '- Target APK patched: Yes (Vertical video swipe + GmsCore support + Spoof video streams + Change package name)',
+        '- APK signature: Verified by apksigner',
+        '- APK bytecode: Decoded and hook markers verified',
+        '- Device install/runtime test: Not performed',
+        '',
+        '## Source changes',
+        '',
+        "- Added: $RelativeController",
+        "- Added: $RelativePatch",
+        "- Modified: $RelativeSettings (new independent vertical navigation switch)",
+        "- Modified: $RelativeAddResources (new preference labels)",
+        '',
+        'Existing user edits in AutoCaptionsPatch.kt, settings Fingerprints.kt, and SettingsPatch.kt were preserved.'
+    )
+    [IO.File]::WriteAllLines($report,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "REPORT=$report"
+    Write-Log "LOG=$log"
+} catch {
+    Write-Log 'SOURCE_BUILD_RESULT=FAILED'
+    Write-Log "ERROR=$($_.Exception.Message)"
+    Write-Log "LOG=$log"
+    throw
+}
+) {
                 throw "A Lqjf.aW return-object path is missing its immediately preceding playbackSpeedClass extension store (instruction index $returnIndex)."
             }
         }
