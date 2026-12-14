@@ -577,13 +577,14 @@ $oldNon200 = @'
                     null, showErrorToasts);
 '@
 $newNon200 = @'
+            String responseMessage = connection.getResponseMessage();
             String errorBodyPreview = readErrorBodyPreview(connection);
             Logger.printInfo(() -> "Spoof stream HTTP failure: client=" + clientType
                     + " status=" + responseCode
-                    + " message=" + connection.getResponseMessage()
+                    + " message=" + responseMessage
                     + " body=" + errorBodyPreview);
             handleConnectionError("Playback error (App is outdated?) " + clientType + ": "
-                            + responseCode + " response: " + connection.getResponseMessage(),
+                            + responseCode + " response: " + responseMessage,
                     null, showErrorToasts);
 '@
 $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText $oldNon200 $newNon200 'Log bounded Spoof HTTP error body'
