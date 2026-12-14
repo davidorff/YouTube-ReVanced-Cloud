@@ -27,7 +27,7 @@ $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
 $MinimumInstalledVersionCode = '1561299949'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299950'
+$PreviousFullFeatureUpdateVersionCode = '1561299951'
 $DiagnosticNoSpoofVersionCode = '1561299946'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
@@ -39,7 +39,7 @@ if (-not (Test-Path -LiteralPath $FeatureProfilePath -PathType Leaf)) { throw "R
 try { $FeatureProfile = Get-Content -LiteralPath $FeatureProfilePath -Raw | ConvertFrom-Json -ErrorAction Stop } catch { throw "Could not parse reusable feature profile: $($_.Exception.Message)" }
 if ($FeatureProfile.schema_version -ne 1 -or $FeatureProfile.target.youtube_version -ne $ExpectedVersionName -or $FeatureProfile.target.stock_version_code -ne $ExpectedVersionCode -or $FeatureProfile.target.stock_apk_sha256 -ne $StockHash -or $FeatureProfile.target.revanced_package -ne $ExpectedPackage) { throw 'Reusable feature profile does not match the pinned YouTube 21.39.525 target identity.' }
 $excludedProbeSelectors = @('Remove background playback restrictions','Enable debugging','Loop video','Bypass URL redirects')
-if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299951') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
+if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299952') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
 $optionalPatchCandidates = @($FeatureProfile.isolated_probe_groups | ForEach-Object { [string]$_.selector })
 $allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme','Announcements','Pause on audio interrupt','Spoof device dimensions','Check watch history domain name resolution','Open links externally','Sanitize sharing links')
 if ($optionalPatchCandidates.Count -ne 10 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 10) { throw 'Feature profile must declare exactly ten isolated probes: four existing video groups plus six Miscellaneous groups.' }

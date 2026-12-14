@@ -34,12 +34,12 @@
   },
   "update_version_policy": {
     "current_highest_daily_use_version_code": "1561299949",
-    "minimum_next_update_version_code": "1561299951",
+    "minimum_next_update_version_code": "1561299952",
     "minimum_installed_version_code_for_builder": "1561299949",
-    "previous_full_feature_update_version_code": "1561299950",
+    "previous_full_feature_update_version_code": "1561299951",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299950"
+    "current_highest_built_candidate_version_code": "1561299951"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
