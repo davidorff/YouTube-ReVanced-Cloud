@@ -187,6 +187,18 @@ Add-Report 'USER_SETTINGS_PATCH_RESTORED=True'
 Add-Report 'USER_SETTINGS_CLASS_SNAPSHOT_RESTORED=True'
 Add-Report 'USER_RESOURCE_STRINGS_SNAPSHOT_RESTORED=True'
 
+# Use a responsive default stream client. EnumSetting loads an explicitly saved
+# user choice first; this only changes the default for users without an override.
+$youtubeSettingsPath = Join-Path $PortRoot $restoreTargets[3]
+$youtubeSettingsText = [IO.File]::ReadAllText($youtubeSettingsPath)
+$oldYoutubeSpoofDefault = 'public static final EnumSetting<ClientType> SPOOF_VIDEO_STREAMS_CLIENT_TYPE = new EnumSetting<>("revanced_spoof_video_streams_client_type", ClientType.ANDROID_REEL_NO_AUTH, true, parent(SPOOF_VIDEO_STREAMS));'
+$newYoutubeSpoofDefault = 'public static final EnumSetting<ClientType> SPOOF_VIDEO_STREAMS_CLIENT_TYPE = new EnumSetting<>("revanced_spoof_video_streams_client_type", ClientType.VISIONOS, true, parent(SPOOF_VIDEO_STREAMS));'
+$youtubeSettingsText = Replace-ExactlyOnce $youtubeSettingsText $oldYoutubeSpoofDefault $newYoutubeSpoofDefault 'Set responsive default Spoof video streams client'
+Write-Utf8NoBom $youtubeSettingsPath $youtubeSettingsText
+if (-not $youtubeSettingsText.Contains($newYoutubeSpoofDefault)) { throw 'VisionOS default client source verification failed.' }
+Add-Report 'SPOOF_DEFAULT_CLIENT=VISIONOS'
+Add-Report 'SPOOF_EXPLICIT_USER_CLIENT_SELECTION_PRESERVED=True'
+
 # These port files are owned by this recovery script. Reset only these paths in
 # the isolated official-source clone to the pinned commit
 # before applying transformations. This removes residues from interrupted
@@ -481,6 +493,12 @@ Add-Report 'SPOOF_PLAYER_PLAYABILITY_STATUS_FIELD_MASK=ENABLED'
 $relativeSharedSpoofExtension = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java'
 $sharedSpoofExtensionPath = Join-Path $PortRoot $relativeSharedSpoofExtension
 $sharedSpoofExtensionText = [IO.File]::ReadAllText($sharedSpoofExtensionPath)
+$oldSharedSpoofDefault = 'private static volatile ClientType preferredClient = ClientType.ANDROID_REEL_NO_AUTH;'
+$newSharedSpoofDefault = 'private static volatile ClientType preferredClient = ClientType.VISIONOS;'
+$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldSharedSpoofDefault $newSharedSpoofDefault 'Set shared Spoof preferred-client fallback'
+Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
+if (-not $sharedSpoofExtensionText.Contains($newSharedSpoofDefault)) { throw 'Shared Spoof preferred-client default verification failed.' }
+Add-Report 'SPOOF_SHARED_PREFERRED_CLIENT_DEFAULT=VISIONOS'
 
 # Instrument cache lookup, asynchronous completion and returned replacement bytes.
 if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
@@ -552,6 +570,66 @@ Add-Report 'SPOOF_STREAM_CACHE_WAIT_DIAGNOSTICS=VERIFIED'
 $relativeStreamingDataRequest = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
 $streamingDataRequestPath = Join-Path $PortRoot $relativeStreamingDataRequest
 $streamingDataRequestText = [IO.File]::ReadAllText($streamingDataRequestPath)
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText 'import java.io.IOException;' ('import java.io.ByteArrayOutputStream;' + [Environment]::NewLine + 'import java.io.IOException;') 'Import bounded HTTP error-body buffer'
+$oldNon200 = @'
+            handleConnectionError("Playback error (App is outdated?) " + clientType + ": "
+                            + responseCode + " response: " + connection.getResponseMessage(),
+                    null, showErrorToasts);
+'@
+$newNon200 = @'
+            String errorBodyPreview = readErrorBodyPreview(connection);
+            Logger.printInfo(() -> "Spoof stream HTTP failure: client=" + clientType
+                    + " status=" + responseCode
+                    + " message=" + connection.getResponseMessage()
+                    + " body=" + errorBodyPreview);
+            handleConnectionError("Playback error (App is outdated?) " + clientType + ": "
+                            + responseCode + " response: " + connection.getResponseMessage(),
+                    null, showErrorToasts);
+'@
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText $oldNon200 $newNon200 'Log bounded Spoof HTTP error body'
+$helperAnchor = @'
+    @Nullable
+    private static HttpURLConnection send(ClientType clientType,
+'@
+$helperReplacement = @'
+    /**
+     * Read at most 512 bytes from an HTTP error response for diagnostics.
+     * Private request headers and credentials are never logged.
+     */
+    private static String readErrorBodyPreview(HttpURLConnection connection) {
+        InputStream errorStream = connection.getErrorStream();
+        if (errorStream == null) {
+            return "<empty>";
+        }
+
+        try (InputStream input = errorStream; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[128];
+            int total = 0;
+            while (total < 512) {
+                int count = input.read(buffer, 0, Math.min(buffer.length, 512 - total));
+                if (count < 0) {
+                    break;
+                }
+                if (count == 0) {
+                    continue;
+                }
+                output.write(buffer, 0, count);
+                total += count;
+            }
+            return new String(output.toByteArray(), StandardCharsets.UTF_8)
+                    .replace('', ' ')
+                    .replace('
+', ' ')
+                    .replace('	', ' ');
+        } catch (IOException ex) {
+            return "<unavailable:" + ex.getClass().getSimpleName() + ">";
+        }
+    }
+
+    @Nullable
+    private static HttpURLConnection send(ClientType clientType,
+'@
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText $helperAnchor $helperReplacement 'Add bounded HTTP error-body reader'
 $oldAuthSkip = @'
             if (!authHeadersIncludes && clientType.useAuth) {
                 Logger.printDebug(() -> "Skipping client since user is not logged in: " + clientType
@@ -700,8 +778,8 @@ Add-Report "SPOOF_STREAMING_DATA_REQUEST_SOURCE_SHA256=$(Get-Hash $streamingData
 Add-Report 'SPOOF_STREAM_PER_CLIENT_DIAGNOSTICS=ENABLED'
 Add-Report 'SPOOF_STREAM_PRIVATE_HEADER_VALUES_LOGGED=False'
 
-# Add authenticated Android Reel only as a last-resort fallback. The request code
-# skips this client when no Authorization header was supplied by YouTube.
+# Prefer the faster VISIONOS client and documented fallback clients. Android Reel
+# can add a long startup delay, so it is not an automatic fallback.
 $relativeYoutubeSpoofExtension = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java'
 $youtubeSpoofExtensionPath = Join-Path $PortRoot $relativeYoutubeSpoofExtension
 $youtubeSpoofExtensionText = [IO.File]::ReadAllText($youtubeSpoofExtensionPath)
@@ -714,19 +792,22 @@ $oldClientOrder = @'
 '@
 $newClientOrder = @'
         List<ClientType> availableClients = List.of(
-                ANDROID_CREATOR,
-                ANDROID_VR_1_43_32,
                 VISIONOS,
-                // Last-resort authenticated fallback; skipped when Authorization is unavailable.
-                ANDROID_REEL
+                ANDROID_VR_1_43_32,
+                ANDROID_CREATOR
         );
 '@
 $youtubeSpoofExtensionText = Replace-ExactlyOnce $youtubeSpoofExtensionText $oldClientOrder $newClientOrder 'Add authenticated Android Reel last-resort fallback'
 Write-Utf8NoBom $youtubeSpoofExtensionPath $youtubeSpoofExtensionText
-if (-not $youtubeSpoofExtensionText.Contains('ANDROID_REEL')) { throw 'Authenticated Android Reel fallback missing after edit.' }
+if (-not $youtubeSpoofExtensionText.Contains('VISIONOS') -or
+    -not $youtubeSpoofExtensionText.Contains('ANDROID_VR_1_43_32') -or
+    -not $youtubeSpoofExtensionText.Contains('ANDROID_CREATOR')) {
+    throw 'Responsive Spoof client fallback order source verification failed.'
+}
 Add-Report "YOUTUBE_SPOOF_CLIENT_ORDER_SOURCE=$relativeYoutubeSpoofExtension"
 Add-Report "YOUTUBE_SPOOF_CLIENT_ORDER_SOURCE_SHA256=$(Get-Hash $youtubeSpoofExtensionPath)"
-Add-Report 'YOUTUBE_SPOOF_AUTHENTICATED_ANDROID_REEL_LAST_RESORT=ENABLED'
+Add-Report 'YOUTUBE_SPOOF_CLIENT_ORDER=VISIONOS;ANDROID_VR_1_43_32;ANDROID_CREATOR'
+Add-Report 'ANDROID_REEL_ONLY_IF_EXPLICITLY_SELECTED=True'
 
 
 # Targeted compatibility port for the official volume/brightness swipe feature.
@@ -1520,8 +1601,30 @@ if ($ValidateOnly) {
             throw "ValidateOnly: spoof response diagnostic marker missing: $marker"
         }
     }
-    if (-not $validatedYoutubeSpoofExtensionText.Contains('ANDROID_REEL')) {
-        throw 'ValidateOnly: authenticated Android Reel last-resort fallback is missing.'
+    $validatedYoutubeSettingsText = [IO.File]::ReadAllText((Join-Path $PortRoot $restoreTargets[3]))
+    if (-not $validatedYoutubeSettingsText.Contains('SPOOF_VIDEO_STREAMS_CLIENT_TYPE') -or
+        -not $validatedYoutubeSettingsText.Contains('ClientType.VISIONOS, true, parent(SPOOF_VIDEO_STREAMS)')) {
+        throw 'ValidateOnly: VISIONOS is not the default YouTube Spoof client.'
+    }
+    if (-not $validatedSharedSpoofExtensionText.Contains('preferredClient = ClientType.VISIONOS;')) {
+        throw 'ValidateOnly: shared Spoof preferred-client default is not VISIONOS.'
+    }
+    $clientOrderStart = $validatedYoutubeSpoofExtensionText.IndexOf('List<ClientType> availableClients = List.of(')
+    $clientOrderEnd = $validatedYoutubeSpoofExtensionText.IndexOf(');', $clientOrderStart)
+    if ($clientOrderStart -lt 0 -or $clientOrderEnd -lt $clientOrderStart) {
+        throw 'ValidateOnly: Spoof available-client order list is missing.'
+    }
+    $clientOrder = $validatedYoutubeSpoofExtensionText.Substring($clientOrderStart, $clientOrderEnd - $clientOrderStart)
+    if (-not $clientOrder.Contains('VISIONOS') -or
+        -not $clientOrder.Contains('ANDROID_VR_1_43_32') -or
+        -not $clientOrder.Contains('ANDROID_CREATOR') -or
+        $clientOrder.Contains('ANDROID_REEL')) {
+        throw 'ValidateOnly: Spoof fallback must be VISIONOS, Android VR, Android Creator; Reel is not automatic.'
+    }
+    if (-not $validatedStreamingDataRequestText.Contains('Spoof stream HTTP failure: client=') -or
+        -not $validatedStreamingDataRequestText.Contains('readErrorBodyPreview(connection)') -or
+        -not $validatedStreamingDataRequestText.Contains('total < 512')) {
+        throw 'ValidateOnly: bounded Spoof HTTP error-body diagnostics are missing.'
     }
     foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
         if (-not $validatedSharedSpoofExtensionText.Contains($marker)) {
