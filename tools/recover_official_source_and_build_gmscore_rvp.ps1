@@ -947,6 +947,22 @@ if (-not $sharedSpoofExtensionText.Contains('logStreamingDataApplied()')) {
     Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 }
 
+$sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
+    'Logger.printDebug(() -> "Overriding video stream: " + videoId);',
+    'Logger.printDebug(() -> "Spoof stream replacement source: usable response found");')
+$sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
+    'Logger.printDebug(() -> "Not overriding streaming data (video stream is null): " + videoId);',
+    'Logger.printDebug(() -> "Spoof stream replacement source: no usable response");')
+$sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
+    'Logger.printException(() -> "getStreamingData failure", ex);',
+    'Logger.printInfo(() -> "Spoof stream replacement lookup failure: exception=" + ex.getClass().getSimpleName());')
+$sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
+    'Logger.printException(() -> "Ignoring request with no id: " + url);',
+    'Logger.printInfo(() -> "Spoof stream prefetch skipped: missing video identifier");')
+$sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
+    'Logger.printException(() -> "buildRequest failure", ex);',
+    'Logger.printInfo(() -> "Spoof stream request-hook failure: exception=" + ex.getClass().getSimpleName());')
+
 foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
     if (-not $sharedSpoofExtensionText.Contains($marker)) { throw "Missing cache/hook diagnostic marker: $marker" }
 }
@@ -1315,6 +1331,73 @@ $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText 'Logge
 $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText 'Logger.printException(() -> "getStream failure", ex);' 'Logger.printException(() -> "Spoof stream Future failure: videoId=" + videoId, ex);' 'Log Future execution failure with video ID'
 $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText 'Logger.printInfo(() -> "Spoof stream result: no client produced a usable response.");' 'Logger.printInfo(() -> "Spoof stream result: no client produced a usable response. attemptedClients=" + Arrays.toString(clientOrderToUse));' 'Log final client list after exhaustion'
 
+$streamingDataRequestText = $streamingDataRequestText.Replace('import java.io.ByteArrayOutputStream;' + [Environment]::NewLine, '')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    'String responseMessage = connection.getResponseMessage();' + [Environment]::NewLine +
+    '            String errorBodyPreview = readErrorBodyPreview(connection);' + [Environment]::NewLine +
+    '            Logger.printInfo(() -> "Spoof stream HTTP failure: client=" + clientType' + [Environment]::NewLine +
+    '                    + " status=" + responseCode' + [Environment]::NewLine +
+    '                    + " message=" + responseMessage' + [Environment]::NewLine +
+    '                    + " body=" + errorBodyPreview);',
+    'Logger.printInfo(() -> "Spoof stream HTTP failure: client=" + clientType' + [Environment]::NewLine +
+    '                    + " status=" + responseCode);')
+$streamingDataRequestText = [regex]::Replace(
+    $streamingDataRequestText,
+    '(?s)    /\*\*\s*Read at most 512 bytes from an HTTP error response.*?    \}\r?\n\r?\n(?=    @Nullable\r?\n    private static HttpURLConnection send)',
+    '')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '                        + " videoId: " + videoId);',
+    '                        );')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '"Fetching video streams for: " + videoId + " using client: " + clientType',
+    '"Fetching video streams using client: " + clientType')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '"video: " + videoId + " took: " + (System.currentTimeMillis() - startTime) + "ms"',
+    '"Spoof stream request duration: client=" + clientType + " elapsedMs=" + (System.currentTimeMillis() - startTime)')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    'private static void logTransportFailure(ClientType clientType, String videoId, String stage,',
+    'private static void logTransportFailure(ClientType clientType, String stage,')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '                + " videoId=" + videoId' + [Environment]::NewLine,
+    '')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '                + " cause=" + causeType, exception);',
+    '                + " cause=" + causeType);')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    'logTransportFailure(clientType, videoId, failedStage,',
+    'logTransportFailure(clientType, failedStage,')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '                    + " videoId=" + videoId + " stage=" + failedStage, ex);',
+    '                    + " stage=" + failedStage + " exception=" + ex.getClass().getSimpleName());')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '                    + " stage=protobuf_parse exception=" + ex.getClass().getSimpleName(), ex);',
+    '                    + " stage=protobuf_parse exception=" + ex.getClass().getSimpleName());')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '                    + " stage=stream_validation exception=" + ex.getClass().getSimpleName(), ex);',
+    '                    + " stage=stream_validation exception=" + ex.getClass().getSimpleName());')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '"Spoof stream Future timeout: videoId=" + videoId + " waitMs=" + MAX_MILLISECONDS_TO_WAIT_FOR_FETCH, ex',
+    '"Spoof stream Future timeout: exception=TimeoutException waitMs=" + MAX_MILLISECONDS_TO_WAIT_FOR_FETCH')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '"Spoof stream Future interrupted: videoId=" + videoId, ex',
+    '"Spoof stream Future interrupted: exception=InterruptedException"')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '"Spoof stream Future failure: videoId=" + videoId, ex',
+    '"Spoof stream Future failure: exception=" + ex.getClass().getSimpleName()')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    'Logger.printDebug(() -> "video: " + videoId + " took: " + (System.currentTimeMillis() - startTime) + "ms");',
+    'Logger.printDebug(() -> "Spoof stream request duration: client=" + clientType + " elapsedMs=" + (System.currentTimeMillis() - startTime));')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '        return "StreamingDataRequest{" + "videoId=\x27" + videoId + "\x27" + \x27}\x27;',
+    '        return "StreamingDataRequest";')
+
+# Add a deterministic first marker at the prefetch hook without video-specific identifiers.
+if (-not $streamingDataRequestText.Contains('Spoof stream prefetch: request queued')) {
+    $streamingDataRequestText = $streamingDataRequestText.Replace(
+        '    public static void fetchRequest(String videoId, Map<String, String> fetchHeaders) {' + [Environment]::NewLine,
+        '    public static void fetchRequest(String videoId, Map<String, String> fetchHeaders) {' + [Environment]::NewLine +
+        '        Logger.printInfo(() -> "Spoof stream prefetch: request queued");' + [Environment]::NewLine)
+}
 Write-Utf8NoBom $streamingDataRequestPath $streamingDataRequestText
 foreach ($marker in @('Spoof stream request: client=','Spoof stream client skipped:','Spoof stream HTTP 200: client=','Spoof stream rejected: client=','Spoof stream accepted: client=','Spoof stream result: no client produced a usable response.','Spoof stream transport failure: client=','"tls_ssl"','"dns"','"tcp_connect"','"timeout"','stage=protobuf_parse','stage=stream_validation')) {
     if (-not $streamingDataRequestText.Contains($marker)) { throw "Missing Spoof diagnostic source marker: $marker" }
@@ -2326,6 +2409,31 @@ if ($ValidateOnly) {
     Add-Report 'SPOOF_STREAM_CACHE_HOOK_SOURCE_CHECK=PASS'
     Add-Report 'SPOOF_STREAM_PROTOBUF_APPLIED_HOOK_SOURCE_CHECK=PASS'
     Add-Report 'SPOOF_STREAM_FORMAT_TYPE_COUNTS_SOURCE_CHECK=PASS'
+    foreach ($unsafeMarker in @('readErrorBodyPreview','errorBodyPreview','videoId=" + videoId','videoId: " + videoId')) {
+        if ($validatedStreamingDataRequestText.Contains($unsafeMarker)) { throw "Unsafe Spoof diagnostic marker remains: $unsafeMarker" }
+    }
+    if (-not $validatedStreamingDataRequestText.Contains('Spoof stream prefetch: request queued') -or
+        -not $validatedStreamingDataRequestText.Contains('Spoof stream Future timeout: exception=TimeoutException')) {
+        throw 'Privacy-safe request-entry or Future diagnostics are missing.'
+    }
+    $loggerText = [IO.File]::ReadAllText((Join-Path $PortRoot 'extensions/shared/library/src/main/java/app/revanced/extension/shared/Logger.java'))
+    $bufferText = [IO.File]::ReadAllText((Join-Path $PortRoot 'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/preference/LogBufferManager.java'))
+    $debugText = [IO.File]::ReadAllText((Join-Path $PortRoot 'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt'))
+    foreach ($marker in @('REVANCED_LOG_TAG_PREFIX = "revanced: "','Log.i(logTag, logText)','LogBufferManager.appendToLogBuffer(managerToastString)')) {
+        if (-not $loggerText.Contains($marker)) { throw "Logcat/internal buffer sink missing: $marker" }
+    }
+    foreach ($marker in @('exportToClipboard()','BaseSettings.DEBUG.get()','Utils.setClipboard(String.join')) {
+        if (-not $bufferText.Contains($marker)) { throw "ReVanced log export implementation missing: $marker" }
+    }
+    foreach ($marker in @('revanced_debug_export_logs_to_clipboard','ExportLogToClipboardPreference')) {
+        if (-not $debugText.Contains($marker)) { throw "Debugging export preference missing: $marker" }
+    }
+    Add-Report 'SPOOF_STREAM_DIAGNOSTICS_PRIVACY_CHECK=PASS'
+    Add-Report 'SPOOF_DIAGNOSTICS_LOG_CAPTURE_PATH_CHECK=PASS'
+    Add-Report 'SPOOF_DIAGNOSTICS_ANDROID_LOGCAT_SINK=VERIFIED'
+    Add-Report 'SPOOF_DIAGNOSTICS_REVANCED_BUFFER_SINK=VERIFIED'
+    Add-Report 'SPOOF_DIAGNOSTICS_EXPORT_TO_CLIPBOARD_ACTION=VERIFIED'
+    Add-Report 'SPOOF_DIAGNOSTICS_PRIVACY_FILTER=VERIFIED'
     Add-Report 'SPOOF_STREAM_DIAGNOSTICS_SOURCE_CHECK=PASS'
     Add-Report 'SPOOF_AUTHENTICATED_ANDROID_REEL_FALLBACK_SOURCE_CHECK=PASS'
 
