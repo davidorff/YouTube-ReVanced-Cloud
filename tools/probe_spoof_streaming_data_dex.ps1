@@ -78,8 +78,8 @@ function Save-Report([string]$Name) {
         New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
     }
     $reportPath = Join-Path $OutputRoot $Name
-    [IO.File]::WriteAllLines($reportPath,$script:ReportLines,(New-Object System.Text.UTF8Encoding($false)))
     Add-Report "PROBE_REPORT=$reportPath"
+    [IO.File]::WriteAllLines($reportPath,$script:ReportLines,(New-Object System.Text.UTF8Encoding($false)))
 }
 
 try {
@@ -196,6 +196,7 @@ try {
     $smaliFiles = @(Get-ChildItem -LiteralPath $decodeRoot -Filter '*.smali' -File -Recurse)
     if ($smaliFiles.Count -eq 0) { throw 'Decoded Spoof probe APK contains no smali files.' }
     Add-Report "DECODED_SMALI_FILE_COUNT=$($smaliFiles.Count)"
+    $allSmaliText = ($smaliFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
 
     $callRows = [System.Collections.Generic.List[string]]::new()
     $helperRecords = [System.Collections.Generic.List[object]]::new()
@@ -292,7 +293,7 @@ try {
             [regex]::Escape($ExpectedExtensionDescriptor) + '->' +
             [regex]::Escape($methodName) + '\(\)V'
         $helperCount = [regex]::Matches($helperText,$pattern).Count
-        $aggregateCount = [regex]::Matches(($smaliFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine,$pattern).Count
+        $aggregateCount = [regex]::Matches($allSmaliText,$pattern).Count
         Add-Report "SPOOF_FINAL_DEX_CALL=$methodName HELPER_COUNT=$helperCount AGGREGATE_COUNT=$aggregateCount"
         if ($helperCount -ne 1 -or $aggregateCount -ne 1) {
             throw "Final DEX is missing exactly one static helper call to $ExpectedExtensionDescriptor->$methodName()V."
@@ -304,11 +305,14 @@ try {
     $getStreamingIndex = -1
     $storeIndex = -1
     $appliedIndex = -1
+    $hookOrderPattern = 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($ExpectedExtensionDescriptor) + '->logStreamingDataHook\(\)V'
+    $getStreamOrderPattern = 'invoke-static\s+\{[^}]+\}\s*,\s*' + [regex]::Escape($ExpectedExtensionDescriptor) + '->getStreamingData\('
+    $appliedOrderPattern = 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($ExpectedExtensionDescriptor) + '->logStreamingDataApplied\(\)V'
     for ($i = 0; $i -lt $helperLinesArray.Count; $i++) {
-        if ($helperLinesArray[$i] -match 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($ExpectedExtensionDescriptor) + '->logStreamingDataHook\(\)V') { $hookIndex=$i }
-        if ($helperLinesArray[$i] -match 'invoke-static\s+\{[^}]+\}\s*,\s*' + [regex]::Escape($ExpectedExtensionDescriptor) + '->getStreamingData\(') { $getStreamingIndex=$i }
+        if ($helperLinesArray[$i] -match $hookOrderPattern) { $hookIndex=$i }
+        if ($helperLinesArray[$i] -match $getStreamOrderPattern) { $getStreamingIndex=$i }
         if ($helperLinesArray[$i] -match '^iput-object\s+') { $storeIndex=$i }
-        if ($helperLinesArray[$i] -match 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($ExpectedExtensionDescriptor) + '->logStreamingDataApplied\(\)V') { $appliedIndex=$i }
+        if ($helperLinesArray[$i] -match $appliedOrderPattern) { $appliedIndex=$i }
     }
     Add-Report "SPOOF_HELPER_CALL_ORDER hook=$hookIndex get_stream=$getStreamingIndex field_store=$storeIndex applied=$appliedIndex"
     if ($hookIndex -lt 0 -or $getStreamingIndex -lt 0 -or $storeIndex -lt 0 -or $appliedIndex -lt 0 -or
