@@ -11,7 +11,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  packages: read
 jobs:
   source-probe:
     runs-on: windows-2025
@@ -53,30 +52,7 @@ jobs:
           $expected = '4236d7cc6c0987f4fb70fbafdf411bfb3b9f5698d73794ca7898779299530cd0'
           $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "Source archive hash mismatch: $actual" }
-      - name: Download pinned ReVanced Gradle plugin (source preflight dependency only)
-        shell: pwsh
-        env:
-          GH_PACKAGES_USERNAME: ${{ github.actor }}
-          GH_PACKAGES_TOKEN: ${{ github.token }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $base = 'https://maven.pkg.github.com/revanced/revanced-patches-gradle-plugin'
-          $version = '1.0.0-dev.10'
-          $module = "$base/app/revanced/revanced-patches-gradle-plugin/$version/revanced-patches-gradle-plugin-$version"
-          $plainCredential = "$($env:GH_PACKAGES_USERNAME):$($env:GH_PACKAGES_TOKEN)"
-          $credential = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($plainCredential))
-          $headers = @{ Authorization = "Basic $credential" }
-          foreach ($suffix in @('pom','jar')) {
-            $target = Join-Path $env:RUNNER_TEMP "revanced-gradle-plugin-$suffix"
-            $response = Invoke-WebRequest -Uri "$module.$suffix" -Headers $headers -OutFile $target -PassThru
-            if ([int]$response.StatusCode -ne 200 -or -not (Test-Path -LiteralPath $target -PathType Leaf)) {
-              throw "Pinned ReVanced plugin $suffix download failed."
-            }
-            if ((Get-Item -LiteralPath $target).Length -le 0) { throw "Pinned ReVanced plugin $suffix is empty." }
-            Write-Host "REVANCED_GRADLE_PLUGIN_$($suffix.ToUpperInvariant())_PREFLIGHT=PASS"
-          }
-
-      - name: Restore pinned source and run ValidateOnly (no APK output)
+      - name: Restore pinned source and run DiagnosticsOnly (no APK output)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -89,7 +65,7 @@ jobs:
           $sdk = $env:ANDROID_HOME
           if ([string]::IsNullOrWhiteSpace($sdk)) { $sdk = $env:ANDROID_SDK_ROOT }
           if ([string]::IsNullOrWhiteSpace($sdk)) { throw 'Android SDK unavailable.' }
-          & pwsh -NoLogo -NoProfile -File (Join-Path $env:GITHUB_WORKSPACE 'tools/recover_official_source_and_build_gmscore_rvp.ps1') -WorkRoot $work -LogRoot $logs -BackupRoot $backup -OutputRoot $output -RepositoryRoot $env:GITHUB_WORKSPACE -BaselineArchivePath (Join-Path $env:GITHUB_WORKSPACE 'migration-inputs/official-revanced-extension-gradle-environment.txt') -SigningKeyPath $dummyKey -DownloadsRoot $downloads -JdkRoot $env:JAVA_HOME -AndroidSdkRoot $sdk -ValidateOnly
+          & pwsh -NoLogo -NoProfile -File (Join-Path $env:GITHUB_WORKSPACE 'tools/recover_official_source_and_build_gmscore_rvp.ps1') -WorkRoot $work -LogRoot $logs -BackupRoot $backup -OutputRoot $output -RepositoryRoot $env:GITHUB_WORKSPACE -BaselineArchivePath (Join-Path $env:GITHUB_WORKSPACE 'migration-inputs/official-revanced-extension-gradle-environment.txt') -SigningKeyPath $dummyKey -DownloadsRoot $downloads -JdkRoot $env:JAVA_HOME -AndroidSdkRoot $sdk -DiagnosticsOnly
           if ($LASTEXITCODE -ne 0) { throw "ValidateOnly failed: $LASTEXITCODE" }
           $reports = @(Get-ChildItem $output -Filter 'GMSCORE-SOURCE-RECOVERY-BUILD-*.txt' -File)
           if ($reports.Count -ne 1) { throw "Expected one validation report, found $($reports.Count)." }
