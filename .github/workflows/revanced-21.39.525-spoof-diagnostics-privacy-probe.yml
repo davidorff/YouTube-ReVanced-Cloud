@@ -11,6 +11,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  packages: read
 jobs:
   source-probe:
     runs-on: windows-2025
@@ -52,6 +53,29 @@ jobs:
           $expected = '4236d7cc6c0987f4fb70fbafdf411bfb3b9f5698d73794ca7898779299530cd0'
           $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "Source archive hash mismatch: $actual" }
+      - name: Download pinned ReVanced Gradle plugin (source preflight dependency only)
+        shell: pwsh
+        env:
+          GH_PACKAGES_USERNAME: ${{ github.actor }}
+          GH_PACKAGES_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = 'https://maven.pkg.github.com/revanced/revanced-patches-gradle-plugin'
+          $version = '1.0.0-dev.10'
+          $module = "$base/app/revanced/revanced-patches-gradle-plugin/$version/revanced-patches-gradle-plugin-$version"
+          $plainCredential = "$($env:GH_PACKAGES_USERNAME):$($env:GH_PACKAGES_TOKEN)"
+          $credential = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($plainCredential))
+          $headers = @{ Authorization = "Basic $credential" }
+          foreach ($suffix in @('pom','jar')) {
+            $target = Join-Path $env:RUNNER_TEMP "revanced-gradle-plugin-$suffix"
+            $response = Invoke-WebRequest -Uri "$module.$suffix" -Headers $headers -OutFile $target -PassThru
+            if ([int]$response.StatusCode -ne 200 -or -not (Test-Path -LiteralPath $target -PathType Leaf)) {
+              throw "Pinned ReVanced plugin $suffix download failed."
+            }
+            if ((Get-Item -LiteralPath $target).Length -le 0) { throw "Pinned ReVanced plugin $suffix is empty." }
+            Write-Host "REVANCED_GRADLE_PLUGIN_$($suffix.ToUpperInvariant())_PREFLIGHT=PASS"
+          }
+
       - name: Restore pinned source and run ValidateOnly (no APK output)
         shell: pwsh
         run: |
