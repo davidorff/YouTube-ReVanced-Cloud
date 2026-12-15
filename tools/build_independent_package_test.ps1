@@ -16,6 +16,9 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
+# Add-Report is called during the Windows SDK path preflight below.
+$script:reportLines = [System.Collections.Generic.List[string]]::new()
+
 $ExpectedPortBranch = 'port/youtube-21.39.525'
 $ExpectedPortHead = '5590017e457db37e5eddd69c8f8efc465da87155'
 $CliHash = 'c25549bc17d59d2eb94fa5f86e60e9b77a02772ca88f7050f8f1276f923a9958'
@@ -181,7 +184,7 @@ New-Item -ItemType Directory -Force -Path $OutputRoot,$BackupRoot,$DesktopRoot,$
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $report = Join-Path $OutputRoot "INDEPENDENT-PACKAGE-BUILD-$stamp.txt"
 $log = Join-Path $LogRoot "INDEPENDENT-PACKAGE-BUILD-$stamp.log"
-$script:reportLines = [System.Collections.Generic.List[string]]::new()
+
 
 Add-Report '=== INDEPENDENT REVANCED YOUTUBE PACKAGE DISTRIBUTION BUILD ==='
 Add-Report "BRANCH=$branch"
