@@ -868,7 +868,42 @@ Add-Report "SPOOF_EXTENSION_CLASS_DECLARATION=$spoofExtensionClassDeclaration"
 Add-Report "SPOOF_EXTENSION_CLASS_FILE=$spoofExtensionClassPath"
 $spoofExtensionText = $spoofExtensionLines -join [Environment]::NewLine
 foreach ($methodName in $spoofHookMethodNames) {
-    $methodDeclarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\(\)V\s*
+    $methodDeclarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\(\)V'
+    $methodDeclarationMatch = [regex]::Match($spoofExtensionText,$methodDeclarationPattern)
+    if (-not $methodDeclarationMatch.Success -or $methodDeclarationMatch.Groups['flags'].Value -notmatch '\bstatic\b') {
+        throw ("Final shared Spoof extension method is missing or not static: {0}->{1}()V" -f $spoofExtensionDescriptor,$methodName)
+    }
+    Add-Report "SPOOF_EXTENSION_METHOD_DECLARATION=$($methodDeclarationMatch.Value.Trim())"
+    $methodStart = -1
+    for ($i = 0; $i -lt $spoofExtensionLines.Count; $i++) {
+        if ($spoofExtensionLines[$i] -match $methodDeclarationPattern) { $methodStart = $i; break }
+    }
+    if ($methodStart -lt 0) { throw "Could not locate decoded extension method body: $methodName" }
+    for ($i = $methodStart; $i -lt $spoofExtensionLines.Count; $i++) {
+        Add-Report "SPOOF_EXTENSION_METHOD_BODY=$($spoofExtensionLines[$i])"
+        if ($spoofExtensionLines[$i].Trim() -eq '.end method') { break }
+    }
+}
+
+if ($setStreamingDataHelperRecords.Count -ne 1) {
+    throw "Final update DEX must contain exactly one patch_setStreamingData helper; found $($setStreamingDataHelperRecords.Count)."
+}
+$setStreamingDataHelperText = $setStreamingDataHelperRecords[0].Text
+foreach ($methodName in $spoofHookMethodNames) {
+    # Match the exact static opcode, exact shared extension owner and exact method
+    # signature, accepting both canonical "{}" and spaced "{ }" empty register lists.
+    $invocationPattern = '(?m)^\s*invoke-static\s+\{\s*\}\s*,\s*' +
+        [regex]::Escape($spoofExtensionDescriptor) + '->' +
+        [regex]::Escape($methodName) + '\(\)V'
+    $helperInvocationCount = [regex]::Matches($setStreamingDataHelperText,$invocationPattern).Count
+    $aggregateInvocationCount = [regex]::Matches($allUpdateSmaliText,$invocationPattern).Count
+    Add-Report "SPOOF_FINAL_DEX_CALL=$methodName HELPER_COUNT=$helperInvocationCount AGGREGATE_COUNT=$aggregateInvocationCount"
+    if ($helperInvocationCount -ne 1 -or $aggregateInvocationCount -lt 1) {
+        throw ("Final update DEX is missing the exact static call from patch_setStreamingData to {0}->{1}()V." -f $spoofExtensionDescriptor,$methodName)
+    }
+}
+Add-Report 'SPOOF_STREAM_DIAGNOSTIC_BYTECODE=VERIFIED'
+
 $optionalRuntimeHooks = @{
     # Playback speed is a parent patch. Verify all dependent extension entry points,
     # not a child selector that is never returned by the isolated top-level probe.
