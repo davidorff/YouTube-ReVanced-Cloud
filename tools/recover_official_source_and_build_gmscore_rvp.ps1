@@ -10,7 +10,8 @@ param(
     [Parameter(Mandatory=$true)][string]$DownloadsRoot,
     [Parameter(Mandatory=$true)][string]$JdkRoot,
     [Parameter(Mandatory=$true)][string]$AndroidSdkRoot,
-    [Parameter()][switch]$ValidateOnly
+    [Parameter()][switch]$ValidateOnly,
+    [Parameter()][switch]$DiagnosticsOnly
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -870,6 +871,9 @@ $relativePlayerRoutes = 'extensions/shared/library/src/main/java/app/revanced/ex
 $playerRoutesPath = Join-Path $PortRoot $relativePlayerRoutes
 $playerRoutesText = [IO.File]::ReadAllText($playerRoutesPath)
 $playerRoutesText = Replace-ExactlyOnce $playerRoutesText '"?fields=streamingData" +' '"?fields=playabilityStatus,streamingData" +' 'Include player playability status'
+$playerRoutesText = $playerRoutesText.Replace(
+    'Logger.printException(() -> "Failed to create innerTubeBody", e);',
+    'Logger.printInfo(() -> "Spoof player request-body construction failure: exception=" + e.getClass().getSimpleName());')
 Write-Utf8NoBom $playerRoutesPath $playerRoutesText
 if (-not $playerRoutesText.Contains('playabilityStatus,streamingData')) { throw 'Player playability field mask verification failed.' }
 Add-Report "SPOOF_PLAYER_ROUTES_SOURCE=$relativePlayerRoutes"
@@ -962,6 +966,21 @@ $sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
 $sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
     'Logger.printException(() -> "buildRequest failure", ex);',
     'Logger.printInfo(() -> "Spoof stream request-hook failure: exception=" + ex.getClass().getSimpleName());')
+$sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
+    'Logger.printException(() -> "blockGetWatchRequest failure", ex);',
+    'Logger.printInfo(() -> "Spoof URI rewrite failure: stage=get_watch exception=" + ex.getClass().getSimpleName());')
+$sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
+    'Logger.printException(() -> "blockGetAttRequest failure", ex);',
+    'Logger.printInfo(() -> "Spoof URI rewrite failure: stage=att_get exception=" + ex.getClass().getSimpleName());')
+$sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
+    'Logger.printException(() -> "blockInitPlaybackRequest failure", ex);',
+    'Logger.printInfo(() -> "Spoof URI rewrite failure: stage=initplayback exception=" + ex.getClass().getSimpleName());')
+$sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
+    'Logger.printException(() -> "removeVideoPlaybackPostBody failure", ex);',
+    'Logger.printInfo(() -> "Spoof POST body hook failure: exception=" + ex.getClass().getSimpleName());')
+$sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
+    'Logger.printException(() -> "appendSpoofedClient failure", ex);',
+    'Logger.printInfo(() -> "Spoof client metadata hook failure: exception=" + ex.getClass().getSimpleName());')
 Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 
 foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
@@ -1391,8 +1410,9 @@ $streamingDataRequestText = $streamingDataRequestText.Replace(
 $streamingDataRequestText = $streamingDataRequestText.Replace(
     'Logger.printDebug(() -> "video: " + videoId + " took: " + (System.currentTimeMillis() - startTime) + "ms");',
     'Logger.printDebug(() -> "Spoof stream request duration: client=" + clientType + " elapsedMs=" + (System.currentTimeMillis() - startTime));')
-$streamingDataRequestText = $streamingDataRequestText.Replace(
-    '        return "StreamingDataRequest{" + "videoId=\x27" + videoId + "\x27" + \x27}\x27;',
+$streamingDataRequestText = [regex]::Replace(
+    $streamingDataRequestText,
+    '(?m)^\s*return "StreamingDataRequest\{" \+ "videoId=.*?;',
     '        return "StreamingDataRequest";')
 
 # Add a deterministic first marker at the prefetch hook without video-specific identifiers.
@@ -1984,6 +2004,93 @@ if ([string]::IsNullOrWhiteSpace($env:ORG_GRADLE_PROJECT_githubPackagesUsername)
     throw 'Gradle GitHub Packages username/password environment properties are missing.'
 }
 Add-Report 'GITHUB_PACKAGES_EXPLICIT_ENV_CREDENTIALS=VERIFIED'
+
+if ($DiagnosticsOnly) {
+    $diagnosticStreamingText = [IO.File]::ReadAllText($streamingDataRequestPath)
+    $diagnosticSharedText = [IO.File]::ReadAllText($sharedSpoofExtensionPath)
+    $diagnosticRoutesText = [IO.File]::ReadAllText($playerRoutesPath)
+    $diagnosticLoggerText = [IO.File]::ReadAllText((Join-Path $PortRoot 'extensions/shared/library/src/main/java/app/revanced/extension/shared/Logger.java'))
+    $diagnosticBufferText = [IO.File]::ReadAllText((Join-Path $PortRoot 'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/preference/LogBufferManager.java'))
+    $diagnosticDebugPatchText = [IO.File]::ReadAllText((Join-Path $PortRoot 'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt'))
+    $diagnosticSpoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
+
+    foreach ($required in @(
+        'Spoof stream prefetch: request queued',
+        'Spoof stream request: client=',
+        'Spoof stream HTTP 200: client=',
+        'Spoof stream HTTP failure: client=',
+        'Spoof stream rejected: client=',
+        'Spoof stream accepted: client=',
+        'Spoof stream transport failure: client=',
+        'Spoof stream response parse failure: client=',
+        'Spoof stream response processing failure: client=',
+        'Spoof stream Future timeout: exception=TimeoutException',
+        'Spoof stream Future interrupted: exception=InterruptedException',
+        'Spoof stream Future failure: exception=',
+        'stage=protobuf_parse',
+        'stage=stream_validation'
+    )) {
+        if (-not $diagnosticStreamingText.Contains($required)) { throw "DiagnosticsOnly: missing safe stream marker: $required" }
+    }
+    foreach ($required in @(
+        'Spoof stream cache: miss',
+        'Spoof stream cache: hit futureCompletedBeforeWait=',
+        'Spoof stream cache: result bytes=',
+        'Spoof stream cache: result=null futureCompletedAfterWait=',
+        'Spoof stream replacement hook: reached',
+        'Spoof stream replacement: applied'
+    )) {
+        if (-not $diagnosticSharedText.Contains($required)) { throw "DiagnosticsOnly: missing cache/replacement marker: $required" }
+    }
+    foreach ($unsafe in @(
+        'readErrorBodyPreview',
+        'errorBodyPreview',
+        'getResponseMessage()',
+        'responseMessage',
+        'videoId=" + videoId',
+        'videoId: " + videoId',
+        'videoId=',
+        'Logger.printException(() -> "Ignoring request with no id: " + url)',
+        'Logger.printException(() -> "getStreamingData failure", ex)'
+    )) {
+        if ($diagnosticStreamingText.Contains($unsafe) -or $diagnosticSharedText.Contains($unsafe)) {
+            throw "DiagnosticsOnly: unsafe diagnostic text remains: $unsafe"
+        }
+    }
+    foreach ($sink in @(
+        'REVANCED_LOG_TAG_PREFIX = "revanced: "',
+        'Log.i(logTag, logText)',
+        'LogBufferManager.appendToLogBuffer(managerToastString)'
+    )) {
+        if (-not $diagnosticLoggerText.Contains($sink)) { throw "DiagnosticsOnly: Android/Buffer logger sink missing: $sink" }
+    }
+    foreach ($sink in @('exportToClipboard()','BaseSettings.DEBUG.get()','Utils.setClipboard(String.join')) {
+        if (-not $diagnosticBufferText.Contains($sink)) { throw "DiagnosticsOnly: log export implementation missing: $sink" }
+    }
+    foreach ($sink in @('revanced_debug_export_logs_to_clipboard','ExportLogToClipboardPreference')) {
+        if (-not $diagnosticDebugPatchText.Contains($sink)) { throw "DiagnosticsOnly: Debugging export preference missing: $sink" }
+    }
+    if (-not $diagnosticRoutesText.Contains('Spoof player request-body construction failure: exception=')) {
+        throw 'DiagnosticsOnly: PlayerRoutes request-body exception redaction missing.'
+    }
+    if (-not $diagnosticSpoofPatchText.Contains('logStreamingDataHook()V') -or
+        -not $diagnosticSpoofPatchText.Contains('logStreamingDataApplied()V')) {
+        throw 'DiagnosticsOnly: player replacement bytecode markers are missing.'
+    }
+
+    Add-Report 'SPOOF_DIAGNOSTICS_PRIVACY_FILTER=VERIFIED'
+    Add-Report 'SPOOF_DIAGNOSTICS_ANDROID_LOGCAT_SINK=VERIFIED'
+    Add-Report 'SPOOF_DIAGNOSTICS_REVANCED_BUFFER_SINK=VERIFIED'
+    Add-Report 'SPOOF_DIAGNOSTICS_EXPORT_TO_CLIPBOARD_ACTION=VERIFIED'
+    Add-Report 'SPOOF_STREAM_DIAGNOSTICS_PRIVACY_CHECK=PASS'
+    Add-Report 'SPOOF_DIAGNOSTICS_LOG_CAPTURE_PATH_CHECK=PASS'
+    Add-Report 'SPOOF_DIAGNOSTICS_SOURCE_ONLY_PROBE=PASS'
+    Add-Report 'APK_BUILD_PERFORMED=False'
+    [IO.File]::WriteAllLines($reportPath,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "DIAGNOSTICS_ONLY_REPORT=$reportPath"
+    Write-Host 'SPOOF_DIAGNOSTICS_SOURCE_ONLY_PROBE=PASS'
+    return
+}
 
 # Resolve the ReVanced settings plugin from its official GitHub Maven module,
 # bypassing the plugin-marker lookup that was receiving Maven Central HTTP 429.
