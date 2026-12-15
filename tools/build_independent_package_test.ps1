@@ -787,8 +787,8 @@ $requiredSpoofDiagnosticMarkers = @(
     'SocketTimeoutException',
     'stage=protobuf_parse',
     'stage=stream_validation',
-    'invoke-static { }, Lapp/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch;->logStreamingDataHook()V',
-    'invoke-static { }, Lapp/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch;->logStreamingDataApplied()V'
+    'invoke-static { }, Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->logStreamingDataHook()V',
+    'invoke-static { }, Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->logStreamingDataApplied()V'
 )
 foreach ($marker in $requiredSpoofDiagnosticMarkers) {
     if (-not $allUpdateSmaliText.Contains($marker)) {
