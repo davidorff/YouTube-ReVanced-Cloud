@@ -638,6 +638,40 @@ Add-Report 'VERTICAL_SWIPE_GESTURE_DIAGNOSTICS=VERIFIED'
 $allUpdateSmaliFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.smali' -File -Recurse)
 $allUpdateSmaliText = ($allUpdateSmaliFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
 
+if ($verifiedOptionalPatches -contains 'Enable debugging') {
+    # The isolated probe is necessary but not sufficient: verify the same four
+    # instance-only feature-flag helpers in the final, combined update APK.
+    $debugHelperMethods = @(
+        'patch_getBooleanFeatureFlag',
+        'patch_getDoubleFeatureFlag',
+        'patch_getLongFeatureFlag',
+        'patch_getStringFeatureFlag'
+    )
+    foreach ($methodName in $debugHelperMethods) {
+        $invocationPattern = '(?m)^\s*invoke-virtual/range\s+\{[^}]+\},\s+Lxig;->' + [regex]::Escape($methodName) + '\('
+        $invocationCount = [regex]::Matches($allUpdateSmaliText,$invocationPattern).Count
+        if ($invocationCount -lt 1) {
+            throw "Final update DEX is missing the Enable debugging invoke-virtual/range call to Lxig;->$methodName."
+        }
+        $declarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\('
+        $declaration = [regex]::Match($allUpdateSmaliText,$declarationPattern)
+        if (-not $declaration.Success -or $declaration.Groups['flags'].Value -match '\bstatic\b') {
+            throw "Final update DEX helper is missing or incorrectly static: Lxig;->$methodName."
+        }
+        Add-Report "ENABLE_DEBUGGING_FINAL_DEX_HELPER=$methodName INVOKE_VIRTUAL_RANGE_COUNT=$invocationCount NON_STATIC_DECLARATION=PASS"
+    }
+
+    $debuggingResourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
+    $debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+    foreach ($marker in @('revanced_debug','revanced_debug_protocolbuffer','revanced_debug_stacktrace','revanced_debug_toast_on_error')) {
+        if (-not $debuggingResourceText.Contains($marker)) {
+            throw "Final update is missing Enable debugging preference resource: $marker"
+        }
+        Add-Report "ENABLE_DEBUGGING_FINAL_SETTINGS_RESOURCE_VERIFIED=$marker"
+    }
+    Add-Report 'ENABLE_DEBUGGING_FINAL_UPDATE_DEX=VERIFIED'
+}
+
 # Independently verify the production Video Information bytecode in the final
 # same-signer update APK, not only in the intermediate source-build APK.
 $videoInformationTimeHookCount = [regex]::Matches(
