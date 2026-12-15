@@ -690,7 +690,7 @@ if ($videoInformationLengthHookCount -lt 1) {
 }
 $playbackSpeedFactoryClassFiles = @(
     $allUpdateSmaliFiles | Where-Object {
-        ([IO.File]::ReadAllText($_.FullName)) -match '(?m)^\.class\s+.*\s+Lqjf;$'
+        ([IO.File]::ReadAllText($_.FullName)) -match '(?m)^\.class\s+.*\s+Lqjf;\r?$'
     }
 )
 if ($playbackSpeedFactoryClassFiles.Count -ne 1) {
