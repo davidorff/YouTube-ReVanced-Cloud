@@ -297,15 +297,15 @@ $newVersionedClientProfiles = @'
     VISIONOS_1_02(101,
             "VISIONOS",
             "Apple",
-            "RealityDevice14,1",
+            "RealityDevice17,1",
             "visionOS",
-            "26.6.1",
+            "26.5.23O471",
             "1.02",
-            "com.google.visionosyoutube/1.02 (RealityDevice14,1; U; CPU visionOS 26_6_1 like Mac OS X; en_US) gzip",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
             false,
             true,
             true,
-            "visionOS 1.02"
+            "visionOS 1.02 (verified profile)"
     ),
     VISIONOS_1_03(101,
             "VISIONOS",
@@ -387,6 +387,7 @@ foreach ($marker in @('VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_
 Add-Report "SPOOF_CLIENT_TYPE_SOURCE=$relativeClientType"
 Add-Report "SPOOF_CLIENT_TYPE_SOURCE_SHA256=$(Get-Hash $clientTypePath)"
 Add-Report 'SPOOF_CLIENT_PROFILE_CATALOG=VISIONOS_1_06;VISIONOS_1_06_AV1;VISIONOS_1_03;VISIONOS_1_02;VISIONOS_LEGACY;ANDROID_VR_1_64_34;ANDROID_VR_1_43_32;ANDROID_CREATOR_26_10_000;ANDROID_CREATOR'
+Add-Report 'SPOOF_VISIONOS_1_02_REFERENCE_PROFILE=RealityDevice17,1;visionOS/26.5.23O471;Safari-26.0;clientId=101'
 
 # Expose all supported profiles in Settings without removing legacy choices.
 $spoofClientArraysPath = Join-Path $PortRoot $relativeSpoofClientArrays
@@ -871,11 +872,15 @@ $relativePlayerRoutes = 'extensions/shared/library/src/main/java/app/revanced/ex
 $playerRoutesPath = Join-Path $PortRoot $relativePlayerRoutes
 $playerRoutesText = [IO.File]::ReadAllText($playerRoutesPath)
 $playerRoutesText = Replace-ExactlyOnce $playerRoutesText '"?fields=streamingData" +' '"?fields=playabilityStatus,streamingData" +' 'Include player playability status'
+$playerRoutesText = Replace-ExactlyOnce $playerRoutesText 'connection.setRequestProperty("X-YouTube-Client-Name", clientType.clientName);' 'connection.setRequestProperty("X-YouTube-Client-Name", String.valueOf(clientType.id));' 'Use numeric InnerTube client ID in X-YouTube-Client-Name header'
 $playerRoutesText = $playerRoutesText.Replace(
     'Logger.printException(() -> "Failed to create innerTubeBody", e);',
     'Logger.printInfo(() -> "Spoof player request-body construction failure: exception=" + e.getClass().getSimpleName());')
 Write-Utf8NoBom $playerRoutesPath $playerRoutesText
 if (-not $playerRoutesText.Contains('playabilityStatus,streamingData')) { throw 'Player playability field mask verification failed.' }
+if (-not $playerRoutesText.Contains('X-YouTube-Client-Name", String.valueOf(clientType.id)')) { throw 'Numeric InnerTube client ID header verification failed.' }
+if ($playerRoutesText.Contains('X-YouTube-Client-Name", clientType.clientName')) { throw 'String client name is still used in numeric X-YouTube-Client-Name header.' }
+Add-Report 'SPOOF_CLIENT_HEADER_USES_NUMERIC_CLIENT_ID=VERIFIED'
 Add-Report "SPOOF_PLAYER_ROUTES_SOURCE=$relativePlayerRoutes"
 Add-Report "SPOOF_PLAYER_ROUTES_SOURCE_SHA256=$(Get-Hash $playerRoutesPath)"
 Add-Report 'SPOOF_PLAYER_PLAYABILITY_STATUS_FIELD_MASK=ENABLED'
@@ -2058,6 +2063,7 @@ if ($DiagnosticsOnly) {
     $diagnosticSharedText = [IO.File]::ReadAllText($sharedSpoofExtensionPath)
     $diagnosticRoutesText = [IO.File]::ReadAllText($playerRoutesPath)
     $diagnosticLoggerText = [IO.File]::ReadAllText((Join-Path $PortRoot 'extensions/shared/library/src/main/java/app/revanced/extension/shared/Logger.java'))
+    $diagnosticClientTypeText = [IO.File]::ReadAllText($clientTypePath)
     $diagnosticBufferText = [IO.File]::ReadAllText((Join-Path $PortRoot 'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/preference/LogBufferManager.java'))
     $diagnosticDebugPatchText = [IO.File]::ReadAllText((Join-Path $PortRoot 'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt'))
     $diagnosticSpoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
@@ -2120,6 +2126,15 @@ if ($DiagnosticsOnly) {
     }
     if (-not $diagnosticRoutesText.Contains('Spoof player request-body construction failure: exception=')) {
         throw 'DiagnosticsOnly: PlayerRoutes request-body exception redaction missing.'
+    }
+    if (-not $diagnosticRoutesText.Contains('X-YouTube-Client-Name", String.valueOf(clientType.id)') -or
+        $diagnosticRoutesText.Contains('X-YouTube-Client-Name", clientType.clientName')) {
+        throw 'DiagnosticsOnly: numeric InnerTube client ID header correction is missing or the old string header remains.'
+    }
+    if (-not $diagnosticClientTypeText.Contains('"RealityDevice17,1"') -or
+        -not $diagnosticClientTypeText.Contains('"26.5.23O471"') -or
+        -not $diagnosticClientTypeText.Contains('Version/26.0 Safari/605.1.15')) {
+        throw 'DiagnosticsOnly: reference VISIONOS 1.02 profile does not match the verified client context.'
     }
     if (-not $diagnosticSpoofPatchText.Contains('logStreamingDataHook()V') -or
         -not $diagnosticSpoofPatchText.Contains('logStreamingDataApplied()V')) {
