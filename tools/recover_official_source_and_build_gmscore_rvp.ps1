@@ -1366,8 +1366,28 @@ $streamingDataRequestText = $streamingDataRequestText.Replace(
     '                    + " status=" + responseCode);')
 $streamingDataRequestText = [regex]::Replace(
     $streamingDataRequestText,
-    '(?s)    /\*\*\s*Read at most 512 bytes from an HTTP error response.*?    \}\r?\n\r?\n(?=    @Nullable\r?\n    private static HttpURLConnection send)',
+    '(?m)^\s*String errorBodyPreview = readErrorBodyPreview\(connection\);\r?\n',
     '')
+$streamingDataRequestText = [regex]::Replace(
+    $streamingDataRequestText,
+    '(?m)^\s*\+ " message=" \+ responseMessage\r?\n',
+    '')
+$streamingDataRequestText = [regex]::Replace(
+    $streamingDataRequestText,
+    '(?m)^\s*\+ " body=" \+ errorBodyPreview\);\r?\n',
+    '')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
+    '+ responseCode + " response: " + responseMessage,',
+    '+ responseCode + " response",')
+$previewMethodStart = $streamingDataRequestText.IndexOf('    private static String readErrorBodyPreview(')
+if ($previewMethodStart -ge 0) {
+    $previewCommentStart = $streamingDataRequestText.LastIndexOf('    /**',$previewMethodStart)
+    $previewNextMethod = $streamingDataRequestText.IndexOf('    @Nullable',$previewMethodStart)
+    if ($previewCommentStart -lt 0 -or $previewNextMethod -lt 0) {
+        throw 'Could not locate exact HTTP error preview helper boundaries for removal.'
+    }
+    $streamingDataRequestText = $streamingDataRequestText.Remove($previewCommentStart,$previewNextMethod - $previewCommentStart)
+}
 $streamingDataRequestText = $streamingDataRequestText.Replace(
     '                        + " videoId: " + videoId);',
     '                        );')
