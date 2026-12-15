@@ -1334,6 +1334,9 @@ $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText 'Logge
 
 $streamingDataRequestText = $streamingDataRequestText.Replace('import java.io.ByteArrayOutputStream;' + [Environment]::NewLine, '')
 $streamingDataRequestText = $streamingDataRequestText.Replace(
+    '+ responseCode + " response: " + responseMessage,',
+    '+ responseCode + " response",')
+$streamingDataRequestText = $streamingDataRequestText.Replace(
     'String responseMessage = connection.getResponseMessage();' + [Environment]::NewLine +
     '            String errorBodyPreview = readErrorBodyPreview(connection);' + [Environment]::NewLine +
     '            Logger.printInfo(() -> "Spoof stream HTTP failure: client=" + clientType' + [Environment]::NewLine +
