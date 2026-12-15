@@ -1442,6 +1442,34 @@ if (-not $streamingDataRequestText.Contains('Spoof stream prefetch: request queu
         '    public static void fetchRequest(String videoId, Map<String, String> fetchHeaders) {' + [Environment]::NewLine +
         '        Logger.printInfo(() -> "Spoof stream prefetch: request queued");' + [Environment]::NewLine)
 }
+# Rebuild the transport failure logger after privacy sanitization so its exact safe signature
+# and marker cannot be lost by a source replacement applied to older formatting.
+$transportMethodStart = $streamingDataRequestText.IndexOf('    private static void logTransportFailure(')
+$sendMethodAnchor = '    @Nullable' + [Environment]::NewLine + '    private static HttpURLConnection send(ClientType clientType,'
+$sendMethodIndex = $streamingDataRequestText.IndexOf($sendMethodAnchor)
+if ($sendMethodIndex -lt 0) { throw 'Could not locate send() when finalizing safe transport logger.' }
+if ($transportMethodStart -ge 0 -and $transportMethodStart -lt $sendMethodIndex) {
+    $streamingDataRequestText = $streamingDataRequestText.Remove($transportMethodStart,$sendMethodIndex - $transportMethodStart)
+    $sendMethodIndex = $streamingDataRequestText.IndexOf($sendMethodAnchor)
+}
+$safeTransportMethod = @'
+    private static void logTransportFailure(ClientType clientType, String stage,
+                                            String category, Exception exception, boolean showToast) {
+        final String exceptionType = exception.getClass().getSimpleName();
+        final String causeType = exception.getCause() == null
+                ? "<none>" : exception.getCause().getClass().getSimpleName();
+        Logger.printInfo(() -> "Spoof stream transport failure: client=" + clientType
+                + " stage=" + stage
+                + " category=" + category
+                + " exception=" + exceptionType
+                + " cause=" + causeType);
+        if (showToast) {
+            Utils.showToastShort("Spoof " + category + " error (" + clientType + ")");
+        }
+    }
+
+'@
+$streamingDataRequestText = $streamingDataRequestText.Insert($sendMethodIndex,$safeTransportMethod)
 Write-Utf8NoBom $streamingDataRequestPath $streamingDataRequestText
 foreach ($marker in @('Spoof stream request: client=','Spoof stream client skipped:','Spoof stream HTTP 200: client=','Spoof stream rejected: client=','Spoof stream accepted: client=','Spoof stream result: no client produced a usable response.','Spoof stream transport failure: client=','"tls_ssl"','"dns"','"tcp_connect"','"timeout"','stage=protobuf_parse','stage=stream_validation')) {
     if (-not $streamingDataRequestText.Contains($marker)) { throw "Missing Spoof diagnostic source marker: $marker" }
