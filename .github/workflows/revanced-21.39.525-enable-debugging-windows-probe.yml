@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/revanced-21.39.525-enable-debugging-windows-probe.yml
       - tools/probe_enable_debugging.ps1
+      - tools/probe_spoof_streaming_data_dex.ps1
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
       - tools/apply_and_build_vertical_video_swipe_source.ps1
       - migration-inputs/official-revanced-extension-gradle-environment.txt
@@ -64,7 +65,8 @@ jobs:
           $scriptPaths = @(
             'tools/recover_official_source_and_build_gmscore_rvp.ps1',
             'tools/apply_and_build_vertical_video_swipe_source.ps1',
-            'tools/probe_enable_debugging.ps1'
+            'tools/probe_enable_debugging.ps1',
+            'tools/probe_spoof_streaming_data_dex.ps1'
           )
           foreach ($relative in $scriptPaths) {
             $fullPath = Join-Path $env:GITHUB_WORKSPACE $relative
@@ -261,14 +263,39 @@ jobs:
           & pwsh @arguments
           if ($LASTEXITCODE -ne 0) { throw "Enable debugging isolated probe failed: $LASTEXITCODE" }
 
-      - name: Upload isolated probe APK and reports
+      - name: Apply only Spoof Video Streams and inspect final helper DEX
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rvps = @(Get-ChildItem -LiteralPath $env:REVANCED_BASELINE_ROOT -Filter 'official-vertical-video-swipe-gmscore-*.rvp' -File)
+          if ($rvps.Count -ne 1) { throw "Expected exactly one freshly generated RVP; found $($rvps.Count)." }
+          $rvpHash = (Get-FileHash -LiteralPath $rvps[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $script = Join-Path $env:GITHUB_WORKSPACE 'tools/probe_spoof_streaming_data_dex.ps1'
+          $arguments = @(
+            '-NoLogo','-NoProfile','-File',$script,
+            '-PortRoot',(Join-Path $env:REVANCED_WORK_ROOT 'patch-source-recovery/src'),
+            '-WorkRoot',$env:REVANCED_WORK_ROOT,
+            '-DownloadsRoot',$env:REVANCED_DOWNLOADS_ROOT,
+            '-JdkRoot',$env:JAVA_HOME,
+            '-AndroidSdkRoot',$env:REVANCED_ANDROID_SDK_ROOT,
+            '-OutputRoot',$env:REVANCED_OUTPUT_ROOT,
+            '-LogRoot',$env:REVANCED_LOG_ROOT,
+            '-OriginalApkDirectory',$env:REVANCED_BASELINE_ROOT,
+            '-ExpectedRvpHash',$rvpHash
+          )
+          & pwsh @arguments
+          if ($LASTEXITCODE -ne 0) { throw "Spoof Video Streams DEX isolated probe failed: $LASTEXITCODE" }
+
+      - name: Upload isolated debugging and Spoof DEX probe APKs and reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: YouTube-21.39.525-Enable-Debugging-Windows-Probe-${{ github.run_id }}
+          name: YouTube-21.39.525-Windows-Isolated-Debugging-and-Spoof-DEX-Probes-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/ReVanced-21.39.525/output/YouTube-21.39.525-Enable-Debugging-Probe-*.apk
             ${{ runner.temp }}/ReVanced-21.39.525/output/ENABLE-DEBUGGING-PROBE-*.txt
+            ${{ runner.temp }}/ReVanced-21.39.525/output/SPOOF-DEX-PROBE-*.apk
+            ${{ runner.temp }}/ReVanced-21.39.525/output/SPOOF-DEX-PROBE-*.txt
           if-no-files-found: warn
           compression-level: 0
           retention-days: 7
