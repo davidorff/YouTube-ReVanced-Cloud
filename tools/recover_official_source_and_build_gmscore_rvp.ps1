@@ -962,6 +962,7 @@ $sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
 $sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
     'Logger.printException(() -> "buildRequest failure", ex);',
     'Logger.printInfo(() -> "Spoof stream request-hook failure: exception=" + ex.getClass().getSimpleName());')
+Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 
 foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
     if (-not $sharedSpoofExtensionText.Contains($marker)) { throw "Missing cache/hook diagnostic marker: $marker" }
@@ -2380,8 +2381,8 @@ if ($ValidateOnly) {
         }
     }
     if (-not $validatedStreamingDataRequestText.Contains('Spoof stream HTTP failure: client=') -or
-        -not $validatedStreamingDataRequestText.Contains('readErrorBodyPreview(connection)') -or
-        -not $validatedStreamingDataRequestText.Contains('total < 512') -or
+        -not $validatedStreamingDataRequestText.Contains('Spoof stream prefetch: request queued') -or
+        -not $validatedStreamingDataRequestText.Contains('Spoof stream Future timeout: exception=TimeoutException') -or
         -not $validatedStreamingDataRequestText.Contains('clientVersion=') -or
         -not $validatedStreamingDataRequestText.Contains('videoFormats == 0 || audioFormats == 0') -or
         -not $validatedStreamingDataRequestText.Contains('"tls_ssl"') -or
@@ -2403,6 +2404,17 @@ if ($ValidateOnly) {
     foreach ($marker in @('videoFormats=','audioFormats=')) {
         if (-not $validatedStreamingDataRequestText.Contains($marker)) {
             throw "ValidateOnly: accepted format metadata missing: $marker"
+        }
+    }
+    foreach ($unsafeSharedMarker in @(
+        'Logger.printDebug(() -> "Overriding video stream: " + videoId)',
+        'Logger.printDebug(() -> "Not overriding streaming data (video stream is null): " + videoId)',
+        'Logger.printException(() -> "Ignoring request with no id: " + url)',
+        'Logger.printException(() -> "getStreamingData failure", ex)',
+        'Logger.printException(() -> "buildRequest failure", ex)'
+    )) {
+        if ($validatedSharedSpoofExtensionText.Contains($unsafeSharedMarker)) {
+            throw "ValidateOnly: unsafe shared Spoof log remains: $unsafeSharedMarker"
         }
     }
     Add-Report 'SPOOF_PLAYER_PLAYABILITY_STATUS_FIELD_MASK_SOURCE_CHECK=PASS'
