@@ -776,9 +776,10 @@ $requiredSpoofDiagnosticMarkers = @(
     'Spoof stream transport failure: client=',
     'Spoof stream response parse failure: client=',
     'Spoof stream response processing failure: client=',
-    'Spoof stream Future timeout: videoId=',
-    'Spoof stream Future interrupted: videoId=',
-    'Spoof stream Future failure: videoId=',
+    'Spoof stream Future timeout: exception=TimeoutException',
+    'Spoof stream Future interrupted: exception=InterruptedException',
+    'Spoof stream Future failure: exception=',
+    'Spoof stream prefetch: request queued',
     'attemptedClients=',
     'tls_ssl',
     'UnknownHostException',
@@ -794,6 +795,10 @@ foreach ($marker in $requiredSpoofDiagnosticMarkers) {
     }
     Add-Report "SPOOF_STREAM_DIAGNOSTIC_DEX_MARKER_VERIFIED=$marker"
 }
+foreach ($unsafeMarker in @('readErrorBodyPreview','errorBodyPreview','videoId=" + videoId','videoId: " + videoId')) {
+    if ($allUpdateSmaliText.Contains($unsafeMarker)) { throw "Unsafe Spoof diagnostic text in final DEX: $unsafeMarker" }
+}
+Add-Report 'SPOOF_STREAM_DIAGNOSTIC_PRIVACY_MARKERS=VERIFIED'
 Add-Report 'SPOOF_STREAM_DIAGNOSTIC_STRING_MARKERS=VERIFIED'
 
 # Capture the actual decoded DEX instructions before evaluating the two injected
