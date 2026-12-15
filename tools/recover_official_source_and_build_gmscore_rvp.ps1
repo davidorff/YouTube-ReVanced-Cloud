@@ -384,6 +384,10 @@ Write-Utf8NoBom $clientTypePath $clientTypeText
 foreach ($marker in @('VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000')) {
     if (-not $clientTypeText.Contains($marker)) { throw "Spoof client profile missing: $marker" }
 }
+foreach ($marker in @('"RealityDevice17,1"','"26.5.23O471"','Version/26.0 Safari/605.1.15')) {
+    if (-not $clientTypeText.Contains($marker)) { throw "Verified VISIONOS 1.02 profile value missing: $marker" }
+}
+Add-Report 'SPOOF_VISIONOS_1_02_PROFILE_SOURCE_CHECK=PASS'
 Add-Report "SPOOF_CLIENT_TYPE_SOURCE=$relativeClientType"
 Add-Report "SPOOF_CLIENT_TYPE_SOURCE_SHA256=$(Get-Hash $clientTypePath)"
 Add-Report 'SPOOF_CLIENT_PROFILE_CATALOG=VISIONOS_1_06;VISIONOS_1_06_AV1;VISIONOS_1_03;VISIONOS_1_02;VISIONOS_LEGACY;ANDROID_VR_1_64_34;ANDROID_VR_1_43_32;ANDROID_CREATOR_26_10_000;ANDROID_CREATOR'
