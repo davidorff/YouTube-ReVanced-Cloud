@@ -2335,19 +2335,21 @@ if ($ValidateOnly) {
     $expectedClientEntryItems = @('Android Reel','Android Reel (no auth)','Android VR 1.43.32','Android VR 1.64.34 (DASH)','Android Creator 26.10.000','visionOS (legacy 0.1)','visionOS 1.02','visionOS 1.03 (AV1)','visionOS Experimental 1.06','visionOS Experimental 1.06 (AV1)')
     $expectedClientValueItems = @('ANDROID_REEL','ANDROID_REEL_NO_AUTH','ANDROID_VR_1_43_32','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000','VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1')
     foreach ($appId in @('shared','youtube')) {
-        $appScopePattern = '(?s)<app\s+id="' + [regex]::Escape($appId) + '"\s*>(?<appBody>.*?)</app>'
-        $appScopeMatch = [regex]::Match($spoofClientArraysText, $appScopePattern)
-        if (-not $appScopeMatch.Success) {
-            throw "ValidateOnly: Spoof client settings app scope is missing: $appId"
-        }
-        $appScopeText = $appScopeMatch.Groups['appBody'].Value
-        $clientEntriesMatch = [regex]::Match($appScopeText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entries"\s*>(.*?)</string-array>')
-        $clientValuesMatch = [regex]::Match($appScopeText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entry_values"\s*>(.*?)</string-array>')
+        $appOpenMarker = '<app id="' + $appId + '">'
+        $appStart = $spoofClientArraysText.IndexOf($appOpenMarker,[StringComparison]::Ordinal)
+        if ($appStart -lt 0) { throw "ValidateOnly: Spoof client settings app scope is missing: $appId" }
+        $appClose = $spoofClientArraysText.IndexOf('</app>',$appStart,[StringComparison]::Ordinal)
+        if ($appClose -lt 0) { throw "ValidateOnly: Spoof client settings app scope is unterminated: $appId" }
+        $appScopeText = $spoofClientArraysText.Substring($appStart,$appClose - $appStart)
+        $entriesPattern = '(?s)<string-array\b[^>]*\bname="revanced_spoof_video_streams_client_type_entries"[^>]*>(.*?)</string-array>'
+        $valuesPattern = '(?s)<string-array\b[^>]*\bname="revanced_spoof_video_streams_client_type_entry_values"[^>]*>(.*?)</string-array>'
+        $clientEntriesMatch = [regex]::Match($appScopeText,$entriesPattern)
+        $clientValuesMatch = [regex]::Match($appScopeText,$valuesPattern)
         if (-not $clientEntriesMatch.Success -or -not $clientValuesMatch.Success) {
             throw "ValidateOnly: Spoof client settings arrays are missing or malformed in app scope $appId."
         }
-        $clientEntryItems = @([regex]::Matches($clientEntriesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
-        $clientValueItems = @([regex]::Matches($clientValuesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+        $clientEntryItems = @([regex]::Matches($clientEntriesMatch.Groups[1].Value,'<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+        $clientValueItems = @([regex]::Matches($clientValuesMatch.Groups[1].Value,'<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
         if ($clientEntryItems.Count -ne $expectedClientEntryItems.Count -or $clientValueItems.Count -ne $expectedClientValueItems.Count -or $clientEntryItems.Count -ne $clientValueItems.Count) {
             throw "ValidateOnly: Spoof client settings array item counts do not match in app scope $appId."
         }
