@@ -1,0 +1,79 @@
+name: YouTube 21.39.525 - Spoof diagnostics privacy probe
+on:
+  push:
+    branches:
+      - work/revanced-spoof-diagnostics-safety-probe-20261215
+    paths:
+      - .github/workflows/revanced-21.39.525-spoof-diagnostics-privacy-probe.yml
+      - tools/recover_official_source_and_build_gmscore_rvp.ps1
+      - tools/build_independent_package_test.ps1
+      - migration-inputs/official-revanced-extension-gradle-environment.txt
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-probe:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/revanced-21.39.525-spoof-diagnostics-privacy-probe.yml
+            /tools/recover_official_source_and_build_gmscore_rvp.ps1
+            /tools/build_independent_package_test.ps1
+            /migration-inputs/official-revanced-extension-gradle-environment.txt
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          architecture: x64
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Parse source scripts and verify archive SHA-256
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($relative in @('tools/recover_official_source_and_build_gmscore_rvp.ps1','tools/build_independent_package_test.ps1')) {
+            $path = Join-Path $env:GITHUB_WORKSPACE $relative
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count) { $errors | ForEach-Object { Write-Host $_ }; throw "Parse failed: $relative" }
+            Write-Host "POWERSHELL_PARSE_PASS=$relative"
+          }
+          $archive = Join-Path $env:GITHUB_WORKSPACE 'migration-inputs/official-revanced-extension-gradle-environment.txt'
+          $expected = '4236d7cc6c0987f4fb70fbafdf411bfb3b9f5698d73794ca7898779299530cd0'
+          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "Source archive hash mismatch: $actual" }
+      - name: Restore pinned source and run ValidateOnly (no APK output)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'spoof-diagnostics-privacy'
+          $work = Join-Path $root 'work'; $logs = Join-Path $root 'logs'; $backup = Join-Path $root 'backup'
+          $output = Join-Path $root 'output'; $downloads = Join-Path $root 'downloads'; $keys = Join-Path $root 'keys'
+          foreach ($path in @($work,$logs,$backup,$output,$downloads,$keys)) { New-Item -ItemType Directory -Force -Path $path | Out-Null }
+          $dummyKey = Join-Path $keys 'validate-only-placeholder'
+          [IO.File]::WriteAllText($dummyKey,'NOT USED')
+          $sdk = $env:ANDROID_HOME
+          if ([string]::IsNullOrWhiteSpace($sdk)) { $sdk = $env:ANDROID_SDK_ROOT }
+          if ([string]::IsNullOrWhiteSpace($sdk)) { throw 'Android SDK unavailable.' }
+          & pwsh -NoLogo -NoProfile -File (Join-Path $env:GITHUB_WORKSPACE 'tools/recover_official_source_and_build_gmscore_rvp.ps1') -WorkRoot $work -LogRoot $logs -BackupRoot $backup -OutputRoot $output -RepositoryRoot $env:GITHUB_WORKSPACE -BaselineArchivePath (Join-Path $env:GITHUB_WORKSPACE 'migration-inputs/official-revanced-extension-gradle-environment.txt') -SigningKeyPath $dummyKey -DownloadsRoot $downloads -JdkRoot $env:JAVA_HOME -AndroidSdkRoot $sdk -ValidateOnly
+          if ($LASTEXITCODE -ne 0) { throw "ValidateOnly failed: $LASTEXITCODE" }
+          $reports = @(Get-ChildItem $output -Filter 'GMSCORE-SOURCE-RECOVERY-BUILD-*.txt' -File)
+          if ($reports.Count -ne 1) { throw "Expected one validation report, found $($reports.Count)." }
+          $report = [IO.File]::ReadAllText($reports[0].FullName)
+          foreach ($marker in @('SPOOF_STREAM_DIAGNOSTICS_PRIVACY_CHECK=PASS','SPOOF_DIAGNOSTICS_LOG_CAPTURE_PATH_CHECK=PASS','SPOOF_DIAGNOSTICS_ANDROID_LOGCAT_SINK=VERIFIED','SPOOF_DIAGNOSTICS_REVANCED_BUFFER_SINK=VERIFIED','SPOOF_DIAGNOSTICS_EXPORT_TO_CLIPBOARD_ACTION=VERIFIED')) {
+            if (-not $report.Contains($marker)) { throw "Missing validation marker: $marker" }
+            Write-Host $marker
+          }
+          Write-Host 'SPOOF_DIAGNOSTICS_SOURCE_ONLY_PROBE=PASS'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: revanced-21.39.525-spoof-diagnostics-privacy-probe
+          path: ${{ runner.temp }}/spoof-diagnostics-privacy/output/GMSCORE-SOURCE-RECOVERY-BUILD-*.txt
+          if-no-files-found: error
+          retention-days: 14
