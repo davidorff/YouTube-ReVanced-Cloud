@@ -21,25 +21,25 @@
     "policy": "Use pinned official source first; do not import Anddea, Morphe or RVX patches."
   },
   "current_baseline": {
-    "branch": "work/revanced-full-catalog-debugging-spoof-diagnostics-20261215",
-    "head": "54294d875d11091b1cb374bfeb964281055fa652",
-    "actions_run_number": 117,
-    "actions_run_id": "49515486981",
-    "apk_version_code": "1561299953",
-    "apk_sha256": "28daf03391f657fee3c209928b58f7a02727b26cd4da1ae4611fa4d0efb7c167",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-4fc955288a9c8b5eae30",
+    "branch": "work/revanced-client-header-visionos-profile-probe-20261216",
+    "head": "8ecd5f3facbfb0fcb82049ccc0513cf7d4802745",
+    "actions_run_number": 118,
+    "actions_run_id": "49699962699",
+    "apk_version_code": "1561299954",
+    "apk_sha256": "f40ade9ca4361a421870398208ae1782df97bf186c3a5d4a93c4a1abcf27a8d1",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-7930b03df1558d64e0f7",
     "build_result": "success",
-    "device_playback_result": "user_confirmed_2026-12-15: ordinary video playback still fails with Spoof enabled; Enable debugging UI was the only visibly new option in first install test",
+    "device_playback_result": "user_confirmed_2026-12-16: feed-preview playback state determines full-player startup; when preview is playing before tap, full video plays; when preview is stopped/not played, tapping opens a player that remains loading. Latest log shows initial Spoof stream cache misses before the prefetch request is registered, followed by later accepted responses and successful replacement hooks for some of the same test sequence. Actual media segment loading/decoder start is not logged.",
     "feature_scope_note": "Run #117 is the current installed same-signer baseline. Latest follow-up diagnostics established Spoof HTTP 200, response parse/format acceptance and replacement for selected videos, but media-loader/decoder outcome remains unobserved."
   },
   "update_version_policy": {
-    "current_highest_daily_use_version_code": "1561299953",
-    "minimum_next_update_version_code": "1561299954",
-    "minimum_installed_version_code_for_builder": "1561299953",
-    "previous_full_feature_update_version_code": "1561299953",
+    "current_highest_daily_use_version_code": "1561299954",
+    "minimum_next_update_version_code": "1561299955",
+    "minimum_installed_version_code_for_builder": "1561299954",
+    "previous_full_feature_update_version_code": "1561299954",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299953"
+    "current_highest_built_candidate_version_code": "1561299954"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
@@ -884,5 +884,19 @@
     "apk_static_verification": "The build script now requires the actual logStreamingDataHook and logStreamingDataApplied invoke-static call sites in decoded APK DEX, not only the log strings.",
     "media_loading_gap": "Actual Cronet/ExoPlayer media network request and decoder start are not yet instrumented; if Protobuf assignment succeeds but playback still fails, inspect the media-loading stage next.",
     "runtime_evidence": "No device Logcat from versionCode 1561299952 or a new build has been analyzed in this work branch."
+  },
+  "latest_device_test": {
+    "date": "2026-12-16",
+    "build": "Run #118 / versionCode 1561299954",
+    "log_url": "https://1drv.ms/t/c/feed0713c8b3185b/IQAB6fC60sz4SoccjLp_dwYtAfSftv3a0ABSuhgReNGiaQM?e=3kQ4Iy",
+    "observed_spoof_client": "VISIONOS_1_03",
+    "player_response_requests": 7,
+    "http_200_responses": 7,
+    "accepted_stream_responses": 7,
+    "cache_hit_replacement_hooks": 7,
+    "cache_miss_replacement_hooks": 2,
+    "replacement_applied_count": 7,
+    "media_segment_or_decoder_evidence": "not present",
+    "finding": "A replacement hook can run before StreamingDataRequest is registered. Existing getStreamingData returns null immediately on absent cache entry. Registration wait fix is the next test candidate; it must not block the main thread."
   }
 }
