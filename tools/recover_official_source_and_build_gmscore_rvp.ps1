@@ -226,6 +226,7 @@ $relativeOpenLinksExternally = 'patches/src/main/kotlin/app/revanced/patches/you
 $relativeLoopVideo = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/loopvideo/LoopVideoPatch.kt'
 $relativeSanitizeSharingLinks = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/privacy/SanitizeSharingLinksPatch.kt'
 $relativeClientType = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/ClientType.java'
+$relativeSpoofSideEffectsPreference = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/SpoofVideoStreamsSideEffectsPreference.java'
 $relativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
 $portManagedTargets = @(
     $relativeAlternativeThumbnails,
@@ -245,6 +246,7 @@ $portManagedTargets = @(
     $relativeLoopVideo,
     $relativeSanitizeSharingLinks,
     $relativeClientType,
+    $relativeSpoofSideEffectsPreference,
     $relativeSpoofClientArrays,
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
@@ -388,6 +390,24 @@ foreach ($marker in @('"RealityDevice17,1"','"26.5.23O471"','Version/26.0 Safari
     if (-not $clientTypeText.Contains($marker)) { throw "Verified VISIONOS 1.02 profile value missing: $marker" }
 }
 Add-Report 'SPOOF_VISIONOS_1_02_PROFILE_SOURCE_CHECK=PASS'
+
+# Keep the settings explanation switch synchronized with the new versioned
+# ClientType enum entries. The previous default branch logged a false
+# "Unknown client" error for every newly added visionOS profile.
+$spoofSideEffectsPath = Join-Path $PortRoot $relativeSpoofSideEffectsPreference
+$spoofSideEffectsText = [IO.File]::ReadAllText($spoofSideEffectsPath)
+$oldVisionOsSideEffects = @'
+            case VISIONOS -> summary = str("revanced_spoof_video_streams_about_experimental")
+'@
+$newVisionOsSideEffects = @'
+            case VISIONOS, VISIONOS_1_02, VISIONOS_1_03, VISIONOS_1_06, VISIONOS_1_06_AV1 -> summary = str("revanced_spoof_video_streams_about_experimental")
+'@
+$spoofSideEffectsText = Replace-ExactlyOnce $spoofSideEffectsText $oldVisionOsSideEffects $newVisionOsSideEffects 'Handle versioned visionOS client settings explanation'
+Write-Utf8NoBom $spoofSideEffectsPath $spoofSideEffectsText
+if (-not $spoofSideEffectsText.Contains('case VISIONOS, VISIONOS_1_02, VISIONOS_1_03, VISIONOS_1_06, VISIONOS_1_06_AV1 ->')) {
+    throw 'Versioned visionOS side-effects preference switch verification failed.'
+}
+Add-Report 'SPOOF_VERSIONED_CLIENT_SIDE_EFFECTS_PREFERENCE=VERIFIED'
 Add-Report "SPOOF_CLIENT_TYPE_SOURCE=$relativeClientType"
 Add-Report "SPOOF_CLIENT_TYPE_SOURCE_SHA256=$(Get-Hash $clientTypePath)"
 Add-Report 'SPOOF_CLIENT_PROFILE_CATALOG=VISIONOS_1_06;VISIONOS_1_06_AV1;VISIONOS_1_03;VISIONOS_1_02;VISIONOS_LEGACY;ANDROID_VR_1_64_34;ANDROID_VR_1_43_32;ANDROID_CREATOR_26_10_000;ANDROID_CREATOR'
@@ -1008,13 +1028,52 @@ $sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
 $sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
     'Logger.printException(() -> "appendSpoofedClient failure", ex);',
     'Logger.printInfo(() -> "Spoof client metadata hook failure: exception=" + ex.getClass().getSimpleName());')
+
+# Record whether the actual Cronet request-builder call reaches fetchStreams,
+# and which safe branch is taken. Never write the full URL, video ID or headers.
+$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+    public static void fetchStreams(String url, Map<String, String> requestHeaders) {
+'@ @'
+    public static void fetchStreams(String url, Map<String, String> requestHeaders) {
+        Logger.printInfo(() -> "Spoof stream fetch hook: entered");
+'@ 'Instrument Spoof fetchStreams hook entry'
+$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+                if (path == null || !path.contains("player")) {
+                    return;
+                }
+'@ @'
+                if (path == null || !path.contains("player")) {
+                    Logger.printInfo(() -> "Spoof stream fetch hook: skipped endpoint=non_player");
+                    return;
+                }
+'@ 'Log non-player Spoof request hook path'
+$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+                if (path.contains("get_drm_license") || path.contains("heartbeat")
+                        || path.contains("refresh") || path.contains("ad_break")) {
+                    Logger.printDebug(() -> "Ignoring path: " + path);
+                    return;
+                }
+'@ @'
+                if (path.contains("get_drm_license") || path.contains("heartbeat")
+                        || path.contains("refresh") || path.contains("ad_break")) {
+                    Logger.printInfo(() -> "Spoof stream fetch hook: skipped endpoint=excluded_player_subroute");
+                    return;
+                }
+'@ 'Log excluded Spoof player subroutes'
+$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+                StreamingDataRequest.fetchRequest(id, requestHeaders);
+'@ @'
+                Logger.printInfo(() -> "Spoof stream fetch hook: player_endpoint=true video_id_present=true");
+                StreamingDataRequest.fetchRequest(id, requestHeaders);
+'@ 'Log valid Spoof player request before cache registration'
 Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 
-foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
+foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true','Spoof stream prefetch skipped: missing video identifier','Spoof stream request-hook failure: exception=','Spoof stream cache: miss','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
     if (-not $sharedSpoofExtensionText.Contains($marker)) { throw "Missing cache/hook diagnostic marker: $marker" }
 }
 Add-Report 'SPOOF_STREAM_CACHE_HOOK_SOURCE_CHECK=PASS'
 Add-Report 'SPOOF_STREAM_CACHE_WAIT_DIAGNOSTICS=VERIFIED'
+Add-Report 'SPOOF_STREAM_PREFETCH_HOOK_DIAGNOSTICS=VERIFIED'
 if (-not $sharedSpoofExtensionText.Contains('MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 5_000L') -or
     -not $sharedSpoofExtensionText.Contains('mainThread=" + requestLookupOnMainThread')) {
     throw 'Bounded cache-miss registration wait source verification failed.'
@@ -2473,7 +2532,7 @@ $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=a
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_BEGIN'
 Add-Report $sourceStatus
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_END'
-foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeAlternativeThumbnails,$relativePlaybackSpeedGroupPatch,$relativeLithoFilterPatch,$relativePlayerRoutes,$relativeSharedSpoofExtension,$relativeStreamingDataRequest,$relativeYoutubeSpoofExtension,$relativeVideoIdFingerprints)) {
+foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofSideEffectsPreference,$relativeSpoofPatch,$relativeAlternativeThumbnails,$relativePlaybackSpeedGroupPatch,$relativeLithoFilterPatch,$relativePlayerRoutes,$relativeSharedSpoofExtension,$relativeStreamingDataRequest,$relativeYoutubeSpoofExtension,$relativeVideoIdFingerprints)) {
     if (-not $sourceStatus.Contains($relative.Replace('\','/'))) {
         throw "Expected restored/ported source file is not dirty in isolated worktree: $relative"
     }
@@ -2565,6 +2624,15 @@ if ($ValidateOnly) {
     if (-not $validatedSharedSpoofExtensionText.Contains('preferredClient = ClientType.VISIONOS_1_06;')) {
         throw 'ValidateOnly: shared Spoof preferred-client default is not VISIONOS 1.06.'
     }
+    $validatedSpoofSideEffectsText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeSpoofSideEffectsPreference))
+    if (-not $validatedSpoofSideEffectsText.Contains('case VISIONOS, VISIONOS_1_02, VISIONOS_1_03, VISIONOS_1_06, VISIONOS_1_06_AV1 ->')) {
+        throw 'ValidateOnly: versioned visionOS side-effects preference switch is incomplete.'
+    }
+    Add-Report 'SPOOF_VERSIONED_CLIENT_SIDE_EFFECTS_PREFERENCE_SOURCE_CHECK=PASS'
+    foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true')) {
+        if (-not $validatedSharedSpoofExtensionText.Contains($marker)) { throw "ValidateOnly: runtime prefetch-hook diagnostic missing: $marker" }
+    }
+    Add-Report 'SPOOF_STREAM_PREFETCH_HOOK_RUNTIME_DIAGNOSTICS_SOURCE_CHECK=PASS'
     $clientOrderPattern = '(?s)List<ClientType>\s+availableClients\s*=\s*new ArrayList<>\(List\.of\((?<profiles>.*?)\)\);\s*if\s*\(!Settings\.SPOOF_VIDEO_STREAMS_AV1\.get\(\)\s*\|\|\s*Settings\.FORCE_AVC_CODEC\.get\(\)\)\s*\{(?<av1Gate>.*?)\}'
     $clientOrderMatch = [regex]::Match($validatedYoutubeSpoofExtensionText, $clientOrderPattern)
     if (-not $clientOrderMatch.Success) {
