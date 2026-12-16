@@ -21,25 +21,25 @@
     "policy": "Use pinned official source first; do not import Anddea, Morphe or RVX patches."
   },
   "current_baseline": {
-    "branch": "work/revanced-video-information-dex-injection-gate-20261214",
-    "head": "693a837ea3c94100e18031ccf942f2f67083c128",
-    "actions_run_number": 102,
-    "actions_run_id": "49254745196",
-    "apk_version_code": "1561299951",
-    "apk_sha256": "b8e34950242ac2bced60bac83158000d01913026cf1518359ff8899e555a9cc9",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-862e1873f5066be929a2",
+    "branch": "work/revanced-full-catalog-debugging-spoof-diagnostics-20261215",
+    "head": "54294d875d11091b1cb374bfeb964281055fa652",
+    "actions_run_number": 117,
+    "actions_run_id": "49515486981",
+    "apk_version_code": "1561299953",
+    "apk_sha256": "28daf03391f657fee3c209928b58f7a02727b26cd4da1ae4611fa4d0efb7c167",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-4fc955288a9c8b5eae30",
     "build_result": "success",
-    "device_playback_result": "user_confirmed_2026-12-14: ordinary videos play with Spoof Video Streams OFF; fail or remain loading with Spoof ON; exact failure stage still unisolated",
-    "feature_scope_note": "Run #102 created the signed 1561299951 update candidate. CI passed static/package checks. The user's device test then isolated the regression to the Spoof-enabled playback path."
+    "device_playback_result": "user_confirmed_2026-12-15: ordinary video playback still fails with Spoof enabled; Enable debugging UI was the only visibly new option in first install test",
+    "feature_scope_note": "Run #117 is the current installed same-signer baseline. Latest follow-up diagnostics established Spoof HTTP 200, response parse/format acceptance and replacement for selected videos, but media-loader/decoder outcome remains unobserved."
   },
   "update_version_policy": {
-    "current_highest_daily_use_version_code": "1561299949",
-    "minimum_next_update_version_code": "1561299953",
-    "minimum_installed_version_code_for_builder": "1561299949",
-    "previous_full_feature_update_version_code": "1561299952",
+    "current_highest_daily_use_version_code": "1561299953",
+    "minimum_next_update_version_code": "1561299954",
+    "minimum_installed_version_code_for_builder": "1561299953",
+    "previous_full_feature_update_version_code": "1561299953",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299952"
+    "current_highest_built_candidate_version_code": "1561299953"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
@@ -524,7 +524,7 @@
     "resources": "all referenced resources and preference keys resolve",
     "package_identity": "app.revanced.android.youtube",
     "signing": "certificate matches established update identity",
-    "update": "versionCode >= 1561299951; in-place update only; app data retained",
+    "update": "versionCode >= 1561299954; in-place update only; app data retained",
     "runtime": "each feature verified on a real device",
     "playback": "ordinary videos across multiple IDs; fetch success alone is insufficient",
     "release": "CI/static build success is not real-device runtime certification"
