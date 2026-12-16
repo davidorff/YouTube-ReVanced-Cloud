@@ -28,9 +28,9 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299955'
+$MinimumInstalledVersionCode = '1561299956'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299955'
+$PreviousFullFeatureUpdateVersionCode = '1561299956'
 $DiagnosticNoSpoofVersionCode = '1561299946'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
@@ -42,7 +42,7 @@ if (-not (Test-Path -LiteralPath $FeatureProfilePath -PathType Leaf)) { throw "R
 try { $FeatureProfile = Get-Content -LiteralPath $FeatureProfilePath -Raw | ConvertFrom-Json -ErrorAction Stop } catch { throw "Could not parse reusable feature profile: $($_.Exception.Message)" }
 if ($FeatureProfile.schema_version -ne 1 -or $FeatureProfile.target.youtube_version -ne $ExpectedVersionName -or $FeatureProfile.target.stock_version_code -ne $ExpectedVersionCode -or $FeatureProfile.target.stock_apk_sha256 -ne $StockHash -or $FeatureProfile.target.revanced_package -ne $ExpectedPackage) { throw 'Reusable feature profile does not match the pinned YouTube 21.39.525 target identity.' }
 $excludedProbeSelectors = @('Remove background playback restrictions','Loop video','Bypass URL redirects')
-if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299956') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
+if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299957') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
 $optionalPatchCandidates = @($FeatureProfile.isolated_probe_groups | ForEach-Object { [string]$_.selector })
 $allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme','Announcements','Pause on audio interrupt','Enable debugging','Spoof device dimensions','Check watch history domain name resolution','Open links externally','Sanitize sharing links')
 if ($optionalPatchCandidates.Count -ne 11 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 11) { throw 'Feature profile must declare exactly eleven isolated probes: four existing video groups plus seven Miscellaneous groups, including the authorized Enable debugging port attempt.' }
@@ -788,6 +788,7 @@ $requiredSpoofDiagnosticMarkers = @(
     'Spoof stream fetch hook: skipped endpoint=non_player',
     'Spoof stream fetch hook: skipped endpoint=excluded_player_subroute',
     'Spoof stream fetch hook: player_endpoint=true video_id_present=true',
+    'Spoof stream initplayback route: native URL preserved',
     'Spoof stream prefetch skipped: missing video identifier',
     'Spoof stream request-hook failure: exception=',
     'attemptedClients=',
