@@ -984,6 +984,16 @@ if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
                     if (!requestLookupOnMainThread) {
                         Logger.printInfo(() -> "Spoof stream cache: fallback prefetch queued");
                         StreamingDataRequest.fetchRequest(videoId, Collections.emptyMap());
+                        StreamingDataRequest fallbackRequest = StreamingDataRequest.getRequestForVideoId(videoId);
+                        if (fallbackRequest != null) {
+                            Logger.printInfo(() -> "Spoof stream cache: fallback request waiting");
+                            final byte[] fallbackStream = fallbackRequest.getStream();
+                            if (fallbackStream != null) {
+                                Logger.printInfo(() -> "Spoof stream cache: fallback result bytes=" + fallbackStream.length);
+                                return fallbackStream;
+                            }
+                            Logger.printInfo(() -> "Spoof stream cache: fallback returned no usable response");
+                        }
                         return null;
                     }
                 } else {
@@ -1108,7 +1118,7 @@ $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
 '@ 'Log valid Spoof player request before cache registration'
 Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 
-foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true','Spoof stream prefetch skipped: missing video identifier','Spoof stream request-hook failure: exception=','Spoof stream cache: miss','Spoof stream cache: fallback prefetch queued','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
+foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true','Spoof stream prefetch skipped: missing video identifier','Spoof stream request-hook failure: exception=','Spoof stream cache: miss','Spoof stream cache: fallback prefetch queued','Spoof stream cache: fallback request waiting','Spoof stream cache: fallback result bytes=','Spoof stream cache: fallback returned no usable response','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
     if (-not $sharedSpoofExtensionText.Contains($marker)) { throw "Missing cache/hook diagnostic marker: $marker" }
 }
 Add-Report 'SPOOF_STREAM_CACHE_HOOK_SOURCE_CHECK=PASS'
@@ -1117,6 +1127,9 @@ Add-Report 'SPOOF_STREAM_PREFETCH_HOOK_DIAGNOSTICS=VERIFIED'
 if (-not $sharedSpoofExtensionText.Contains('MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 1_000L') -or
     -not $sharedSpoofExtensionText.Contains('Collections.emptyMap()') -or
     -not $sharedSpoofExtensionText.Contains('Spoof stream cache: fallback prefetch queued') -or
+    -not $sharedSpoofExtensionText.Contains('Spoof stream cache: fallback request waiting') -or
+    -not $sharedSpoofExtensionText.Contains('Spoof stream cache: fallback result bytes=') -or
+    -not $sharedSpoofExtensionText.Contains('StreamingDataRequest fallbackRequest = StreamingDataRequest.getRequestForVideoId(videoId);') -or
     -not $sharedSpoofExtensionText.Contains('mainThread=" + requestLookupOnMainThread')) {
     throw 'Bounded cache-miss registration wait source verification failed.'
 }
@@ -2708,7 +2721,7 @@ if ($ValidateOnly) {
         -not $validatedStreamingDataRequestText.Contains('stage=protobuf_parse')) {
         throw 'ValidateOnly: profile diagnostics, categorized transport failures, or complete audio/video validation are missing.'
     }
-    foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: fallback prefetch queued','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
+    foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: fallback prefetch queued','Spoof stream cache: fallback request waiting','Spoof stream cache: fallback result bytes=','Spoof stream cache: fallback returned no usable response','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
         if (-not $validatedSharedSpoofExtensionText.Contains($marker)) {
             throw "ValidateOnly: spoof stream cache/hook diagnostic missing: $marker"
         }
