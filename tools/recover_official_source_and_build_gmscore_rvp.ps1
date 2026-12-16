@@ -905,6 +905,9 @@ Add-Report 'SPOOF_SHARED_PREFERRED_CLIENT_DEFAULT=VISIONOS_1_06'
 # Instrument cache lookup, asynchronous completion and returned replacement bytes.
 if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
     $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+                StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);
+                if (request != null) {
+'@ @'
                 final long requestWaitStartedAt = System.currentTimeMillis();
                 final boolean requestLookupOnMainThread = Utils.isCurrentlyOnMainThread();
                 StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);
@@ -926,15 +929,7 @@ if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
                     final boolean completedBeforeWait = request.fetchCompleted();
                     Logger.printInfo(() -> "Spoof stream cache: hit futureCompletedBeforeWait=" + completedBeforeWait
                             + " requestWaitMs=" + requestLookupWaitMs);
-'@ @'
-                final long waitStartedAt = System.currentTimeMillis();
-                StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);
-                if (request == null) {
-                    Logger.printInfo(() -> "Spoof stream cache: miss");
-                } else {
-                    final boolean completedBeforeWait = request.fetchCompleted();
-                    Logger.printInfo(() -> "Spoof stream cache: hit futureCompletedBeforeWait=" + completedBeforeWait);
-'@ 'Instrument spoof streaming cache hit/miss'
+'@ 'Instrument spoof streaming cache hit/miss with bounded request-registration wait'
 
     $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
                     if (BaseSettings.DEBUG.get() && !request.fetchCompleted() && Utils.isCurrentlyOnMainThread()) {
