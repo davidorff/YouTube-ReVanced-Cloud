@@ -935,7 +935,7 @@ if (-not $registrationWaitMethodMatch.Success) {
 $registrationWaitMethodText = $registrationWaitMethodMatch.Value
 $registrationLookupCount = [regex]::Matches($registrationWaitMethodText,'->getRequestForVideoId\(').Count
 $registrationSleepCount = [regex]::Matches($registrationWaitMethodText,'->sleep\(J\)V').Count
-$registrationTimeoutConstant = [regex]::IsMatch($registrationWaitMethodText,'(?m)^\s*const-wide(?:/16|/32)?\s+[vp]\d+,\s+0x1388\s*$')
+$registrationTimeoutConstant = [regex]::IsMatch($registrationWaitMethodText,'(?m)^\s*const-wide(?:/16|/32)?\s+[vp]\d+,\s+0x3e8\s*$')
 $registrationPollConstant = [regex]::IsMatch($registrationWaitMethodText,'(?m)^\s*const-wide(?:/16|/32)?\s+[vp]\d+,\s+0x19\s*$')
 $registrationMainThreadGuard = $registrationWaitMethodText.Contains('isCurrentlyOnMainThread()Z')
 if ($registrationLookupCount -lt 2) {
@@ -944,10 +944,10 @@ if ($registrationLookupCount -lt 2) {
 if ($registrationSleepCount -ne 1 -or -not $registrationPollConstant) {
     throw 'Final DEX cache wait is missing its single 25ms Thread.sleep(J) poll.'
 }
-if (-not $registrationTimeoutConstant) { throw 'Final DEX cache wait is missing the 5000ms timeout constant.' }
+if (-not $registrationTimeoutConstant) { throw 'Final DEX cache wait is missing the 1000ms timeout constant.' }
 if (-not $registrationMainThreadGuard) { throw 'Final DEX cache wait is missing the main-thread exclusion check.' }
 Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_FINAL_DEX_METHOD=VERIFIED'
-Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_TIMEOUT_5000MS_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_TIMEOUT_1000MS_FINAL_DEX=VERIFIED'
 Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_POLL_25MS_FINAL_DEX=VERIFIED'
 Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_REGISTRY_RECHECK_FINAL_DEX=VERIFIED'
 Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_MAIN_THREAD_GUARD_FINAL_DEX=VERIFIED'
