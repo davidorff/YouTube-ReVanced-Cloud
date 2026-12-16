@@ -36,6 +36,7 @@ $RelativeAccountCredentials = 'patches/src/main/kotlin/app/revanced/patches/yout
 $RelativeSharedSpoofFingerprints = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/Fingerprints.kt'
 $RelativeSharedSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
 $RelativeClientType = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/ClientType.java'
+$RelativeSpoofSideEffectsPreference = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/SpoofVideoStreamsSideEffectsPreference.java'
 $RelativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
 $RelativeVideoIdFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/videoid/Fingerprints.kt'
 $RelativeVideoInformationPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt'
@@ -204,7 +205,7 @@ try {
     }
 
     $expectedUserPaths = @($RelativeAutoCaptions, $RelativeFingerprints, $RelativeSettingsPatch)
-    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt','patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt',$RelativeSharedSpoofPatch,$RelativeClientType,$RelativeSpoofClientArrays,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,$RelativeVideoInformationFingerprints,$RelativePlayerControlsPatch,$RelativeAnnouncementsPatch,$RelativePauseOnAudioInterruptPatch,$RelativeSpoofDeviceDimensionsPatch,$RelativeCheckWatchDnsPatch,$RelativeOpenLinksExternallyPatch,$RelativeSanitizeSharingLinksPatch,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
+    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt','patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt',$RelativeSharedSpoofPatch,$RelativeClientType,$RelativeSpoofSideEffectsPreference,$RelativeSpoofClientArrays,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,$RelativeVideoInformationFingerprints,$RelativePlayerControlsPatch,$RelativeAnnouncementsPatch,$RelativePauseOnAudioInterruptPatch,$RelativeSpoofDeviceDimensionsPatch,$RelativeCheckWatchDnsPatch,$RelativeOpenLinksExternallyPatch,$RelativeSanitizeSharingLinksPatch,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
     $statusPaths = @()
     foreach ($entry in $statusLines) {
         if ($entry.Length -lt 4) { throw "Unexpected git status entry: $entry" }
@@ -244,6 +245,16 @@ try {
     if ($RelativeClientType -notin $statusPaths) {
         throw 'Versioned Spoof ClientType source modification is missing.'
     }
+    if ($RelativeSpoofSideEffectsPreference -notin $statusPaths) {
+        throw 'Versioned Spoof side-effects preference source modification is missing.'
+    }
+    $spoofSideEffectsSourcePath = Join-Path $PortRoot $RelativeSpoofSideEffectsPreference
+    $spoofSideEffectsSourceText = [IO.File]::ReadAllText($spoofSideEffectsSourcePath)
+    if (-not $spoofSideEffectsSourceText.Contains('case VISIONOS, VISIONOS_1_02, VISIONOS_1_06 ->') -or
+        -not $spoofSideEffectsSourceText.Contains('case VISIONOS_1_03, VISIONOS_1_06_AV1 ->')) {
+        throw 'Versioned Spoof side-effects preference cases are missing or incomplete.'
+    }
+    Write-Log 'SPOOF_VERSIONED_CLIENT_SIDE_EFFECTS_PREFERENCE_VERIFIED=True'
     $clientTypeSourcePath = Join-Path $PortRoot $RelativeClientType
     $clientTypeSourceText = [IO.File]::ReadAllText($clientTypeSourcePath)
     foreach ($profileName in @('VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000')) {
