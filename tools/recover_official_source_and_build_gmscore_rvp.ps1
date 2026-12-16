@@ -892,6 +892,9 @@ Add-Report 'SPOOF_PLAYER_PLAYABILITY_STATUS_FIELD_MASK=ENABLED'
 $relativeSharedSpoofExtension = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java'
 $sharedSpoofExtensionPath = Join-Path $PortRoot $relativeSharedSpoofExtension
 $sharedSpoofExtensionText = [IO.File]::ReadAllText($sharedSpoofExtensionPath)
+$oldRequestRegistrationWaitConstant = 'private static final boolean SPOOF_STREAMING_DATA = BaseSettings.SPOOF_VIDEO_STREAMS.get();'
+$newRequestRegistrationWaitConstant = $oldRequestRegistrationWaitConstant + [Environment]::NewLine + '    private static final long MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 5_000L;'
+$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldRequestRegistrationWaitConstant $newRequestRegistrationWaitConstant 'Add bounded stream request registration wait'
 $oldSharedSpoofDefault = 'private static volatile ClientType preferredClient = ClientType.ANDROID_REEL_NO_AUTH;'
 $newSharedSpoofDefault = 'private static volatile ClientType preferredClient = ClientType.VISIONOS_1_06;'
 $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldSharedSpoofDefault $newSharedSpoofDefault 'Set shared Spoof preferred-client fallback'
@@ -902,8 +905,27 @@ Add-Report 'SPOOF_SHARED_PREFERRED_CLIENT_DEFAULT=VISIONOS_1_06'
 # Instrument cache lookup, asynchronous completion and returned replacement bytes.
 if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
     $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+                final long requestWaitStartedAt = System.currentTimeMillis();
+                final boolean requestLookupOnMainThread = Utils.isCurrentlyOnMainThread();
                 StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);
-                if (request != null) {
+                while (request == null && !requestLookupOnMainThread
+                        && System.currentTimeMillis() - requestWaitStartedAt < MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION) {
+                    try {
+                        Thread.sleep(25);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                    request = StreamingDataRequest.getRequestForVideoId(videoId);
+                }
+                final long requestLookupWaitMs = System.currentTimeMillis() - requestWaitStartedAt;
+                if (request == null) {
+                    Logger.printInfo(() -> "Spoof stream cache: miss requestWaitMs=" + requestLookupWaitMs
+                            + " mainThread=" + requestLookupOnMainThread);
+                } else {
+                    final boolean completedBeforeWait = request.fetchCompleted();
+                    Logger.printInfo(() -> "Spoof stream cache: hit futureCompletedBeforeWait=" + completedBeforeWait
+                            + " requestWaitMs=" + requestLookupWaitMs);
 '@ @'
                 final long waitStartedAt = System.currentTimeMillis();
                 StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);
@@ -997,6 +1019,13 @@ foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: hit future
 }
 Add-Report 'SPOOF_STREAM_CACHE_HOOK_SOURCE_CHECK=PASS'
 Add-Report 'SPOOF_STREAM_CACHE_WAIT_DIAGNOSTICS=VERIFIED'
+if (-not $sharedSpoofExtensionText.Contains('MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 5_000L') -or
+    -not $sharedSpoofExtensionText.Contains('mainThread=" + requestLookupOnMainThread')) {
+    throw 'Bounded cache-miss registration wait source verification failed.'
+}
+Add-Report 'SPOOF_CACHE_MISS_REGISTRATION_WAIT=5000_MS_BACKGROUND_THREADS_ONLY'
+Add-Report 'SPOOF_CACHE_MISS_MAIN_THREAD_NEVER_BLOCKED=True'
+Add-Report 'SPOOF_CACHE_MISS_REGISTRY_RECHECK=VERIFIED'
 
 $relativeStreamingDataRequest = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
 $streamingDataRequestPath = Join-Path $PortRoot $relativeStreamingDataRequest
