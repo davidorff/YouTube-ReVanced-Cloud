@@ -28,9 +28,9 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299949'
+$MinimumInstalledVersionCode = '1561299953'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299952'
+$PreviousFullFeatureUpdateVersionCode = '1561299953'
 $DiagnosticNoSpoofVersionCode = '1561299946'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
@@ -482,7 +482,8 @@ Add-Report "NEW_FEATURE_GROUP_PROBE_GATE=PASS"
 $VersionFloor = [int][Math]::Max([int]$MinimumInstalledVersionCode, [int]$DiagnosticComplianceVersionCode)
 $VersionFloor = [int][Math]::Max($VersionFloor, [int]$PreviousFullFeatureUpdateVersionCode)
 $UpdateVersionCode = ($VersionFloor + 1).ToString()
-if ([int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or
+if ([int]$UpdateVersionCode -lt 1561299954 -or
+    [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or
     [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode -or
     [int]$UpdateVersionCode -le [int]$DiagnosticComplianceVersionCode -or
     [int]$UpdateVersionCode -le [int]$PreviousFullFeatureUpdateVersionCode) {
@@ -491,6 +492,7 @@ if ([int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or
 Add-Report "PREVIOUS_FULL_FEATURE_UPDATE_VERSION_CODE=$PreviousFullFeatureUpdateVersionCode"
 Add-Report "NEXT_UPDATE_VERSION_CODE=$UpdateVersionCode"
 Add-Report "UPDATE_CANDIDATE_VERSION_CODE=$UpdateVersionCode"
+Add-Report 'UPDATE_CANDIDATE_VERSION_CODE_MUST_BE_AT_LEAST_1561299954=PASS'
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-$UpdateVersionCode-$stamp.apk"
 if (Test-Path -LiteralPath $updateApk) { throw "Update output already exists; refusing to overwrite: $updateApk" }
 $updateArgs = @(
