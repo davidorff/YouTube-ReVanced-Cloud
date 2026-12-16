@@ -813,20 +813,20 @@ Add-Report 'SPOOF_STREAM_DIAGNOSTIC_STRING_MARKERS=VERIFIED'
 
 # A helper method existing in the extension is insufficient: require the
 # actual patched Cronet request-builder call site in the delivered APK DEX.
-$fetchStreamsCallPattern = '->fetchStreams\(Ljava/lang/String;Ljava/util/Map;\)V'
-$fetchStreamsCallCount = [regex]::Matches($allUpdateSmaliText,$fetchStreamsCallPattern).Count
+$fetchStreamsCallNeedle = '->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V'
+$fetchStreamsCallCount = [regex]::Matches($allUpdateSmaliText,[regex]::Escape($fetchStreamsCallNeedle)).Count
 if ($fetchStreamsCallCount -ne 1) {
     throw "Final update DEX must contain exactly one Spoof fetchStreams call site; found $fetchStreamsCallCount."
 }
 $fetchStreamsCallRows = [System.Collections.Generic.List[string]]::new()
 foreach ($smaliFile in $allUpdateSmaliFiles) {
     $smaliLines = [IO.File]::ReadAllLines($smaliFile.FullName)
-    $classDeclaration = ($smaliLines | Where-Object { $_ -match '^\\s*\\.class\\s+' } | Select-Object -First 1)
+    $classDeclaration = ($smaliLines | Where-Object { $_.Trim().StartsWith('.class ') } | Select-Object -First 1)
     $currentMethod = ''
     for ($lineIndex = 0; $lineIndex -lt $smaliLines.Count; $lineIndex++) {
         $line = $smaliLines[$lineIndex]
-        if ($line -match '^\\s*\\.method\\b') { $currentMethod = $line.Trim() }
-        if ($line -match '->fetchStreams\\(Ljava/lang/String;Ljava/util/Map;\\)V') {
+        if ($line.Trim().StartsWith('.method ')) { $currentMethod = $line.Trim() }
+        if ($line.Contains($fetchStreamsCallNeedle)) {
             $fetchStreamsCallRows.Add("FILE=$($smaliFile.Name) CLASS=$classDeclaration METHOD=$currentMethod LINE=$($lineIndex + 1) TEXT=$($line.Trim())")
         }
     }
