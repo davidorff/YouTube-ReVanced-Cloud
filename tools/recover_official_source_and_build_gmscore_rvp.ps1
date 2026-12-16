@@ -922,6 +922,7 @@ if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
                     request = StreamingDataRequest.getRequestForVideoId(videoId);
                 }
                 final long requestLookupWaitMs = System.currentTimeMillis() - requestWaitStartedAt;
+                final long waitStartedAt = System.currentTimeMillis();
                 if (request == null) {
                     Logger.printInfo(() -> "Spoof stream cache: miss requestWaitMs=" + requestLookupWaitMs
                             + " mainThread=" + requestLookupOnMainThread);
