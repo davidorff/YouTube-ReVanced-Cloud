@@ -28,9 +28,9 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299954'
+$MinimumInstalledVersionCode = '1561299955'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299954'
+$PreviousFullFeatureUpdateVersionCode = '1561299955'
 $DiagnosticNoSpoofVersionCode = '1561299946'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
@@ -42,7 +42,7 @@ if (-not (Test-Path -LiteralPath $FeatureProfilePath -PathType Leaf)) { throw "R
 try { $FeatureProfile = Get-Content -LiteralPath $FeatureProfilePath -Raw | ConvertFrom-Json -ErrorAction Stop } catch { throw "Could not parse reusable feature profile: $($_.Exception.Message)" }
 if ($FeatureProfile.schema_version -ne 1 -or $FeatureProfile.target.youtube_version -ne $ExpectedVersionName -or $FeatureProfile.target.stock_version_code -ne $ExpectedVersionCode -or $FeatureProfile.target.stock_apk_sha256 -ne $StockHash -or $FeatureProfile.target.revanced_package -ne $ExpectedPackage) { throw 'Reusable feature profile does not match the pinned YouTube 21.39.525 target identity.' }
 $excludedProbeSelectors = @('Remove background playback restrictions','Loop video','Bypass URL redirects')
-if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299955') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
+if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299956') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
 $optionalPatchCandidates = @($FeatureProfile.isolated_probe_groups | ForEach-Object { [string]$_.selector })
 $allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme','Announcements','Pause on audio interrupt','Enable debugging','Spoof device dimensions','Check watch history domain name resolution','Open links externally','Sanitize sharing links')
 if ($optionalPatchCandidates.Count -ne 11 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 11) { throw 'Feature profile must declare exactly eleven isolated probes: four existing video groups plus seven Miscellaneous groups, including the authorized Enable debugging port attempt.' }
@@ -482,17 +482,17 @@ Add-Report "NEW_FEATURE_GROUP_PROBE_GATE=PASS"
 $VersionFloor = [int][Math]::Max([int]$MinimumInstalledVersionCode, [int]$DiagnosticComplianceVersionCode)
 $VersionFloor = [int][Math]::Max($VersionFloor, [int]$PreviousFullFeatureUpdateVersionCode)
 $UpdateVersionCode = ($VersionFloor + 1).ToString()
-if ([int]$UpdateVersionCode -lt 1561299955 -or
+if ([int]$UpdateVersionCode -lt 1561299956 -or
     [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or
     [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode -or
     [int]$UpdateVersionCode -le [int]$DiagnosticComplianceVersionCode -or
     [int]$UpdateVersionCode -le [int]$PreviousFullFeatureUpdateVersionCode) {
-    throw 'Update candidate versionCode must be greater than the stock/base APK, installed Run #118 full-feature candidate, and reserved prior full-feature candidate.'
+    throw 'Update candidate versionCode must be greater than the stock/base APK, installed Run #123 full-feature candidate and previous full-feature candidate.'
 }
 Add-Report "PREVIOUS_FULL_FEATURE_UPDATE_VERSION_CODE=$PreviousFullFeatureUpdateVersionCode"
 Add-Report "NEXT_UPDATE_VERSION_CODE=$UpdateVersionCode"
 Add-Report "UPDATE_CANDIDATE_VERSION_CODE=$UpdateVersionCode"
-Add-Report 'UPDATE_CANDIDATE_VERSION_CODE_MUST_BE_AT_LEAST_1561299955=PASS'
+Add-Report 'UPDATE_CANDIDATE_VERSION_CODE_MUST_BE_AT_LEAST_1561299956=PASS'
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-$UpdateVersionCode-$stamp.apk"
 if (Test-Path -LiteralPath $updateApk) { throw "Update output already exists; refusing to overwrite: $updateApk" }
 $updateArgs = @(
@@ -784,6 +784,12 @@ $requiredSpoofDiagnosticMarkers = @(
     'requestWaitMs=',
     'mainThread=',
     'Spoof stream prefetch: request queued',
+    'Spoof stream fetch hook: entered',
+    'Spoof stream fetch hook: skipped endpoint=non_player',
+    'Spoof stream fetch hook: skipped endpoint=excluded_player_subroute',
+    'Spoof stream fetch hook: player_endpoint=true video_id_present=true',
+    'Spoof stream prefetch skipped: missing video identifier',
+    'Spoof stream request-hook failure: exception=',
     'attemptedClients=',
     'tls_ssl',
     'UnknownHostException',
@@ -804,6 +810,33 @@ foreach ($unsafeMarker in @('readErrorBodyPreview','errorBodyPreview','videoId="
 }
 Add-Report 'SPOOF_STREAM_DIAGNOSTIC_PRIVACY_MARKERS=VERIFIED'
 Add-Report 'SPOOF_STREAM_DIAGNOSTIC_STRING_MARKERS=VERIFIED'
+
+# A helper method existing in the extension is insufficient: require the
+# actual patched Cronet request-builder call site in the delivered APK DEX.
+$fetchStreamsCallPattern = '->fetchStreams\(Ljava/lang/String;Ljava/util/Map;\)V'
+$fetchStreamsCallCount = [regex]::Matches($allUpdateSmaliText,$fetchStreamsCallPattern).Count
+if ($fetchStreamsCallCount -ne 1) {
+    throw "Final update DEX must contain exactly one Spoof fetchStreams call site; found $fetchStreamsCallCount."
+}
+$fetchStreamsCallRows = [System.Collections.Generic.List[string]]::new()
+foreach ($smaliFile in $allUpdateSmaliFiles) {
+    $smaliLines = [IO.File]::ReadAllLines($smaliFile.FullName)
+    $classDeclaration = ($smaliLines | Where-Object { $_ -match '^\\s*\\.class\\s+' } | Select-Object -First 1)
+    $currentMethod = ''
+    for ($lineIndex = 0; $lineIndex -lt $smaliLines.Count; $lineIndex++) {
+        $line = $smaliLines[$lineIndex]
+        if ($line -match '^\\s*\\.method\\b') { $currentMethod = $line.Trim() }
+        if ($line -match '->fetchStreams\\(Ljava/lang/String;Ljava/util/Map;\\)V') {
+            $fetchStreamsCallRows.Add("FILE=$($smaliFile.Name) CLASS=$classDeclaration METHOD=$currentMethod LINE=$($lineIndex + 1) TEXT=$($line.Trim())")
+        }
+    }
+}
+if ($fetchStreamsCallRows.Count -ne 1) {
+    throw "Final DEX fetchStreams call-site context count mismatch: $($fetchStreamsCallRows.Count)."
+}
+Add-Report "SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE_COUNT=$fetchStreamsCallCount"
+Add-Report "SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE=$($fetchStreamsCallRows[0])"
+Add-Report 'SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE=VERIFIED'
 
 # Capture the actual decoded DEX instructions before evaluating the two injected
 # replacement hooks. Apktool/baksmali may canonicalize an empty register list
