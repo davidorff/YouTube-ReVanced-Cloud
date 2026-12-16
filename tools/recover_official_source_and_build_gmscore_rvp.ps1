@@ -932,9 +932,29 @@ $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldRe
 $oldSharedSpoofDefault = 'private static volatile ClientType preferredClient = ClientType.ANDROID_REEL_NO_AUTH;'
 $newSharedSpoofDefault = 'private static volatile ClientType preferredClient = ClientType.VISIONOS_1_06;'
 $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldSharedSpoofDefault $newSharedSpoofDefault 'Set shared Spoof preferred-client fallback'
+
+$oldInitPlaybackRewrite = @'
+                if (path != null && path.contains("initplayback")) {
+                    Logger.printDebug(() -> "Blocking 'initplayback' by returning internet connection check uri");
+
+                    return INTERNET_CONNECTION_CHECK_URI_STRING;
+                }
+'@
+$newInitPlaybackPassthrough = @'
+                if (path != null && path.contains("initplayback")) {
+                    Logger.printInfo(() -> "Spoof stream initplayback route: native URL preserved");
+                    return originalUrlString;
+                }
+'@
+$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldInitPlaybackRewrite $newInitPlaybackPassthrough 'Preserve native initplayback URL for 21.39.525'
+if (-not $sharedSpoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved') -or
+    -not $sharedSpoofExtensionText.Contains('return originalUrlString;')) {
+    throw 'Native initplayback URL preservation source verification failed.'
+}
 Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 if (-not $sharedSpoofExtensionText.Contains($newSharedSpoofDefault)) { throw 'Shared Spoof preferred-client default verification failed.' }
 Add-Report 'SPOOF_SHARED_PREFERRED_CLIENT_DEFAULT=VISIONOS_1_06'
+Add-Report 'SPOOF_INITPLAYBACK_NATIVE_ROUTE=PRESERVED'
 
 # Instrument cache lookup, asynchronous completion and returned replacement bytes.
 if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
