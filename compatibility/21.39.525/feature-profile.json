@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "profile_id": "youtube-21.39.525-daily-use-full",
-  "created_date": "2026-12-14",
+  "created_date": "2026-12-16",
   "target": {
     "youtube_version": "21.39.525",
     "stock_version_code": "1561299928",
@@ -21,25 +21,25 @@
     "policy": "Use pinned official source first; do not import Anddea, Morphe or RVX patches."
   },
   "current_baseline": {
-    "branch": "work/revanced-spoof-cache-registration-wait-20261216",
-    "head": "5549b2cbfcc9a9c58426892dbdd22beab4bb60b0",
-    "actions_run_number": 123,
-    "actions_run_id": "49724232642",
-    "apk_version_code": "1561299955",
-    "apk_sha256": "525243dc72689b5345df1c08802f96ab0bd74d22819dc3845075659dda10250e",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-86219a8fea8aa80ccc5f",
+    "branch": "work/revanced-spoof-prefetch-hook-runtime-diagnostics-20261216",
+    "head": "8ccd28f45c8f7d9afb10c3cb2ee29e2a2cab1780",
+    "actions_run_number": 130,
+    "actions_run_id": "49735276477",
+    "apk_version_code": "1561299956",
+    "apk_sha256": "18d2a763bdcc6476bcab66d86e653dfa7d95e6c33aec95c93865bbd72dfcbbd9",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-c00400a5ddba6bffff49",
     "build_result": "success",
-    "device_playback_result": "user_confirmed_2026-12-16: Run #123 installed as in-place update but preview-dependent behavior is unchanged. The latest Log4 shows one cached response and successful StreamingData replacement; three other player-response hooks time out after 5 seconds with no cache entry. The fetchRequest queue marker, per-client request marker, and HTTP response markers are absent. Actual media segment loading and decoder startup are not logged.",
-    "feature_scope_note": "Run #123 is the current installed same-signer candidate (versionCode 1561299955). Device test confirms no behavioral improvement: tapping a feed item plays only when its preview was already playing; when preview is stopped/not started, the player remains loading. Current evidence points to the prefetch-registration path not being entered on those failing paths; the next build adds entry/branch runtime tracing and requires the Cronet fetchStreams DEX call site."
+    "device_playback_result": "user_confirmed_2026-12-16: Run #130 installed as an in-place update; preview-dependent playback failure is unchanged. Log shows 70 fetchStreams entries, 69 non_player exclusions, one valid player endpoint, six replacement hook entries, two cache hits and four cache misses after about 5 seconds, four no-usable-response results, two applied replacements, one queued prefetch with HTTP 200 and 24 adaptive formats (14 video, 10 audio), 42 initplayback rewrites and zero get_watch events. Failing media/decoder startup is not logged.",
+    "feature_scope_note": "Run #130 is the current installed same-signer candidate (versionCode 1561299956). The preview-dependent playback failure remains. Runtime traces show initplayback was rewritten to the connectivity-check URI 42 times but no get_watch fallback event occurred; only one player endpoint request was queued and accepted. The next candidate tests a minimal fail-open compatibility path by preserving the native initplayback URL while keeping Spoof Video Streams enabled and all other hooks unchanged. This is a hypothesis-driven experiment, not a confirmed playback fix."
   },
   "update_version_policy": {
-    "current_highest_daily_use_version_code": "1561299955",
-    "minimum_next_update_version_code": "1561299956",
-    "minimum_installed_version_code_for_builder": "1561299955",
-    "previous_full_feature_update_version_code": "1561299955",
+    "current_highest_daily_use_version_code": "1561299956",
+    "minimum_next_update_version_code": "1561299957",
+    "minimum_installed_version_code_for_builder": "1561299956",
+    "previous_full_feature_update_version_code": "1561299956",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299955"
+    "current_highest_built_candidate_version_code": "1561299956"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
