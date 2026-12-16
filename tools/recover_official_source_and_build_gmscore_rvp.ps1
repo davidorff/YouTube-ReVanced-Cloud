@@ -400,13 +400,17 @@ $oldVisionOsSideEffects = @'
             case VISIONOS -> summary = str("revanced_spoof_video_streams_about_experimental")
 '@
 $newVisionOsSideEffects = @'
-            case VISIONOS, VISIONOS_1_02, VISIONOS_1_06 -> summary = str("revanced_spoof_video_streams_about_experimental")
-                    + '\n' + str("revanced_spoof_video_streams_about_playback_failure")
-                    + '\n' + str("revanced_spoof_video_streams_about_no_audio_tracks")
-                    + '\n' + str("revanced_spoof_video_streams_about_no_av1");
-            case VISIONOS_1_03, VISIONOS_1_06_AV1 -> summary = str("revanced_spoof_video_streams_about_experimental")
-                    + '\n' + str("revanced_spoof_video_streams_about_playback_failure")
-                    + '\n' + str("revanced_spoof_video_streams_about_no_audio_tracks");
+            case VISIONOS, VISIONOS_1_02, VISIONOS_1_06 -> {
+                summary = str("revanced_spoof_video_streams_about_experimental")
+                        + '\n' + str("revanced_spoof_video_streams_about_playback_failure")
+                        + '\n' + str("revanced_spoof_video_streams_about_no_audio_tracks")
+                        + '\n' + str("revanced_spoof_video_streams_about_no_av1");
+            }
+            case VISIONOS_1_03, VISIONOS_1_06_AV1 -> {
+                summary = str("revanced_spoof_video_streams_about_experimental")
+                        + '\n' + str("revanced_spoof_video_streams_about_playback_failure")
+                        + '\n' + str("revanced_spoof_video_streams_about_no_audio_tracks");
+            }
 '@
 $spoofSideEffectsText = Replace-ExactlyOnce $spoofSideEffectsText $oldVisionOsSideEffects $newVisionOsSideEffects 'Handle versioned visionOS client settings explanation'
 Write-Utf8NoBom $spoofSideEffectsPath $spoofSideEffectsText
