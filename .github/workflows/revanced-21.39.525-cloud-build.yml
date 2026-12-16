@@ -9,6 +9,7 @@ on:
       - work/revanced-video-information-dex-injection-gate-20261214
       - work/revanced-spoof-client-profile-refresh-20261214
       - work/revanced-full-catalog-debugging-spoof-diagnostics-20261215
+      - work/revanced-client-header-visionos-profile-probe-20261216
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
