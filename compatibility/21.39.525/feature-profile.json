@@ -30,7 +30,7 @@
     "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-7930b03df1558d64e0f7",
     "build_result": "success",
     "device_playback_result": "user_confirmed_2026-12-16: feed-preview playback state determines full-player startup; when preview is playing before tap, full video plays; when preview is stopped/not played, tapping opens a player that remains loading. Latest log shows initial Spoof stream cache misses before the prefetch request is registered, followed by later accepted responses and successful replacement hooks for some of the same test sequence. Actual media segment loading/decoder start is not logged.",
-    "feature_scope_note": "Run #117 is the current installed same-signer baseline. Latest follow-up diagnostics established Spoof HTTP 200, response parse/format acceptance and replacement for selected videos, but media-loader/decoder outcome remains unobserved."
+    "feature_scope_note": "Run #118 is the current installed same-signer baseline. Device testing confirms preview-dependent playback: tapping a feed item works after its preview has begun playing, but may remain loading when the preview never started. The latest log captures cache misses before prefetch registration, followed by later fetches and replacement on subsequent calls; actual media-loader/decoder outcome is not logged."
   },
   "update_version_policy": {
     "current_highest_daily_use_version_code": "1561299954",
@@ -524,7 +524,7 @@
     "resources": "all referenced resources and preference keys resolve",
     "package_identity": "app.revanced.android.youtube",
     "signing": "certificate matches established update identity",
-    "update": "versionCode >= 1561299954; in-place update only; app data retained",
+    "update": "versionCode >= 1561299955; in-place update only; app data retained",
     "runtime": "each feature verified on a real device",
     "playback": "ordinary videos across multiple IDs; fetch success alone is insufficient",
     "release": "CI/static build success is not real-device runtime certification"
@@ -778,43 +778,45 @@
     "status": "source candidate prepared; CI and real-device verification pending"
   },
   "last_build_attempt": {
-    "run_number": 98,
-    "run_id": "49233922674",
-    "head_sha": "5b9e608fede09d520c9d4c8b2d2c8aa7071b3489",
-    "conclusion": "failure_before_source_compilation",
-    "failed_stage": "Restore only current 21.39.525 source baseline and build RVP",
-    "cause": "Repeated HTTP 429 from Maven Central while resolving com.github.ReVanced:protobuf-gradle-plugin:master-SNAPSHOT metadata; Gradle UnknownPluginException after retries.",
-    "apk_produced": false,
-    "smoke_run_number": 58,
-    "smoke_run_id": "49233922670",
-    "smoke_result": "success; focused RVP/patch smoke only; not full APK or device playback."
+    "run_number": 118,
+    "run_id": "49699962699",
+    "head_sha": "8ecd5f3facbfb0fcb82049ccc0513cf7d4802745",
+    "conclusion": "success",
+    "failed_stage": null,
+    "cause": null,
+    "apk_produced": true,
+    "apk_version_code": "1561299954",
+    "apk_sha256": "f40ade9ca4361a421870398208ae1782df97bf186c3a5d4a93c4a1abcf27a8d1",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-7930b03df1558d64e0f7"
   },
   "last_successful_build": {
-    "run_number": 102,
-    "run_id": "49254745196",
-    "commit": "693a837ea3c94100e18031ccf942f2f67083c128",
+    "run_number": 118,
+    "run_id": "49699962699",
+    "commit": "8ecd5f3facbfb0fcb82049ccc0513cf7d4802745",
     "conclusion": "success",
-    "apk_name": "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-1561299951-20261214-093520.apk",
-    "apk_sha256": "b8e34950242ac2bced60bac83158000d01913026cf1518359ff8899e555a9cc9",
+    "apk_name": "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-1561299954-20261216-022244.apk",
+    "apk_version_code": "1561299954",
+    "apk_sha256": "f40ade9ca4361a421870398208ae1782df97bf186c3a5d4a93c4a1abcf27a8d1",
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-862e1873f5066be929a2"
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-7930b03df1558d64e0f7"
   },
   "work_in_progress": {
-    "branch": "work/revanced-spoof-client-profile-refresh-20261214",
-    "base_commit": "693a837ea3c94100e18031ccf942f2f67083c128",
-    "purpose": "Refresh versioned Spoof client fingerprints and fail over when a HTTP-200 response lacks either adaptive video or audio tracks.",
+    "branch": "work/revanced-spoof-cache-registration-wait-20261216",
+    "base_commit": "9786421c5d1134d42e9c935c5f7970e360570263",
+    "purpose": "Handle feed PlayerResponse replacement calls that arrive before the Spoof prefetch request is registered, without blocking the main thread.",
     "source_files_to_change": [
       "tools/recover_official_source_and_build_gmscore_rvp.ps1",
+      "tools/build_independent_package_test.ps1",
       "compatibility/21.39.525/feature-profile.json",
-      ".github/workflows/revanced-21.39.525-cloud-build.yml",
-      ".github/workflows/revanced-21.39.525-rvp-compatibility-smoke.yml"
+      ".github/workflows/revanced-21.39.525-cloud-build.yml"
     ],
     "required_next_steps": [
-      "Run focused Spoof/GmsCore RVP smoke and full signed update build.",
-      "Inspect generated ClientType.java, SpoofVideoStreamsPatch.java, arrays.xml and StreamingDataRequest.java from the recovery report.",
+      "Run the full Windows 2025 signed update build at versionCode 1561299955.",
+      "Verify the final APK package, same signer, SHA-256 and DEX markers for the bounded cache-registration wait.",
       "Install only as an in-place update; do not uninstall or clear app data.",
-      "Keep Spoof Video Streams ON and test multiple ordinary video IDs.",
-      "Use logs to identify the selected profile and first failing stage; only then adjust profile order or media handoff."
+      "Re-test a feed item whose preview is already playing and another whose preview has not started.",
+      "Verify logs show requestWaitMs and mainThread flags, and whether the initial cache miss becomes a registered request.",
+      "Keep Spoof Video Streams enabled; capture the actual media-loading/decoder stage if playback still fails."
     ]
   },
   "pinned_patch_bundle_catalog": {
@@ -843,7 +845,7 @@
     "note": "The catalog was generated before the Enable debugging instance-method port was added. Refresh the RVP catalog after the next successful source build."
   },
   "spoof_diagnostics": {
-    "status": "SOURCE_CHANGES_COMMITTED_PENDING_BUILD_AND_DEVICE_LOGCAT",
+    "status": "CACHE_REGISTRATION_WAIT_SOURCE_PATCHED_PENDING_BUILD_AND_DEVICE_TEST",
     "current_spoof_enabled": true,
     "client_list_or_profile_changes_in_this_work_branch": false,
     "new_sabr_profiles_added": 0,
@@ -883,7 +885,20 @@
     ],
     "apk_static_verification": "The build script now requires the actual logStreamingDataHook and logStreamingDataApplied invoke-static call sites in decoded APK DEX, not only the log strings.",
     "media_loading_gap": "Actual Cronet/ExoPlayer media network request and decoder start are not yet instrumented; if Protobuf assignment succeeds but playback still fails, inspect the media-loading stage next.",
-    "runtime_evidence": "No device Logcat from versionCode 1561299952 or a new build has been analyzed in this work branch."
+    "runtime_evidence": "Run #118 log reviewed 2026-12-16: observed 7 Spoof request/HTTP 200/accepted response sequences, 7 cache hits with replacement applied and 2 initial cache misses. Actual media segments/decoder are not logged. All captured requests used VISIONOS_1_03, so the corrected VISIONOS_1_02 profile in Run #118 was not exercised.",
+    "cache_miss_recovery": {
+      "max_registration_wait_ms": 5000,
+      "polling_interval_ms": 25,
+      "background_threads_only": true,
+      "main_thread_blocked": false,
+      "after_registration": "reuse existing 20-second StreamingDataRequest Future wait",
+      "log_fields": [
+        "requestWaitMs",
+        "mainThread",
+        "futureCompletedBeforeWait",
+        "returned byte count"
+      ]
+    }
   },
   "latest_device_test": {
     "date": "2026-12-16",
