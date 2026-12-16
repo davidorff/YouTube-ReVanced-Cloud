@@ -400,11 +400,18 @@ $oldVisionOsSideEffects = @'
             case VISIONOS -> summary = str("revanced_spoof_video_streams_about_experimental")
 '@
 $newVisionOsSideEffects = @'
-            case VISIONOS, VISIONOS_1_02, VISIONOS_1_03, VISIONOS_1_06, VISIONOS_1_06_AV1 -> summary = str("revanced_spoof_video_streams_about_experimental")
+            case VISIONOS, VISIONOS_1_02, VISIONOS_1_06 -> summary = str("revanced_spoof_video_streams_about_experimental")
+                    + '\\n' + str("revanced_spoof_video_streams_about_playback_failure")
+                    + '\\n' + str("revanced_spoof_video_streams_about_no_audio_tracks")
+                    + '\\n' + str("revanced_spoof_video_streams_about_no_av1");
+            case VISIONOS_1_03, VISIONOS_1_06_AV1 -> summary = str("revanced_spoof_video_streams_about_experimental")
+                    + '\\n' + str("revanced_spoof_video_streams_about_playback_failure")
+                    + '\\n' + str("revanced_spoof_video_streams_about_no_audio_tracks");
 '@
 $spoofSideEffectsText = Replace-ExactlyOnce $spoofSideEffectsText $oldVisionOsSideEffects $newVisionOsSideEffects 'Handle versioned visionOS client settings explanation'
 Write-Utf8NoBom $spoofSideEffectsPath $spoofSideEffectsText
-if (-not $spoofSideEffectsText.Contains('case VISIONOS, VISIONOS_1_02, VISIONOS_1_03, VISIONOS_1_06, VISIONOS_1_06_AV1 ->')) {
+if (-not $spoofSideEffectsText.Contains('case VISIONOS, VISIONOS_1_02, VISIONOS_1_06 ->') -or
+    -not $spoofSideEffectsText.Contains('case VISIONOS_1_03, VISIONOS_1_06_AV1 ->')) {
     throw 'Versioned visionOS side-effects preference switch verification failed.'
 }
 Add-Report 'SPOOF_VERSIONED_CLIENT_SIDE_EFFECTS_PREFERENCE=VERIFIED'
@@ -2625,7 +2632,8 @@ if ($ValidateOnly) {
         throw 'ValidateOnly: shared Spoof preferred-client default is not VISIONOS 1.06.'
     }
     $validatedSpoofSideEffectsText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeSpoofSideEffectsPreference))
-    if (-not $validatedSpoofSideEffectsText.Contains('case VISIONOS, VISIONOS_1_02, VISIONOS_1_03, VISIONOS_1_06, VISIONOS_1_06_AV1 ->')) {
+    if (-not $validatedSpoofSideEffectsText.Contains('case VISIONOS, VISIONOS_1_02, VISIONOS_1_06 ->') -or
+        -not $validatedSpoofSideEffectsText.Contains('case VISIONOS_1_03, VISIONOS_1_06_AV1 ->')) {
         throw 'ValidateOnly: versioned visionOS side-effects preference switch is incomplete.'
     }
     Add-Report 'SPOOF_VERSIONED_CLIENT_SIDE_EFFECTS_PREFERENCE_SOURCE_CHECK=PASS'
