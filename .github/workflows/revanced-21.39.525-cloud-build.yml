@@ -11,6 +11,7 @@ on:
       - work/revanced-full-catalog-debugging-spoof-diagnostics-20261215
       - work/revanced-client-header-visionos-profile-probe-20261216
       - work/revanced-spoof-cache-registration-wait-20261216
+      - work/revanced-spoof-prefetch-hook-runtime-diagnostics-20261216
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
