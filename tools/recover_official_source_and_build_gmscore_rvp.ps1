@@ -398,6 +398,9 @@ $spoofSideEffectsPath = Join-Path $PortRoot $relativeSpoofSideEffectsPreference
 $spoofSideEffectsText = [IO.File]::ReadAllText($spoofSideEffectsPath)
 $oldVisionOsSideEffects = @'
             case VISIONOS -> summary = str("revanced_spoof_video_streams_about_experimental")
+                    + '\n' + str("revanced_spoof_video_streams_about_playback_failure")
+                    + '\n' + str("revanced_spoof_video_streams_about_no_audio_tracks")
+                    + '\n' + str("revanced_spoof_video_streams_about_no_av1");
 '@
 $newVisionOsSideEffects = @'
             case VISIONOS, VISIONOS_1_02, VISIONOS_1_06 -> {
