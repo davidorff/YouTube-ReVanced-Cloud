@@ -778,16 +778,16 @@
     "status": "source candidate prepared; CI and real-device verification pending"
   },
   "last_build_attempt": {
-    "run_number": 118,
-    "run_id": "49699962699",
-    "head_sha": "8ecd5f3facbfb0fcb82049ccc0513cf7d4802745",
-    "conclusion": "success",
-    "failed_stage": null,
-    "cause": null,
-    "apk_produced": true,
-    "apk_version_code": "1561299954",
-    "apk_sha256": "f40ade9ca4361a421870398208ae1782df97bf186c3a5d4a93c4a1abcf27a8d1",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-7930b03df1558d64e0f7"
+    "run_number": 119,
+    "run_id": "49710160350",
+    "head_sha": "c306a229a750c77e61704c5c25c35a47628727e8",
+    "conclusion": "in_progress",
+    "runner": "windows-2025",
+    "source_recovery_rvp_stage": "success",
+    "independent_package_update_candidate_stage": "in_progress",
+    "update_candidate_version_code": "1561299955",
+    "apk_produced": false,
+    "release_created": false
   },
   "last_successful_build": {
     "run_number": 118,
@@ -817,7 +817,21 @@
       "Re-test a feed item whose preview is already playing and another whose preview has not started.",
       "Verify logs show requestWaitMs and mainThread flags, and whether the initial cache miss becomes a registered request.",
       "Keep Spoof Video Streams enabled; capture the actual media-loading/decoder stage if playback still fails."
-    ]
+    ],
+    "latest_actions_run": {
+      "run_number": 119,
+      "run_id": "49710160350",
+      "job_id": "153128478546",
+      "status": "in_progress",
+      "completed_steps": "source recovery and RVP build",
+      "active_step": "Build independent package and same-signer update candidate",
+      "pending_steps": [
+        "delivery bundle and SHA-256 manifest",
+        "artifact upload",
+        "draft GitHub Release"
+      ],
+      "run_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/actions/runs/49710160350"
+    }
   },
   "pinned_patch_bundle_catalog": {
     "source_repository": "jleider/revanced-patches",
