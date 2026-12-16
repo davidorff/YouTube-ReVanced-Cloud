@@ -804,7 +804,7 @@
   "work_in_progress": {
     "branch": "work/revanced-spoof-cache-miss-fallback-prefetch-20261217",
     "base_commit": "54e5484d806bd2e51657afbfc10d92ae0b178a7c",
-    "purpose": "When getStreamingData finds no registered StreamingDataRequest after a short background-only wait, queue an asynchronous no-auth Spoof request for the same video ID while leaving the current native response untouched. Preserve Spoof enabled, all existing clients and existing full feature set.",
+    "purpose": "When getStreamingData finds no registered StreamingDataRequest after a short background-only wait, queue an asynchronous no-auth Spoof request for the same video ID and attempt to obtain its result through the existing bounded Future. If no usable data is returned, preserve the native player response. Preserve Spoof enabled, all existing clients and the existing full feature set.",
     "source_files_to_change": [
       "tools/recover_official_source_and_build_gmscore_rvp.ps1",
       "tools/build_independent_package_test.ps1",
@@ -813,11 +813,11 @@
     ],
     "required_next_steps": [
       "Run the full GitHub-hosted Windows 2025 build for candidate versionCode 1561299958 or higher.",
-      "Require the new fallback diagnostic marker and exactly two final DEX calls to StreamingDataRequest.fetchRequest(String, Map).",
+      "Require the fallback queue/wait/result diagnostic markers and exactly two final DEX calls to StreamingDataRequest.fetchRequest(String, Map).",
       "Verify the package ID, YouTube version, signing certificate continuity and APK SHA-256.",
       "Keep native initplayback URL preservation and Spoof Video Streams enabled; do not remove or replace existing client profiles or add SABR clients.",
       "Install only as an in-place update; never uninstall, clear data or reset settings.",
-      "Re-test a known ordinary video beyond 10 seconds and inspect queued fallback, per-client HTTP response, Future result and replacement-applied logs.",
+      "Re-test a known ordinary video beyond 10 seconds and inspect fallback queue, wait, per-client HTTP response, Future result and replacement-applied logs.",
       "If the fallback applies but playback still stalls, capture actual Cronet/ExoPlayer media-load and decoder-start evidence; do not assume Spoof replacement or transport is the remaining cause."
     ]
   },
@@ -893,7 +893,7 @@
       "polling_interval_ms": 25,
       "background_threads_only": true,
       "main_thread_blocked": false,
-      "after_registration": "If no StreamingDataRequest appears after the 1-second off-main-thread registration window, queue StreamingDataRequest.fetchRequest(videoId, Collections.emptyMap()) asynchronously and return null immediately, leaving the current native player response untouched. A subsequent same-video replacement hook can consume the cached Future if YouTube calls it again. Keep the existing 20-second Future wait only for a registered request.",
+      "after_registration": "If no StreamingDataRequest appears after the 1-second off-main-thread registration window, queue StreamingDataRequest.fetchRequest(videoId, Collections.emptyMap()) asynchronously, retrieve the newly registered request, and wait on its existing Future using getStream() (bounded by the existing 20-second timeout) on the same background thread. Return fallback bytes when usable; if the request fails or times out, return null so the current native response remains available. Never perform this fallback or wait on the main thread.",
       "log_fields": [
         "requestWaitMs",
         "mainThread",
@@ -904,7 +904,7 @@
         "replacement reached/applied"
       ]
     },
-    "prefetch_hook_runtime_instrumentation": "Existing fetchStreams method-entry and branch logs remain. The cache-miss fallback experiment adds a second asynchronous fetchRequest(videoId, Collections.emptyMap()) call on background threads only, after a 1-second registration recheck; it does not log URLs, video IDs, headers, tokens or cookies. Final DEX validation requires exactly two fetchRequest(String, Map) call sites: the original player-prefetch route and the fallback.",
+    "prefetch_hook_runtime_instrumentation": "Existing fetchStreams method-entry and branch logs remain. The cache-miss fallback queues a second asynchronous fetchRequest(videoId, Collections.emptyMap()) call on background threads only, after a 1-second registration recheck, then waits on the resulting request's existing bounded Future to obtain replacement bytes. On failure it returns null and preserves the native response. It does not log URLs, video IDs, headers, tokens or cookies. Final DEX validation requires exactly two fetchRequest(String, Map) call sites: the original player-prefetch route and the fallback.",
     "side_effects_preference_issue": "Run #123 log emitted 'Unknown client: VISIONOS_1_06' twice because SpoofVideoStreamsSideEffectsPreference switch was not extended for versioned visionOS profiles. Next candidate adds VISIONOS_1_02, VISIONOS_1_03, VISIONOS_1_06 and VISIONOS_1_06_AV1 cases. This is a settings explanation/UI defect; not yet established as the playback failure cause."
   },
   "latest_device_test": {
