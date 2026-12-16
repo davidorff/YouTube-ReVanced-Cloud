@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "profile_id": "youtube-21.39.525-daily-use-full",
-  "created_date": "2026-12-16",
+  "created_date": "2026-12-17",
   "target": {
     "youtube_version": "21.39.525",
     "stock_version_code": "1561299928",
@@ -21,25 +21,25 @@
     "policy": "Use pinned official source first; do not import Anddea, Morphe or RVX patches."
   },
   "current_baseline": {
-    "branch": "work/revanced-spoof-prefetch-hook-runtime-diagnostics-20261216",
-    "head": "8ccd28f45c8f7d9afb10c3cb2ee29e2a2cab1780",
-    "actions_run_number": 130,
-    "actions_run_id": "49735276477",
-    "apk_version_code": "1561299956",
-    "apk_sha256": "18d2a763bdcc6476bcab66d86e653dfa7d95e6c33aec95c93865bbd72dfcbbd9",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-c00400a5ddba6bffff49",
+    "branch": "work/revanced-initplayback-native-fallback-20261216",
+    "head": "54e5484d806bd2e51657afbfc10d92ae0b178a7c",
+    "actions_run_number": 131,
+    "actions_run_id": "49813295791",
+    "apk_version_code": "1561299957",
+    "apk_sha256": "696f5f05d7da51becade62fad26d6b80daeb6c59ca7c280fab663bf6e6f5813e",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-0f57c07437789ac3b4ca",
     "build_result": "success",
-    "device_playback_result": "user_confirmed_2026-12-16: Run #130 installed as an in-place update; preview-dependent playback failure is unchanged. Log shows 70 fetchStreams entries, 69 non_player exclusions, one valid player endpoint, six replacement hook entries, two cache hits and four cache misses after about 5 seconds, four no-usable-response results, two applied replacements, one queued prefetch with HTTP 200 and 24 adaptive formats (14 video, 10 audio), 42 initplayback rewrites and zero get_watch events. Failing media/decoder startup is not logged.",
-    "feature_scope_note": "Run #130 is the current installed same-signer candidate (versionCode 1561299956). The preview-dependent playback failure remains. Runtime traces show initplayback was rewritten to the connectivity-check URI 42 times but no get_watch fallback event occurred; only one player endpoint request was queued and accepted. The next candidate tests a minimal fail-open compatibility path by preserving the native initplayback URL while keeping Spoof Video Streams enabled and all other hooks unchanged. This is a hypothesis-driven experiment, not a confirmed playback fix."
+    "device_playback_result": "user_confirmed_2026-12-17: Run #131 installed as an in-place update. Ordinary video starts after approximately 5 seconds, then enters infinite loading after approximately 10 seconds. The new log contains 83 fetchStreams hook entries, all 83 classified as non_player, zero player_endpoint registrations, 16 cache misses after approximately 5 seconds, 16 no-usable-response results, 15 replacement hook entries, zero applied replacements, and 18 native initplayback URL-preservation events. Actual media segment/decoder startup is not logged.",
+    "feature_scope_note": "Run #131 preserved native initplayback URLs and enabled an initial ordinary-video playback start after approximately 5 seconds, but playback stalls into infinite loading after approximately 10 seconds. The log shows no player endpoint registration through Spoof fetchStreams; all 83 hook entries were non_player. The next candidate tests an asynchronous no-auth Spoof request fallback after a short cache-registration wait, leaving the first native response untouched. This remains a hypothesis-driven experiment, not a confirmed fix."
   },
   "update_version_policy": {
-    "current_highest_daily_use_version_code": "1561299956",
-    "minimum_next_update_version_code": "1561299957",
-    "minimum_installed_version_code_for_builder": "1561299956",
-    "previous_full_feature_update_version_code": "1561299956",
+    "current_highest_daily_use_version_code": "1561299957",
+    "minimum_next_update_version_code": "1561299958",
+    "minimum_installed_version_code_for_builder": "1561299957",
+    "previous_full_feature_update_version_code": "1561299957",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299956"
+    "current_highest_built_candidate_version_code": "1561299957"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
@@ -778,46 +778,47 @@
     "status": "source candidate prepared; CI and real-device verification pending"
   },
   "last_build_attempt": {
-    "run_number": 123,
-    "run_id": "49724232642",
-    "head_sha": "5549b2cbfcc9a9c58426892dbdd22beab4bb60b0",
+    "run_number": 131,
+    "run_id": "49813295791",
+    "head_sha": "54e5484d806bd2e51657afbfc10d92ae0b178a7c",
     "conclusion": "success",
     "runner": "windows-2025",
     "source_recovery_rvp_stage": "success",
     "independent_package_update_candidate_stage": "success",
-    "update_candidate_version_code": "1561299955",
+    "update_candidate_version_code": "1561299957",
     "apk_produced": true,
     "release_created": true
   },
   "last_successful_build": {
-    "run_number": 123,
-    "run_id": "49724232642",
-    "commit": "5549b2cbfcc9a9c58426892dbdd22beab4bb60b0",
+    "run_number": 131,
+    "run_id": "49813295791",
+    "commit": "54e5484d806bd2e51657afbfc10d92ae0b178a7c",
     "conclusion": "success_build_package_signing_final_dex_and_same_signer_update_validation",
-    "apk_name": "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-1561299955-20261216-052019.apk",
-    "apk_version_code": "1561299955",
-    "apk_sha256": "525243dc72689b5345df1c08802f96ab0bd74d22819dc3845075659dda10250e",
+    "apk_name": "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-1561299957-20261216-140533.apk",
+    "apk_version_code": "1561299957",
+    "apk_sha256": "696f5f05d7da51becade62fad26d6b80daeb6c59ca7c280fab663bf6e6f5813e",
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-86219a8fea8aa80ccc5f",
-    "device_playback_result": "failed_regression_same_preview_dependent_issue; one cached path worked, three cache-registration misses remained"
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-0f57c07437789ac3b4ca",
+    "device_playback_result": "user_confirmed_initial_playback_then_stall; starts after ~5 seconds, infinite loading after ~10 seconds; latest log shows no Spoof player endpoint registration and no successful replacement."
   },
   "work_in_progress": {
-    "branch": "work/revanced-spoof-prefetch-hook-runtime-diagnostics-20261216",
-    "base_commit": "5549b2cbfcc9a9c58426892dbdd22beab4bb60b0",
-    "purpose": "Trace the real Cronet prefetch hook entry and early-return conditions on the failing preview-stopped playback path; fix the VISIONOS side-effects UI switch; make final DEX verify the fetchStreams invocation.",
+    "branch": "work/revanced-spoof-cache-miss-fallback-prefetch-20261217",
+    "base_commit": "54e5484d806bd2e51657afbfc10d92ae0b178a7c",
+    "purpose": "When getStreamingData finds no registered StreamingDataRequest after a short background-only wait, queue an asynchronous no-auth Spoof request for the same video ID while leaving the current native response untouched. Preserve Spoof enabled, all existing clients and existing full feature set.",
     "source_files_to_change": [
       "tools/recover_official_source_and_build_gmscore_rvp.ps1",
       "tools/build_independent_package_test.ps1",
-      "compatibility/21.39.525/feature-profile.json"
+      "compatibility/21.39.525/feature-profile.json",
+      ".github/workflows/revanced-21.39.525-cloud-build.yml"
     ],
     "required_next_steps": [
-      "Run full Windows 2025 same-signer update build with candidate versionCode 1561299956.",
-      "Require source checks for fetchStreams method-entry/branch diagnostics and versioned visionOS side-effects switch.",
-      "Require final DEX exactly one invocation of SpoofVideoStreamsPatch.fetchStreams(String, Map) and record its caller class/method.",
-      "Verify package app.revanced.android.youtube, YouTube 21.39.525, signer continuity and APK SHA-256.",
+      "Run the full GitHub-hosted Windows 2025 build for candidate versionCode 1561299958 or higher.",
+      "Require the new fallback diagnostic marker and exactly two final DEX calls to StreamingDataRequest.fetchRequest(String, Map).",
+      "Verify the package ID, YouTube version, signing certificate continuity and APK SHA-256.",
+      "Keep native initplayback URL preservation and Spoof Video Streams enabled; do not remove or replace existing client profiles or add SABR clients.",
       "Install only as an in-place update; never uninstall, clear data or reset settings.",
-      "Re-test one feed item whose preview is playing and one whose preview has not started; then inspect fetchStreams entry/exit markers.",
-      "Do not declare playback fixed from CI or Spoof HTTP success alone; capture actual media loading and decoder startup."
+      "Re-test a known ordinary video beyond 10 seconds and inspect queued fallback, per-client HTTP response, Future result and replacement-applied logs.",
+      "If the fallback applies but playback still stalls, capture actual Cronet/ExoPlayer media-load and decoder-start evidence; do not assume Spoof replacement or transport is the remaining cause."
     ]
   },
   "pinned_patch_bundle_catalog": {
@@ -846,7 +847,7 @@
     "note": "The catalog was generated before the Enable debugging instance-method port was added. Refresh the RVP catalog after the next successful source build."
   },
   "spoof_diagnostics": {
-    "status": "RUN123_WAIT_DID_NOT_RESOLVE_RUNTIME_MISS; PREFETCH_HOOK_DIAGNOSTICS_ADDED_FOR_NEXT_CANDIDATE",
+    "status": "RUN131_NATIVE_INITPLAYBACK_ENABLED_INITIAL_START_BUT_10S_STALL; CACHE_MISS_ASYNC_NOAUTH_FALLBACK_EXPERIMENT_PREPARED",
     "current_spoof_enabled": true,
     "client_list_or_profile_changes_in_this_work_branch": false,
     "new_sabr_profiles_added": 0,
@@ -884,37 +885,42 @@
       "replacement hook entry call site",
       "successful Protobuf StreamingData field assignment call site"
     ],
-    "apk_static_verification": "Run #123 final DEX proved bounded cache wait and replacement helper call sites, but did not require the Cronet fetchStreams call site. Next candidate adds that final DEX call-site gate.",
+    "apk_static_verification": "Run #131 verified native initplayback URL preservation and the fetchStreams call site. Device runtime shows 83 hook entries but all are non_player; no player endpoint registration, 16 cache misses, and zero applied replacements. Next candidate requires a DEX gate for the additional asynchronous fetchRequest call site.",
     "media_loading_gap": "Actual Cronet/ExoPlayer media network request and decoder start are not yet instrumented; if Protobuf assignment succeeds but playback still fails, inspect the media-loading stage next.",
-    "runtime_evidence": "Run #123 device log (2026-12-16): 4 player-response replacement hooks; 1 cache hit with 46,002 bytes and successful replacement; 3 cache misses after approximately 5,000 ms on background threads. No 'Spoof stream prefetch: request queued', no 'Spoof stream request: client=', and no per-client HTTP response markers appear in the exported log. Therefore the 5-second wait did not recover those three requests. This establishes missing cache registration on the failing paths, but does not yet distinguish an unentered Cronet fetchStreams call from an early URL/path/id filter return. Actual media request/decoder startup is not logged.",
+    "runtime_evidence": "Run #131 device log (2026-12-17): ordinary video starts after about 5 seconds and stalls into infinite loading after about 10 seconds. 83 Spoof fetchStreams entries; 83 non_player exclusions; zero player_endpoint=true video_id_present=true registrations; 16 cache misses after about 5,000 ms on background threads; 16 no-usable-response results; 15 replacement hook entries; zero replacement applied; 18 native initplayback URL-preservation events; two att/get blocks (expected PoToken workaround). No per-client Spoof request/HTTP markers or media segment/decoder startup evidence are present. This shows Spoof prefetch is not registering a player request in this trace. It does not prove that the missing registration alone causes the 10-second stall because actual media loader/decoder events are unavailable.",
     "cache_miss_recovery": {
-      "max_registration_wait_ms": 5000,
+      "max_registration_wait_ms": 1000,
       "polling_interval_ms": 25,
       "background_threads_only": true,
       "main_thread_blocked": false,
-      "after_registration": "reuse existing 20-second StreamingDataRequest Future wait",
+      "after_registration": "If no StreamingDataRequest appears after the 1-second off-main-thread registration window, queue StreamingDataRequest.fetchRequest(videoId, Collections.emptyMap()) asynchronously and return null immediately, leaving the current native player response untouched. A subsequent same-video replacement hook can consume the cached Future if YouTube calls it again. Keep the existing 20-second Future wait only for a registered request.",
       "log_fields": [
         "requestWaitMs",
         "mainThread",
-        "futureCompletedBeforeWait",
-        "returned byte count"
+        "fallback prefetch queued",
+        "per-client HTTP/transport result",
+        "Future completion state",
+        "returned byte count",
+        "replacement reached/applied"
       ]
     },
-    "prefetch_hook_runtime_instrumentation": "Next candidate adds safe method-entry and branch logs to SpoofVideoStreamsPatch.fetchStreams (entered, non-player endpoint, excluded subroute, video-id-present, missing-video-id, exception) and final DEX validation requires exactly one fetchStreams invocation call site. It does not log URLs, video IDs, headers, tokens or cookies.",
+    "prefetch_hook_runtime_instrumentation": "Existing fetchStreams method-entry and branch logs remain. The cache-miss fallback experiment adds a second asynchronous fetchRequest(videoId, Collections.emptyMap()) call on background threads only, after a 1-second registration recheck; it does not log URLs, video IDs, headers, tokens or cookies. Final DEX validation requires exactly two fetchRequest(String, Map) call sites: the original player-prefetch route and the fallback.",
     "side_effects_preference_issue": "Run #123 log emitted 'Unknown client: VISIONOS_1_06' twice because SpoofVideoStreamsSideEffectsPreference switch was not extended for versioned visionOS profiles. Next candidate adds VISIONOS_1_02, VISIONOS_1_03, VISIONOS_1_06 and VISIONOS_1_06_AV1 cases. This is a settings explanation/UI defect; not yet established as the playback failure cause."
   },
   "latest_device_test": {
-    "date": "2026-12-16",
-    "build": "Run #123 / versionCode 1561299955",
-    "log_url": "https://1drv.ms/t/c/feed0713c8b3185b/IQCxE4kp_g6uR4DuiNQyaEjwAe4-MhpofGbLFtV3wJ5xrnk?e=kLGXCg",
-    "player_response_replacement_hook_count": 4,
-    "cache_hit_with_replacement_count": 1,
-    "cache_miss_after_5s_count": 3,
-    "prefetch_queue_marker_count": 0,
-    "spoof_client_request_marker_count": 0,
-    "per_client_http_response_marker_count": 0,
-    "side_effects_unknown_client_warning_count": 2,
+    "date": "2026-12-17",
+    "build": "Run #131 / versionCode 1561299957",
+    "log_url": "https://1drv.ms/t/c/feed0713c8b3185b/IQC5jEU_6sXASbN5Zixqtb3BAbpRDBMKjn0FmemW40VKafs?e=M7yf75",
+    "fetch_streams_hook_entry_count": 83,
+    "non_player_endpoint_count": 83,
+    "player_endpoint_registration_count": 0,
+    "cache_miss_after_5s_count": 16,
+    "no_usable_response_count": 16,
+    "replacement_hook_reached_count": 15,
+    "replacement_applied_count": 0,
+    "native_initplayback_preserved_count": 18,
+    "att_get_block_count": 2,
     "media_segment_or_decoder_evidence": "not present",
-    "finding": "The bounded wait runs off the main thread but does not repair cache registration when no request is registered. One warm preview path can use a cached response; three later paths time out. Need determine whether fetchStreams is not called or an early path/id filter returns."
+    "finding": "Native initplayback pass-through permits ordinary video to begin after approximately 5 seconds, but playback stalls into infinite loading after approximately 10 seconds. All 83 Spoof fetchStreams hook entries were non_player, with no player endpoint registration. Sixteen replacement lookups timed out their 5-second registration wait and returned no usable response; zero replacements were applied. Next isolated experiment is an asynchronous no-auth Spoof prefetch fallback after a 1-second background-only cache-miss wait. The cause of the 10-second stall remains unproven without media loader/decoder telemetry."
   }
 }
