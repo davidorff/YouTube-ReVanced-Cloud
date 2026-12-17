@@ -39,6 +39,8 @@ $RelativeClientType = 'extensions/shared/library/src/main/java/app/revanced/exte
 $RelativeSpoofSideEffectsPreference = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/SpoofVideoStreamsSideEffectsPreference.java'
 $RelativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
 $RelativeVideoIdFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/videoid/Fingerprints.kt'
+$RelativeHideAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt'
+$RelativeVideoAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
 $RelativeVideoInformationPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt'
 $RelativeVideoInformationMatcherSmokePatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationMatcherSmokePatch.kt'
 $RelativeVideoInformationFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt'
@@ -205,7 +207,7 @@ try {
     }
 
     $expectedUserPaths = @($RelativeAutoCaptions, $RelativeFingerprints, $RelativeSettingsPatch)
-    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt','patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt',$RelativeSharedSpoofPatch,$RelativeClientType,$RelativeSpoofSideEffectsPreference,$RelativeSpoofClientArrays,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,$RelativeVideoInformationFingerprints,$RelativePlayerControlsPatch,$RelativeAnnouncementsPatch,$RelativePauseOnAudioInterruptPatch,$RelativeSpoofDeviceDimensionsPatch,$RelativeCheckWatchDnsPatch,$RelativeOpenLinksExternallyPatch,$RelativeSanitizeSharingLinksPatch,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
+    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt','patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt',$RelativeSharedSpoofPatch,$RelativeClientType,$RelativeSpoofSideEffectsPreference,$RelativeSpoofClientArrays,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,$RelativeVideoInformationFingerprints,$RelativePlayerControlsPatch,$RelativeAnnouncementsPatch,$RelativePauseOnAudioInterruptPatch,$RelativeSpoofDeviceDimensionsPatch,$RelativeCheckWatchDnsPatch,$RelativeOpenLinksExternallyPatch,$RelativeSanitizeSharingLinksPatch,$RelativeHideAdsPatch,$RelativeVideoAdsPatch,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
     $statusPaths = @()
     foreach ($entry in $statusLines) {
         if ($entry.Length -lt 4) { throw "Unexpected git status entry: $entry" }
@@ -240,6 +242,24 @@ try {
         if ($statusPath -notin $expectedUserPaths -and $statusPath -notin $allowedFeaturePaths) {
             throw "Unexpected changed path in official source worktree: $statusPath"
         }
+    }
+
+    # The two ad patch files are permitted only for the exact compatibility-list
+    # extension used by the isolated 21.39.525 probes; reject any other edits.
+    foreach ($adPatchPath in @($RelativeHideAdsPatch,$RelativeVideoAdsPatch)) {
+        if ($adPatchPath -notin $statusPaths) {
+            throw "Missing expected isolated ad-patch version gate change: $adPatchPath"
+        }
+        $adPatchDiff = @(Read-Git @('diff','--unified=0','HEAD','--',$adPatchPath))
+        $addedAdLines = @($adPatchDiff | Where-Object { $_.StartsWith('+') -and -not $_.StartsWith('+++') })
+        $removedAdLines = @($adPatchDiff | Where-Object { $_.StartsWith('-') -and -not $_.StartsWith('---') })
+        if ($addedAdLines.Count -ne 2 -or $removedAdLines.Count -ne 1 -or
+            $addedAdLines[0] -ne '+            "20.40.45",' -or
+            $addedAdLines[1] -ne '+            "21.39.525"' -or
+            $removedAdLines[0] -ne '-            "20.40.45"') {
+            throw "Ad patch source contains edits beyond the exact isolated 21.39.525 version-gate addition: $adPatchPath"
+        }
+        Write-Log "AD_PATCH_SOURCE_CHANGE_EXACT_VERSION_GATE_ONLY=$adPatchPath"
     }
 
     if ($RelativeClientType -notin $statusPaths) {
