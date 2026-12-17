@@ -663,7 +663,6 @@ if ($verifiedOptionalPatches -contains 'Hide ads') {
     $requiredAdsHooks = @(
         'AdsFilter;->closeFullscreenAd(Ljava/lang/Object;[B)V',
         'AdsFilter;->hideGetPremiumView()Z',
-
         'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
         'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z',
         'AdsFilter;->hideAds(Ljava/lang/String;)Ljava/lang/String;'
@@ -693,7 +692,14 @@ if ($verifiedOptionalPatches -contains 'Hide ads') {
     Add-Report 'HIDE_ADS_TIMELY_SHELF_HELPER_BODY=VERIFIED'
 
     $timelyShelfInvocationPattern = '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+' +
-        [regex]::Escape($adsFilterDescriptor) + '->hideTimelyShelfView\(Landroid/view/View;\)V\s*    $adResourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
+        [regex]::Escape($adsFilterDescriptor) + '->hideTimelyShelfView\(Landroid/view/View;\)V\s*$'
+    $timelyShelfInvocationCount = [regex]::Matches($allUpdateSmaliText, $timelyShelfInvocationPattern).Count
+    if ($timelyShelfInvocationCount -ne 1) {
+        throw "Final update DEX must contain exactly one target-specific timely-shelf hide call site; found $timelyShelfInvocationCount."
+    }
+    Add-Report "HIDE_ADS_TIMELY_SHELF_VIEW_CALLSITE_COUNT=$timelyShelfInvocationCount"
+
+    $adResourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
     $adResourceText = ($adResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
     foreach ($key in @(
         'revanced_hide_end_screen_store_banner','revanced_hide_fullscreen_ads',
