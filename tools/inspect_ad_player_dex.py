@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Report-only scanner for ReVanced Hide ads and PlayerControls fingerprints."""
+from __future__ import annotations
+import argparse
+import json
+import re
+import sys
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from pathlib import Path
+
+CLASS_RE = re.compile(r"^\.class\s+(.*?)\s+(L[^\s]+;)")
+METHOD_RE = re.compile(r"^\.method\s+(.*?)\s+([^\s(]+)(\(.*)$")
+CONST_STRING_RE = re.compile(r'^\s*const-string(?:/jumbo)?\s+[vp]\d+,\s+"((?:\\.|[^"])*)"\s*$')
+CONST_INT_RE = re.compile(r"^\s*const(?:/\d+)?\s+[vp]\d+,\s+(0x[0-9a-fA-F]+|-?\d+)\s*$")
+R_ID_RE = re.compile(r"L[^;\s]+/R\$id;->([A-Za-z0-9_]+):I")
+TARGET_RESOURCES = {
+    "player_overlay_timely_shelf", "innertube_cue_range",
+    "heatseeker_viewstub", "fullscreen_button",
+}
+TARGET_STRINGS = {"Null id", "Null onExitActions"}
+
+@dataclass
+class Method:
+    owner: str
+    path: str
+    flags: tuple[str, ...]
+    name: str
+    descriptor: str
+    lines: list[str]
+    @property
+    def body(self) -> str:
+        return "\n".join(self.lines)
+    @property
+    def strings(self) -> set[str]:
+        result = set()
+        for line in self.lines:
+            match = CONST_STRING_RE.match(line)
+            if match:
+                try:
+                    result.add(json.loads('"' + match.group(1) + '"'))
+                except Exception:
+                    result.add(match.group(1))
+        return result
+
+def parse_smali(root: Path) -> list[Method]:
+    methods = []
+    for path in sorted(root.glob("smali*/**/*.smali")):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        owner = "UNKNOWN"
+        for line in lines:
+            match = CLASS_RE.match(line)
+            if match:
+                owner = match.group(2)
+                break
+        i = 0
+        while i < len(lines):
+            match = METHOD_RE.match(lines[i])
+            if not match:
+                i += 1
+                continue
+            flags, name, descriptor = tuple(match.group(1).split()), match.group(2), match.group(3)
+            end = i + 1
+            while end < len(lines) and lines[end].strip() != ".end method":
+                end += 1
+            methods.append(Method(owner, str(path.relative_to(root)), flags, name, descriptor, lines[i:min(end + 1, len(lines))]))
+            i = end + 1
+    return methods
+
+def load_public_ids(root: Path) -> dict[int, set[str]]:
+    result: dict[int, set[str]] = {}
+    for path in root.glob("res/values*/public.xml"):
+        try:
+            doc = ET.parse(path)
+        except (OSError, ET.ParseError):
+            continue
+        for item in doc.getroot().iter("public"):
+            if item.attrib.get("type") != "id":
+                continue
+            try:
+                rid = int(item.attrib["id"], 16)
+            except (KeyError, ValueError):
+                continue
+            result.setdefault(rid, set()).add(item.attrib.get("name", ""))
+    return result
+
+def resource_names(method: Method, public_ids: dict[int, set[str]]) -> set[str]:
+    result = set(R_ID_RE.findall(method.body))
+    for line in method.lines:
+        match = CONST_INT_RE.match(line)
+        if match:
+            try:
+                result.update(public_ids.get(int(match.group(1), 0), set()))
+            except ValueError:
+                pass
+    return result
+
+def describe(method: Method, names: set[str], strings: set[str]) -> list[str]:
+    selected_names = sorted(names & TARGET_RESOURCES)
+    selected_strings = sorted(strings & TARGET_STRINGS)
+    body = method.lines[:180]
+    if len(method.lines) > 180:
+        body.append("# ... method body truncated at 180 lines ...")
+    return [
+        f"METHOD {method.owner}->{method.name}{method.descriptor}",
+        f"FLAGS {' '.join(method.flags)}",
+        f"FILE {method.path}",
+        f"TARGET_RESOURCE_NAMES {', '.join(selected_names) if selected_names else '(none)'}",
+        f"TARGET_STRINGS {', '.join(selected_strings) if selected_strings else '(none)'}",
+        "SMALI_BEGIN", *body, "SMALI_END",
+    ]
+
+def main() -> int:
+    p = argparse.ArgumentParser()
+    p.add_argument("decoded_apk", type=Path)
+    p.add_argument("--output", type=Path)
+    args = p.parse_args()
+    root = args.decoded_apk
+    if not root.is_dir() or not list(root.glob("smali*/**/*.smali")):
+        p.error(f"Decoded APK has no smali directories: {root}")
+    methods = parse_smali(root)
+    ids = load_public_ids(root)
+    names_all = {name for values in ids.values() for name in values}
+    rows = []
+    for method in methods:
+        names = resource_names(method, ids)
+        strings = method.strings
+        if names & TARGET_RESOURCES or strings & TARGET_STRINGS:
+            rows.append((method, names, strings))
+    out = [
+        "# YouTube 21.39.525 Hide ads / PlayerControls DEX inspection",
+        f"Decoded root: {root}",
+        f"Smali methods: {len(methods)}",
+        f"Decoded public ID resources: {sum(len(v) for v in ids.values())}",
+        "", "## Required resource names",
+    ]
+    for name in sorted(TARGET_RESOURCES):
+        out.append(f"- {name}: {'PRESENT' if name in names_all else 'ABSENT'}")
+    hide_shape = [m for m in methods if {"public", "final"} <= set(m.flags) and m.descriptor == "(Ljava/lang/Object;)V" and m.name != "<init>"]
+    player_shape = [m for m in methods if {"public", "final"} <= set(m.flags) and m.descriptor == "(Landroid/view/View;)V" and m.name != "<init>"]
+    out += ["", "## Exact-shape candidates", "", f"Hide ads public final void(Object): {len(hide_shape)} method(s)"]
+    for m in hide_shape:
+        names, strings = resource_names(m, ids), m.strings
+        markers = sorted((names & TARGET_RESOURCES) | (strings & TARGET_STRINGS))
+        if markers:
+            out.append(f"- {m.owner}->{m.name}{m.descriptor} markers={markers} file={m.path}")
+    out += ["", f"PlayerControls public final void(View): {len(player_shape)} method(s)"]
+    for m in player_shape:
+        names = resource_names(m, ids)
+        casts = sum("check-cast" in line for line in m.lines)
+        markers = sorted(names & TARGET_RESOURCES)
+        if markers or casts:
+            out.append(f"- {m.owner}->{m.name}{m.descriptor} resource_markers={markers} check_cast_count={casts} file={m.path}")
+    out += ["", "## All methods containing target markers", ""]
+    if not rows:
+        out.append("No methods contained the requested target resource IDs or strings.")
+    for method, names, strings in rows:
+        out += ["", *describe(method, names, strings)]
+    out += ["", "## Global literal occurrences", ""]
+    for literal in sorted(TARGET_STRINGS):
+        hits = [f"{m.owner}->{m.name}{m.descriptor}" for m in methods if literal in m.strings]
+        out.append(f"- {literal}: {len(hits)} method(s)")
+        out.extend(f"  - {item}" for item in hits[:40])
+    out += ["", "Discovery only: this report does not establish patch compatibility or runtime correctness."]
+    report = "\n".join(out) + "\n"
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(report, encoding="utf-8")
+    sys.stdout.write(report)
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
