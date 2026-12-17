@@ -387,6 +387,7 @@ internal val BytecodePatchContext.overlayViewInflateMethodMatch21_08 by composin
         ResourceType.ID("fullscreen_button"),
         Opcode.INVOKE_VIRTUAL(),
         Opcode.MOVE_RESULT_OBJECT(),
+        Opcode.CHECK_CAST(),
     )
 }
 '@
@@ -468,7 +469,7 @@ $newPlayerControlsHook = @'
 '@
 $playerControlsPatchText = Replace-ExactlyOnce $playerControlsPatchText $oldPlayerControlsHook $newPlayerControlsHook 'Select target fullscreen button matcher by app generation'
 Write-Utf8NoBom $playerControlsPatchPath $playerControlsPatchText
-if (-not $playerControlsPatchText.Contains('selectedOverlayViewInflateMethodMatch')) { throw 'PlayerControls selected fingerprint binding missing.' }
+if (-not $playerControlsPatchText.Contains('overlayViewInflateMethodMatch21_08.method.apply')) { throw 'PlayerControls exact 21.39.525 fingerprint binding missing.' }
 Add-Report "PLAYER_CONTROLS_PATCH_SOURCE=$relativePlayerControls"
 Add-Report "PLAYER_CONTROLS_PATCH_SOURCE_SHA256=$(Get-Hash $playerControlsPatchPath)"
 Add-Report 'PLAYER_CONTROLS_21_08_PLUS_TARGET_FINGERPRINT_SELECTED=True'
