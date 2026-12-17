@@ -45,7 +45,7 @@ jobs:
       - name: Download and verify pinned stock YouTube APK
         shell: pwsh
         env:
-          GH_TOKEN: \${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
         run: |
           $ErrorActionPreference = "Stop"
           $assetApi = "https://api.github.com/repos/davidorff/youtube-apk-compare/releases/assets/781462510"
