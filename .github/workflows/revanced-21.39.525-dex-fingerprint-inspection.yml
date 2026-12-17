@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - cloud/revanced-ubuntu24-port-20261211
+      - work/revanced-spoof-playback-adblock-20261217
     paths:
       - .github/workflows/revanced-21.39.525-dex-fingerprint-inspection.yml
       - tools/stock-dex-inspection-trigger.txt
+      - tools/inspect_client_context_dex.py
   workflow_dispatch:
 
 permissions:
@@ -21,6 +23,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
+      - name: Checkout ClientContext inspection scanner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/inspect_client_context_dex.py
+
       - name: Download and verify pinned stock YouTube APK
         shell: bash
         env:
@@ -55,6 +66,21 @@ jobs:
             "$RUNNER_TEMP/youtube-stock.apk"
           find "$RUNNER_TEMP/youtube-stock-decoded" -maxdepth 1 -type d -name 'smali*' -print
           echo "DEX_DECODE=PASS"
+
+      - name: Inspect ClientContext builder and authentication listener DEX candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/inspect_client_context_dex.py "$RUNNER_TEMP/youtube-stock-decoded" "$GITHUB_WORKSPACE/client-context-dex-inspection.txt"
+          test -s "$GITHUB_WORKSPACE/client-context-dex-inspection.txt"
+
+      - name: Upload ClientContext DEX inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-21.39.525-client-context-dex-inspection
+          path: client-context-dex-inspection.txt
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Inspect Enable debugging feature-flag DEX fingerprints
         shell: bash
