@@ -229,6 +229,9 @@ $relativeClientType = 'extensions/shared/library/src/main/java/app/revanced/exte
 $relativeSpoofSideEffectsPreference = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/SpoofVideoStreamsSideEffectsPreference.java'
 $relativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
 $relativeHideAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt'
+$relativeHideAdsFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/Fingerprints.kt'
+$relativePlayerControlsFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/playercontrols/Fingerprints.kt'
+$relativeAdsFilter = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/AdsFilter.java'
 $relativeVideoAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
 $relativeClientContextFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt'
 $relativeClientContextHook = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt'
@@ -237,6 +240,9 @@ $portManagedTargets = @(
     $relativePlaybackSpeedGroupPatch,
     $relativeLithoFilterPatch,
     $relativePlayerControls,
+    $relativePlayerControlsFingerprints,
+    $relativeHideAdsFingerprints,
+    $relativeAdsFilter,
     $relativeAnnouncements,
     $relativePauseOnAudioInterrupt,
     $relativeBackgroundPlayback,
@@ -287,6 +293,219 @@ foreach ($adPatch in @(
     Add-Report ("AD_PATCH_TARGET_SOURCE_SHA256=" + $adPatch.Name + ':' + (Get-Hash $adPatchPath))
 }
 Add-Report 'AD_PATCH_VERSION_GATE_SCOPE=ISOLATED_PROBE_ONLY'
+
+# Add version-specific fingerprints for YouTube 21.08+.
+# Older app targets keep their original fingerprints; the target 21.39.525
+# branch uses resource-backed View lookups verified against the stock DEX.
+$hideAdsFingerprintsPath = Join-Path $PortRoot $relativeHideAdsFingerprints
+$hideAdsFingerprintsText = [IO.File]::ReadAllText($hideAdsFingerprintsPath)
+$oldHideAdsFingerprintTail = @'
+internal val BytecodePatchContext.playerOverlayTimelyShelfMethod by gettingFirstMethodDeclaratively {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("V")
+    parameterTypes("Ljava/lang/Object;")
+    instructions(
+        "player_overlay_timely_shelf"(),
+        "innertube_cue_range"(),
+        "Null id"(),
+        "Null onExitActions"()
+    )
+}
+'@
+$newHideAdsFingerprintTail = @'
+internal val BytecodePatchContext.playerOverlayTimelyShelfMethod by gettingFirstMethodDeclaratively {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("V")
+    parameterTypes("Ljava/lang/Object;")
+    instructions(
+        "player_overlay_timely_shelf"(),
+        "innertube_cue_range"(),
+        "Null id"(),
+        "Null onExitActions"()
+    )
+}
+
+internal val BytecodePatchContext.watchTimelyShelfViewMethodMatch by composingFirstMethod {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("Ljava/lang/Object;")
+    parameterTypes()
+    instructions(
+        ResourceType.ID("watch_timely_shelf_view"),
+        allOf(
+            Opcode.INVOKE_VIRTUAL(),
+            method {
+                name == "findViewById"
+                        && returnType == "Landroid/view/View;"
+                        && parameterTypes.size == 1 && parameterTypes[0] == "I"
+            }
+        ),
+        after(Opcode.MOVE_RESULT_OBJECT()),
+        Opcode.CHECK_CAST(),
+    )
+}
+'@
+$hideAdsFingerprintsText = Replace-ExactlyOnce $hideAdsFingerprintsText $oldHideAdsFingerprintTail $newHideAdsFingerprintTail 'Add 21.08+ timely shelf view fingerprint'
+Write-Utf8NoBom $hideAdsFingerprintsPath $hideAdsFingerprintsText
+if (-not $hideAdsFingerprintsText.Contains('ResourceType.ID("watch_timely_shelf_view")')) {
+    throw '21.08+ timely shelf view fingerprint missing after source transform.'
+}
+Add-Report "HIDE_ADS_FINGERPRINT_SOURCE=$relativeHideAdsFingerprints"
+Add-Report "HIDE_ADS_FINGERPRINT_SOURCE_SHA256=$(Get-Hash $hideAdsFingerprintsPath)"
+Add-Report 'HIDE_ADS_21_08_PLUS_FINGERPRINT=WATCH_TIMELY_SHELF_VIEW_FINDVIEW_CAST'
+
+$playerControlsFingerprintsPath = Join-Path $PortRoot $relativePlayerControlsFingerprints
+$playerControlsFingerprintsText = [IO.File]::ReadAllText($playerControlsFingerprintsPath)
+$oldPlayerControlsFingerprint = @'
+internal val BytecodePatchContext.overlayViewInflateMethodMatch by composingFirstMethod {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("V")
+    parameterTypes("Landroid/view/View;")
+    instructions(
+        ResourceType.ID("heatseeker_viewstub"),
+        ResourceType.ID("fullscreen_button"),
+        Opcode.CHECK_CAST(),
+    )
+}
+'@
+$newPlayerControlsFingerprint = @'
+internal val BytecodePatchContext.overlayViewInflateMethodMatch by composingFirstMethod {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("V")
+    parameterTypes("Landroid/view/View;")
+    instructions(
+        ResourceType.ID("heatseeker_viewstub"),
+        ResourceType.ID("fullscreen_button"),
+        Opcode.CHECK_CAST(),
+    )
+}
+
+internal val BytecodePatchContext.overlayViewInflateMethodMatch21_08 by composingFirstMethod {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("V")
+    parameterTypes("Landroid/view/View;")
+    instructions(
+        ResourceType.ID("fullscreen_button"),
+        allOf(
+            Opcode.INVOKE_VIRTUAL(),
+            method {
+                name == "findViewById"
+                        && definingClass == "Landroid/view/View;"
+                        && returnType == "Landroid/view/View;"
+                        && parameterTypes.size == 1 && parameterTypes[0] == "I"
+            }
+        ),
+        after(Opcode.MOVE_RESULT_OBJECT()),
+        Opcode.CHECK_CAST(),
+    )
+}
+'@
+$playerControlsFingerprintsText = Replace-ExactlyOnce $playerControlsFingerprintsText $oldPlayerControlsFingerprint $newPlayerControlsFingerprint 'Add 21.08+ fullscreen button fingerprint'
+Write-Utf8NoBom $playerControlsFingerprintsPath $playerControlsFingerprintsText
+if (-not $playerControlsFingerprintsText.Contains('overlayViewInflateMethodMatch21_08')) {
+    throw '21.08+ fullscreen button fingerprint missing after source transform.'
+}
+Add-Report "PLAYER_CONTROLS_FINGERPRINT_SOURCE=$relativePlayerControlsFingerprints"
+Add-Report "PLAYER_CONTROLS_FINGERPRINT_SOURCE_SHA256=$(Get-Hash $playerControlsFingerprintsPath)"
+Add-Report 'PLAYER_CONTROLS_21_08_PLUS_FINGERPRINT=FULLSCREEN_BUTTON_FINDVIEW_IMAGE_CAST'
+
+$hideAdsPatchPath = Join-Path $PortRoot $relativeHideAdsPatch
+$hideAdsPatchText = [IO.File]::ReadAllText($hideAdsPatchPath)
+$oldHideAdsShelfInjection = @'
+        if (is_20_14_or_greater) {
+            playerOverlayTimelyShelfMethod.addInstructionsWithLabels(
+                0,
+                """
+                    invoke-static {}, ${EXTENSION_CLASS_DESCRIPTOR}->hideAds()Z
+                    move-result v0
+                    if-eqz v0, :show
+                    return-void
+                    :show
+                    nop
+                """
+            )
+        }
+'@
+$newHideAdsShelfInjection = @'
+        if (is_20_14_or_greater) {
+            if (is_21_08_or_greater) {
+                watchTimelyShelfViewMethodMatch.method.apply {
+                    val index = watchTimelyShelfViewMethodMatch[-1]
+                    val viewRegister = getInstruction<OneRegisterInstruction>(index).registerA
+
+                    addInstructionsWithLabels(
+                        index + 1,
+                        """
+                            invoke-static { v$viewRegister }, ${EXTENSION_CLASS_DESCRIPTOR}->hideTimelyShelfView(Landroid/view/View;)V
+                        """
+                    )
+                }
+            } else {
+                playerOverlayTimelyShelfMethod.addInstructionsWithLabels(
+                    0,
+                    """
+                        invoke-static {}, ${EXTENSION_CLASS_DESCRIPTOR}->hideAds()Z
+                        move-result v0
+                        if-eqz v0, :show
+                        return-void
+                        :show
+                        nop
+                    """
+                )
+            }
+        }
+'@
+$hideAdsPatchText = Replace-ExactlyOnce $hideAdsPatchText $oldHideAdsShelfInjection $newHideAdsShelfInjection 'Use 21.08+ branch-specific timely shelf hide hook'
+$hideAdsPatchText = Replace-ExactlyOnce $hideAdsPatchText 'import app.revanced.patches.youtube.misc.playservice.is_20_14_or_greater' ('import app.revanced.patches.youtube.misc.playservice.is_20_14_or_greater' + [Environment]::NewLine + 'import app.revanced.patches.youtube.misc.playservice.is_21_08_or_greater')
+$hideAdsPatchText = Replace-ExactlyOnce $hideAdsPatchText 'import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction' ('import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction')
+Write-Utf8NoBom $hideAdsPatchPath $hideAdsPatchText
+if (-not $hideAdsPatchText.Contains('watchTimelyShelfViewMethodMatch.method.apply')) { throw 'Hide ads 21.08+ branch-specific hook missing.' }
+Add-Report "HIDE_ADS_PATCH_SOURCE=$relativeHideAdsPatch"
+Add-Report "HIDE_ADS_PATCH_SOURCE_SHA256=$(Get-Hash $hideAdsPatchPath)"
+Add-Report 'HIDE_ADS_21_08_PLUS_HOOK=HIDE_SPECIFIC_RETURNED_VIEW_NOT_EARLY_RETURN'
+
+$playerControlsPatchPath = Join-Path $PortRoot $relativePlayerControls
+$playerControlsPatchText = [IO.File]::ReadAllText($playerControlsPatchPath)
+$oldPlayerControlsHook = @'
+        overlayViewInflateMethodMatch.method.apply {
+            val index = overlayViewInflateMethodMatch[-1]
+            val register = getInstruction<OneRegisterInstruction>(index).registerA
+'@
+$newPlayerControlsHook = @'
+        val selectedOverlayViewInflateMethodMatch =
+            if (is_21_08_or_greater) overlayViewInflateMethodMatch21_08 else overlayViewInflateMethodMatch
+        selectedOverlayViewInflateMethodMatch.method.apply {
+            val index = selectedOverlayViewInflateMethodMatch[-1]
+            val register = getInstruction<OneRegisterInstruction>(index).registerA
+'@
+$playerControlsPatchText = Replace-ExactlyOnce $playerControlsPatchText $oldPlayerControlsHook $newPlayerControlsHook 'Select target fullscreen button matcher by app generation'
+Write-Utf8NoBom $playerControlsPatchPath $playerControlsPatchText
+if (-not $playerControlsPatchText.Contains('selectedOverlayViewInflateMethodMatch')) { throw 'PlayerControls selected fingerprint binding missing.' }
+Add-Report "PLAYER_CONTROLS_PATCH_SOURCE=$relativePlayerControls"
+Add-Report "PLAYER_CONTROLS_PATCH_SOURCE_SHA256=$(Get-Hash $playerControlsPatchPath)"
+Add-Report 'PLAYER_CONTROLS_21_08_PLUS_TARGET_FINGERPRINT_SELECTED=True'
+
+$adsFilterPath = Join-Path $PortRoot $relativeAdsFilter
+$adsFilterText = [IO.File]::ReadAllText($adsFilterPath)
+$oldAdAttributionHelper = @'
+    public static void hideAdAttributionView(View view) {
+        Utils.hideViewBy0dpUnderCondition(Settings.HIDE_GENERAL_ADS, view);
+    }
+'@
+$newAdAttributionHelper = @'
+    public static void hideTimelyShelfView(View view) {
+        Utils.hideViewBy0dpUnderCondition(Settings.HIDE_GENERAL_ADS, view);
+    }
+
+    public static void hideAdAttributionView(View view) {
+        Utils.hideViewBy0dpUnderCondition(Settings.HIDE_GENERAL_ADS, view);
+    }
+'@
+$adsFilterText = Replace-ExactlyOnce $adsFilterText $oldAdAttributionHelper $newAdAttributionHelper 'Add precise timely shelf view hide helper'
+Write-Utf8NoBom $adsFilterPath $adsFilterText
+if (-not $adsFilterText.Contains('hideTimelyShelfView(View view)')) { throw 'Timely shelf helper missing after extension source transform.' }
+Add-Report "HIDE_ADS_EXTENSION_SOURCE=$relativeAdsFilter"
+Add-Report "HIDE_ADS_EXTENSION_SOURCE_SHA256=$(Get-Hash $adsFilterPath)"
+Add-Report 'HIDE_ADS_EXTENSION_HELPER=ZERO_SIZE_ONLY_FOR_RETURNED_TIMELY_SHELF_VIEW'
 
 # Add versioned client fingerprints to the isolated pinned source tree.
 # Legacy profiles remain available for explicit user choice and controlled fallback.
