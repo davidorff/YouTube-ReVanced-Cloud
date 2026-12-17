@@ -398,6 +398,77 @@ def main() -> int:
         out.extend(method.lines[:220])
         if len(method.lines) > 220:
             out.append("# ... method body truncated at 220 lines ...")
+    # Trace the Video Information time-hook navigation target without building an APK.
+    # Fingerprints.kt selects the first INVOKE_DIRECT_RANGE + IGET_OBJECT sequence,
+    # then VideoInformationPatch.kt navigates through that invoke and injects
+    # invoke-static {p1, p2}, VideoInformation->setVideoTime(J)V into the target.
+    def smali_instructions(method: Method) -> list[tuple[int, str]]:
+        result = []
+        for index, line in enumerate(method.lines):
+            stripped = line.strip()
+            if not stripped or stripped.startswith((".", ":", "#")):
+                continue
+            result.append((index, stripped))
+        return result
+
+    def invoke_target(line: str) -> str:
+        match = re.search(r"(L[^\\s,]+;->[A-Za-z0-9_$<>-]+\\([^\\s]*\\)[^\\s]+)", line)
+        return match.group(1) if match else "(unparsed invoke reference)"
+
+    timehook_candidates = []
+    crash_target_ref = "Latdz;->d([BLuyk;)V"
+    crash_target_callsites = []
+    for method in methods:
+        instructions = smali_instructions(method)
+        for pos in range(len(instructions) - 1):
+            source_index, first = instructions[pos]
+            _, second = instructions[pos + 1]
+            if first.startswith("invoke-direct/range ") and second.startswith("iget-object "):
+                timehook_candidates.append((method, source_index, first, second))
+        for line_index, line in enumerate(method.lines):
+            if crash_target_ref in line and "invoke-" in line:
+                crash_target_callsites.append((method, line_index, line.strip()))
+
+    out += ["", "## Video Information time-hook navigation trace", ""]
+    out.append(
+        f"VIDEO_TIMEHOOK_INVOKE_DIRECT_RANGE_IGET_OBJECT_CANDIDATE_COUNT={len(timehook_candidates)}"
+    )
+    if timehook_candidates:
+        first_method, first_index, first_invoke, first_iget = timehook_candidates[0]
+        first_target = invoke_target(first_invoke)
+        out.append(
+            "VIDEO_TIMEHOOK_FIRST_FINGERPRINT_CANDIDATE="
+            f"{first_method.owner}->{first_method.name}{first_method.descriptor} "
+            f"FILE={first_method.path} LINE={first_index}"
+        )
+        out.append(f"VIDEO_TIMEHOOK_FIRST_FINGERPRINT_INVOKE={first_invoke}")
+        out.append(f"VIDEO_TIMEHOOK_FIRST_FINGERPRINT_INVOKE_TARGET={first_target}")
+        out.append(f"VIDEO_TIMEHOOK_FIRST_FINGERPRINT_NEXT={first_iget}")
+    for method, index, invoke_line, next_line in timehook_candidates[:100]:
+        out.append(
+            "VIDEO_TIMEHOOK_FINGERPRINT_CANDIDATE="
+            f"{method.owner}->{method.name}{method.descriptor} FILE={method.path} "
+            f"LINE={index} INVOKE_TARGET={invoke_target(invoke_line)}"
+        )
+    out.append(
+        f"VIDEO_TIMEHOOK_DIRECT_TARGET_IS_CRASH_METHOD={bool(timehook_candidates and invoke_target(timehook_candidates[0][2]) == crash_target_ref)}"
+    )
+    out += ["", "## Direct callsites to startup VerifyError method", ""]
+    out.append(f"CRASH_METHOD_DIRECT_CALLSITE_COUNT={len(crash_target_callsites)}")
+    for method, index, line in crash_target_callsites[:100]:
+        out.append(
+            f"CRASH_METHOD_DIRECT_CALLSITE={method.owner}->{method.name}{method.descriptor} "
+            f"FILE={method.path} LINE={index} TEXT={line}"
+        )
+    out += ["", "## Full original startup VerifyError method", ""]
+    for method in crash_exact_method:
+        out.append(
+            f"CRASH_METHOD_FULL={method.owner}->{method.name}{method.descriptor} "
+            f"FLAGS={' '.join(method.flags)} FILE={method.path}"
+        )
+        out.extend(method.lines)
+    if not crash_exact_method:
+        out.append("CRASH_METHOD_FULL=NOT_FOUND")
     report = "\n".join(out) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
