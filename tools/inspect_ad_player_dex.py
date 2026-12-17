@@ -245,6 +245,24 @@ def main() -> int:
         for line_number, line in enumerate(layout_text.splitlines(), 1):
             if "watch_timely_shelf_view" in line:
                 out.append(f"  xml[{line_number}]: {line.strip()[:300]}")
+    out += ["", "## Timely shelf lambda mode and construction sites", ""]
+    shelf_accessor = next((m for m in methods if m.owner == "Lplb;" and m.name == "a" and m.descriptor == "()Ljava/lang/Object;"), None)
+    if shelf_accessor:
+        out.append(f"ACCESSOR_METHOD_LINES={len(shelf_accessor.lines)}")
+        for index, line in enumerate(shelf_accessor.lines):
+            if (index >= 620 or ".packed-switch" in line or ".end packed-switch" in line
+                    or line.strip().startswith(":pswitch")):
+                out.append(f"  accessor[{index}]: {line.strip()}")
+    constructor_calls = []
+    for method in methods:
+        for index, line in enumerate(method.lines):
+            if "Lplb;-><init>" in line:
+                constructor_calls.append((method, index, line.strip()))
+    out.append(f"Constructor call sites for Lplb: {len(constructor_calls)}")
+    for method, index, line in constructor_calls[:200]:
+        out.append(f"- {method.owner}->{method.name}{method.descriptor} file={method.path} smali[{index}]={line}")
+        for context_index in range(max(0, index - 5), min(len(method.lines), index + 4)):
+            out.append(f"  smali[{context_index}]: {method.lines[context_index].strip()}")
     out += ["", "## Timely shelf accessor call sites", ""]
     accessor = "Lplb;->a()Ljava/lang/Object;"
     callers = []
