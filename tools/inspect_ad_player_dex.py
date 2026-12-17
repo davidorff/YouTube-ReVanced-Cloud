@@ -154,6 +154,50 @@ def main() -> int:
         markers = sorted(names & TARGET_RESOURCES)
         if markers or casts:
             out.append(f"- {m.owner}->{m.name}{m.descriptor} resource_markers={markers} check_cast_count={casts} file={m.path}")
+    out += ["", "## Exact DEX resource ID mapping", ""]
+    for name in sorted(TARGET_RESOURCES):
+        ids_for_name = [rid for rid, values in ids.items() if name in values]
+        out.append(f"- {name}: " + (", ".join(f"0x{rid:08x}" for rid in ids_for_name) if ids_for_name else "ABSENT"))
+    out += ["", "## PlayerControls ordered resource evidence", ""]
+    player_pairs = []
+    for method in methods:
+        if {"public", "final"} <= set(method.flags) and method.descriptor == "(Landroid/view/View;)V":
+            names = resource_names(method, ids)
+            if {"heatseeker_viewstub", "fullscreen_button"} <= names:
+                player_pairs.append((method, names))
+    out.append(f"Methods containing both heatseeker_viewstub and fullscreen_button: {len(player_pairs)}")
+    for method, names in player_pairs:
+        refs = []
+        for index, line in enumerate(method.lines):
+            for match in CONST_INT_RE.finditer(line):
+                try:
+                    rid = int(match.group(1), 0)
+                except ValueError:
+                    continue
+                resource_names_for_id = ids.get(rid, set())
+                if resource_names_for_id & {"heatseeker_viewstub", "fullscreen_button"}:
+                    refs.append((index, rid, sorted(resource_names_for_id)))
+        out.append(f"- {method.owner}->{method.name}{method.descriptor} file={method.path}")
+        out.append("  " + "; ".join(f"line={index} id=0x{rid:08x} names={names_for_id}" for index, rid, names_for_id in refs))
+        for index, line in enumerate(method.lines):
+            if "check-cast" in line or "findViewById" in line or any(f"0x{rid:08x}" in line.lower() for _, rid, _ in refs):
+                out.append(f"  smali[{index}]: {line.strip()}")
+    out += ["", "## Hide ads nearby resource inventory", ""]
+    nearby_ids = {rid: values for rid, values in ids.items()
+                  if any(re.search(r"(player|overlay|shelf|timely|cue|ad)", value, re.IGNORECASE) for value in values)}
+    out.append(f"Player/ad/overlay/shelf/cue related public IDs: {len(nearby_ids)}")
+    for rid, values in sorted(nearby_ids.items()):
+        out.append(f"- 0x{rid:08x}: {', '.join(sorted(values))}")
+    hide_near = []
+    for method in methods:
+        if method.descriptor == "(Ljava/lang/Object;)V" and method.name != "<init>" and "public" in method.flags and "final" in method.flags:
+            names = resource_names(method, ids)
+            rel = sorted(n for n in names if re.search(r"(player|overlay|shelf|timely|cue|ad)", n, re.IGNORECASE))
+            if rel:
+                hide_near.append((method, rel))
+    out.append(f"Public final void(Object) methods referencing nearby player/ad/overlay IDs: {len(hide_near)}")
+    for method, names in hide_near[:100]:
+        out.append(f"- {method.owner}->{method.name}{method.descriptor} resources={names} file={method.path}")
     out += ["", "## All methods containing target markers", ""]
     if not rows:
         out.append("No methods contained the requested target resource IDs or strings.")
