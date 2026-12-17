@@ -263,6 +263,53 @@ def main() -> int:
         out.append(f"- {method.owner}->{method.name}{method.descriptor} file={method.path} smali[{index}]={line}")
         for context_index in range(max(0, index - 5), min(len(method.lines), index + 4)):
             out.append(f"  smali[{context_index}]: {method.lines[context_index].strip()}")
+    out += ["", "## Timely shelf factory call sites", ""]
+    factory = "Ltaj;->bv(Lffq;)Lffq;"
+    factory_callers = []
+    for method in methods:
+        for index, line in enumerate(method.lines):
+            if factory in line and "invoke-" in line:
+                factory_callers.append((method, index, line.strip()))
+    out.append(f"Direct call sites for {factory}: {len(factory_callers)}")
+    for method, index, line in factory_callers[:100]:
+        out.append(f"- {method.owner}->{method.name}{method.descriptor} flags={' '.join(method.flags)} file={method.path} smali[{index}]={line}")
+        for context_index in range(max(0, index - 6), min(len(method.lines), index + 6)):
+            out.append(f"  smali[{context_index}]: {method.lines[context_index].strip()}")
+    out += ["", "## Targeted fullscreen button cast evidence", ""]
+    fullscreen_casts = []
+    for method in methods:
+        if "public" not in method.flags or "final" not in method.flags or method.descriptor != "(Landroid/view/View;)V":
+            continue
+        for index, line in enumerate(method.lines):
+            if "const" not in line:
+                continue
+            match = CONST_INT_RE.match(line)
+            if not match:
+                continue
+            try:
+                rid = int(match.group(1), 0)
+            except ValueError:
+                continue
+            if "fullscreen_button" not in ids.get(rid, set()):
+                continue
+            next_find = next((i for i in range(index + 1, min(index + 12, len(method.lines)))
+                              if "findViewById" in method.lines[i]), None)
+            if next_find is None:
+                continue
+            next_move = next((i for i in range(next_find + 1, min(next_find + 5, len(method.lines)))
+                              if "move-result-object" in method.lines[i]), None)
+            if next_move is None:
+                continue
+            next_cast = next((i for i in range(next_move + 1, min(next_move + 5, len(method.lines)))
+                              if "check-cast" in method.lines[i]), None)
+            if next_cast is None:
+                continue
+            fullscreen_casts.append((method, index, next_find, next_move, next_cast))
+    out.append(f"public final void(View) methods with fullscreen_button -> findViewById -> move-result-object -> check-cast: {len(fullscreen_casts)}")
+    for method, resource_index, find_index, move_index, cast_index in fullscreen_casts:
+        out.append(f"- {method.owner}->{method.name}{method.descriptor} file={method.path}")
+        for idx in range(resource_index, cast_index + 1):
+            out.append(f"  smali[{idx}]: {method.lines[idx].strip()}")
     out += ["", "## Timely shelf accessor call sites", ""]
     accessor = "Lplb;->a()Ljava/lang/Object;"
     callers = []
