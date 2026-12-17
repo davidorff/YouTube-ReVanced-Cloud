@@ -276,7 +276,7 @@ try {
     $expectedAdPortHashes = @{
         $RelativeHideAdsFingerprints = '0d60af3d4369c835d264c7f2a3a4a3a5044a16414dbe543adba8dda285a07743'
         $RelativePlayerControlsFingerprints = 'ca991d257b147ecad1517dd2a4aaed705fffae75ec656a81d434e8e711f61ff6'
-        $RelativePlayerControlsPatch = '1f9d9f1987c64d2bcf1011771b42b7aff875e547e2b7a45353fd49912e8592f4'
+        $RelativePlayerControlsPatch = '47653dfdd1215c36f63709d9d59ba056c0ba543ae1c93d2e3ab285e361b992c8'
         $RelativeAdsFilter = 'eb094b3fc61020726500e9120fe6df4a565cdde9596c5f6a1394ecc786f337b3'
     }
     foreach ($relativePortPath in $expectedAdPortHashes.Keys) {
