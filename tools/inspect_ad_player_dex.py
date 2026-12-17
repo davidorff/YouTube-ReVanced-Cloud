@@ -292,24 +292,29 @@ def main() -> int:
                 continue
             if "fullscreen_button" not in ids.get(rid, set()):
                 continue
-            next_find = next((i for i in range(index + 1, min(index + 12, len(method.lines)))
+            next_find = next((i for i in range(index + 1, min(index + 20, len(method.lines)))
                               if "findViewById" in method.lines[i]), None)
             if next_find is None:
                 continue
-            next_move = next((i for i in range(next_find + 1, min(next_find + 5, len(method.lines)))
+            next_move = next((i for i in range(next_find + 1, min(next_find + 12, len(method.lines)))
                               if "move-result-object" in method.lines[i]), None)
             if next_move is None:
                 continue
-            next_cast = next((i for i in range(next_move + 1, min(next_move + 5, len(method.lines)))
+            next_cast = next((i for i in range(next_move + 1, min(next_move + 12, len(method.lines)))
                               if "check-cast" in method.lines[i]), None)
             if next_cast is None:
                 continue
-            fullscreen_casts.append((method, index, next_find, next_move, next_cast))
+            heatseek_index = next((i for i in range(next_cast + 1, len(method.lines))
+                                   if (lambda m: m is not None and "heatseeker_viewstub" in ids.get(int(m.group(1), 0), set()))(CONST_INT_RE.match(method.lines[i]))), None)
+            fullscreen_casts.append((method, index, next_find, next_move, next_cast, heatseek_index))
     out.append(f"public final void(View) methods with fullscreen_button -> findViewById -> move-result-object -> check-cast: {len(fullscreen_casts)}")
-    for method, resource_index, find_index, move_index, cast_index in fullscreen_casts:
-        out.append(f"- {method.owner}->{method.name}{method.descriptor} file={method.path}")
+    out.append(f"Of those, methods where heatseeker_viewstub occurs after the cast: {sum(1 for row in fullscreen_casts if row[5] is not None)}")
+    for method, resource_index, find_index, move_index, cast_index, heatseek_index in fullscreen_casts:
+        out.append(f"- {method.owner}->{method.name}{method.descriptor} file={method.path} heatseeker_after_cast={heatseek_index is not None}")
         for idx in range(resource_index, cast_index + 1):
             out.append(f"  smali[{idx}]: {method.lines[idx].strip()}")
+        if heatseek_index is not None:
+            out.append(f"  HEATSEEKER_RESOURCE smali[{heatseek_index}]: {method.lines[heatseek_index].strip()}")
     out += ["", "## Timely shelf accessor call sites", ""]
     accessor = "Lplb;->a()Ljava/lang/Object;"
     callers = []
