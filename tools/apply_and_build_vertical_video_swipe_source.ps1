@@ -41,6 +41,8 @@ $RelativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arr
 $RelativeVideoIdFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/videoid/Fingerprints.kt'
 $RelativeHideAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt'
 $RelativeVideoAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
+$RelativeClientContextFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt'
+$RelativeClientContextHook = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt'
 $RelativeVideoInformationPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt'
 $RelativeVideoInformationMatcherSmokePatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationMatcherSmokePatch.kt'
 $RelativeVideoInformationFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt'
@@ -159,7 +161,7 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
         $sourceHash = Get-Hash $source
         $destinationHash = Get-Hash $destination
         if ($sourceHash -ne $destinationHash) {
-            if ($DestinationRelative -notin @($RelativeController, $RelativePatch, $RelativeVideoInformationPatch, $RelativeVideoInformationMatcherSmokePatch, $RelativeVideoInformationFingerprints)) {
+            if ($DestinationRelative -notin @($RelativeController, $RelativePatch, $RelativeVideoInformationPatch, $RelativeVideoInformationMatcherSmokePatch, $RelativeVideoInformationFingerprints, $RelativeClientContextFingerprints, $RelativeClientContextHook)) {
                 throw "Refusing to overwrite a differing existing source file: $destination"
             }
             Copy-Item -LiteralPath $source -Destination $destination -Force
@@ -207,7 +209,7 @@ try {
     }
 
     $expectedUserPaths = @($RelativeAutoCaptions, $RelativeFingerprints, $RelativeSettingsPatch)
-    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt','patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt',$RelativeSharedSpoofPatch,$RelativeClientType,$RelativeSpoofSideEffectsPreference,$RelativeSpoofClientArrays,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,$RelativeVideoInformationFingerprints,$RelativePlayerControlsPatch,$RelativeAnnouncementsPatch,$RelativePauseOnAudioInterruptPatch,$RelativeSpoofDeviceDimensionsPatch,$RelativeCheckWatchDnsPatch,$RelativeOpenLinksExternallyPatch,$RelativeSanitizeSharingLinksPatch,$RelativeHideAdsPatch,$RelativeVideoAdsPatch,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
+    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt','patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt',$RelativeSharedSpoofPatch,$RelativeClientType,$RelativeSpoofSideEffectsPreference,$RelativeSpoofClientArrays,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,$RelativeVideoInformationFingerprints,$RelativePlayerControlsPatch,$RelativeAnnouncementsPatch,$RelativePauseOnAudioInterruptPatch,$RelativeSpoofDeviceDimensionsPatch,$RelativeCheckWatchDnsPatch,$RelativeOpenLinksExternallyPatch,$RelativeSanitizeSharingLinksPatch,$RelativeHideAdsPatch,$RelativeVideoAdsPatch,$RelativeClientContextFingerprints,$RelativeClientContextHook,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
     $statusPaths = @()
     foreach ($entry in $statusLines) {
         if ($entry.Length -lt 4) { throw "Unexpected git status entry: $entry" }
@@ -261,6 +263,49 @@ try {
         }
         Write-Log "AD_PATCH_SOURCE_CHANGE_EXACT_VERSION_GATE_ONLY=$adPatchPath"
     }
+
+    # The target-specific ClientContext files must be byte-identical to the reviewed
+    # overlays; this prevents a broad upstream/source edit from slipping into the port.
+    foreach ($clientContextOverlay in @(
+        @{ Overlay = 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt'; Destination = $RelativeClientContextFingerprints },
+        @{ Overlay = 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt'; Destination = $RelativeClientContextHook }
+    )) {
+        $overlayPath = Join-Path $workspace $clientContextOverlay.Overlay
+        $destinationPath = Join-Path $PortRoot $clientContextOverlay.Destination
+        if (-not (Test-Path -LiteralPath $overlayPath -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $destinationPath -PathType Leaf)) {
+            throw "ClientContext overlay or destination is missing: $($clientContextOverlay.Destination)"
+        }
+        $overlayHash = Get-Hash $overlayPath
+        $destinationHash = Get-Hash $destinationPath
+        if ($overlayHash -ne $destinationHash) {
+            throw "ClientContext source differs from its reviewed 21.39.525 overlay: $($clientContextOverlay.Destination)"
+        }
+        Write-Log "CLIENT_CONTEXT_OVERLAY_HASH_VERIFIED=$($clientContextOverlay.Destination):$overlayHash"
+    }
+    $clientContextFingerprintsText = [IO.File]::ReadAllText((Join-Path $PortRoot $RelativeClientContextFingerprints))
+    foreach ($marker in @(
+        'clientContextBuilderMethod',
+        'definingClass == "Lakoo;" && name == "H"',
+        'reelItemWatchEndpointConstructorMethod',
+        'reelWatchSequenceEndpointConstructorMethod'
+    )) {
+        if (-not $clientContextFingerprintsText.Contains($marker)) {
+            throw "ClientContext 21.39.525 fingerprint overlay is missing required marker: $marker"
+        }
+    }
+    if ($clientContextFingerprintsText.Contains('authenticationChangeListenerMethod') -or
+        $clientContextFingerprintsText.Contains('reelCreateItemsEndpointConstructorMethod') -or
+        $clientContextFingerprintsText.Contains('reel/create_reel_items')) {
+        throw 'ClientContext fingerprint overlay still contains an obsolete authentication or Reel create-items matcher.'
+    }
+    $clientContextHookText = [IO.File]::ReadAllText((Join-Path $PortRoot $RelativeClientContextHook))
+    if (-not $clientContextHookText.Contains('messageLiteBuilderMethod = clientContextBuilderMethod') -or
+        $clientContextHookText.Contains('authenticationChangeListenerMethod') -or
+        $clientContextHookText.Contains('reelCreateItemsEndpointConstructorMethod')) {
+        throw 'ClientContext hook overlay does not use the verified direct builder method and 21.39.525 Reel endpoints.'
+    }
+    Write-Log 'CLIENT_CONTEXT_21_39_525_SOURCE_PORT_VERIFIED=True'
 
     if ($RelativeClientType -notin $statusPaths) {
         throw 'Versioned Spoof ClientType source modification is missing.'
@@ -371,6 +416,8 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt' $RelativeVideoInformationPatch
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt' $RelativeVideoInformationFingerprints
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt' $RelativeClientContextFingerprints
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt' $RelativeClientContextHook
 
     # The target-specific time literal and playback-speed factory resolver are
     # production inputs, not smoke-only test code. Fail before Gradle if they drift.
