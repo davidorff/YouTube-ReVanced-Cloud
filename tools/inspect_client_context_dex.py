@@ -23,6 +23,7 @@ smali = sorted(root.glob("smali*/**/*.smali"))
 classes = {}
 methods = []
 class_headers = {}
+class_metadata = {}
 
 for path in smali:
     try:
@@ -35,6 +36,7 @@ for path in smali:
     fields = [x for x in lines if x.startswith(".field ")]
     classes[owner] = fields
     class_headers[owner] = class_line
+    class_metadata[owner] = [x for x in lines if x.startswith(('.super ', '.implements '))]
 
     i = 0
     while i < len(lines):
@@ -204,6 +206,48 @@ for reference in reference_patterns:
     add(f"\nREFERENCE_CALLSITE_COUNT {reference} = {len(callsites)}")
     for path, owner, declaration, index, line in callsites[:500]:
         add(f"CALLSITE reference={reference} file={path} owner={owner} method={declaration} body_line={index} instruction={line}")
+
+# Determine whether the endpoint request classes can inherit the generic
+# Lakoo.H()Lbaou; builder accessor used by internal request-context handlers.
+endpoint_classes = {
+    "Laktg;", "Lakwl;", "Lasuk;", "Lasum;", "Lalba;",
+    "Lakoo;", "Lakqf;", "Lakqv;", "Lakqq;", "Laof;", "Larnj;", "Larnx;",
+}
+add("\n=== ENDPOINT_CLASS_HIERARCHY_AND_METHOD_INVENTORY ===")
+for target in sorted(endpoint_classes):
+    add(f"\nENDPOINT_CLASS={target}")
+    add(f"CLASS_HEADER={class_headers.get(target, 'NOT_FOUND')}")
+    for item in class_metadata.get(target, []):
+        add(f"CLASS_TYPE={item}")
+    for field in classes.get(target, []):
+        add(f"FIELD={field}")
+    target_methods = [m for m in methods if m[1] == target]
+    add(f"METHOD_COUNT={len(target_methods)}")
+    for path, owner, declaration, body in target_methods:
+        add(f"METHOD_DECLARATION file={path} owner={owner} method={declaration}")
+        # Retain full bodies only for constructor/getter and no-argument
+        # protected-final void injection candidates.
+        if (
+            "constructor <init>" in declaration
+            or declaration.endswith("H()Lbaou;")
+            or declaration.endswith("km()Ljava/lang/String;")
+            or re.search(r"\bprotected\b.*\bfinal\b.*\(\)V$", declaration)
+        ):
+            add("\n".join(body))
+
+# Enumerate endpoint-like string constants, including possible replacements
+# for the missing reel/create_reel_items endpoint literal.
+reel_strings = []
+for path, owner, declaration, body in methods:
+    for line in body:
+        if "const-string" not in line:
+            continue
+        match = re.search(r'"([^"]*)"', line)
+        if match and match.group(1).lower().startswith("reel/"):
+            reel_strings.append((path, owner, declaration, match.group(1)))
+add(f"\nREEL_ENDPOINT_STRING_COUNT={len(reel_strings)}")
+for path, owner, declaration, value in reel_strings:
+    add(f"REEL_ENDPOINT_STRING file={path} owner={owner} method={declaration} value={value}")
 
 # Inventory ClientInfo field declarations and every method which refers to it.
 client_info_fields = [
