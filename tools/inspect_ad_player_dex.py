@@ -210,13 +210,27 @@ def main() -> int:
     out.append(f"Methods referencing watch_timely_shelf_view: {len(shelf_methods)}")
     for method in shelf_methods:
         out.append(f"- {method.owner}->{method.name}{method.descriptor} flags={' '.join(method.flags)} file={method.path}")
-        selected = []
         for index, line in enumerate(method.lines):
-            if ("watch_timely_shelf_view" in line or
-                "findViewById" in line or "check-cast" in line or
-                "invoke-" in line):
-                selected.append(f"  smali[{index}]: {line.strip()}")
-        out.extend(selected[:80])
+            match = CONST_INT_RE.match(line)
+            if not match:
+                continue
+            try:
+                resource_id = int(match.group(1), 0)
+            except ValueError:
+                continue
+            if "watch_timely_shelf_view" not in ids.get(resource_id, set()):
+                continue
+            return_index = next(
+                (candidate for candidate in range(index + 1, len(method.lines))
+                 if "return-object" in method.lines[candidate]),
+                None,
+            )
+            end_index = min(len(method.lines), (return_index + 3) if return_index is not None else index + 24)
+            out.append(f"  RESOURCE_OCCURRENCE line={index} id=0x{resource_id:08x}")
+            if return_index is not None:
+                out.append(f"  NEXT_RETURN_OBJECT line={return_index}: {method.lines[return_index].strip()}")
+            for context_index in range(max(0, index - 4), end_index):
+                out.append(f"  smali[{context_index}]: {method.lines[context_index].strip()}")
     shelf_layouts = []
     for layout_path in sorted(root.glob("res/layout*/*.xml")):
         try:
