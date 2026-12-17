@@ -175,7 +175,7 @@ for n, (path, owner, declaration, hits, body) in enumerate(endpoint_hits, 1):
 # Enumerate key classes in full. Their call sites and inheritance are needed to
 # prove whether Lakoo.H() can safely replace the old listener-discovered method.
 key_classes = {
-    "Lbaou;", "Lakoo;", "Lakqv;", "Lakqf;", "Larny;",
+    "Lbaou;", "Lakoo;", "Lakqv;", "Lakqf;", "Lakrc;", "Larny;",
     "Laoci;", "Lakox;", "Lkse;",
 }
 for target in sorted(key_classes):
@@ -210,7 +210,7 @@ for reference in reference_patterns:
 # Determine whether the endpoint request classes can inherit the generic
 # Lakoo.H()Lbaou; builder accessor used by internal request-context handlers.
 endpoint_classes = {
-    "Laktg;", "Lakwl;", "Lasuk;", "Lasum;", "Lalba;",
+    "Laktg;", "Lakwl;", "Lakrc;", "Lasuk;", "Lasum;", "Lalba;",
     "Lakoo;", "Lakqf;", "Lakqv;", "Lakqq;", "Laof;", "Larnj;", "Larnx;",
 }
 add("\n=== ENDPOINT_CLASS_HIERARCHY_AND_METHOD_INVENTORY ===")
