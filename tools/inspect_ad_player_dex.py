@@ -22,6 +22,13 @@ TARGET_RESOURCES = {
     "resume_playback_inflated_overlay",
 }
 TARGET_STRINGS = {"Null id", "Null onExitActions"}
+VIDEO_ADS_TARGET_STRINGS = {
+    "TriggerBundle doesn't have the required metadata specified by the trigger ",
+    "Ping migration no associated ping bindings for activated trigger:",
+}
+CRASH_METHOD_DESCRIPTOR = "([BLuyk;)V"
+CRASH_METHOD_OWNER = "Latdz;"
+
 
 @dataclass
 class Method:
@@ -348,6 +355,49 @@ def main() -> int:
         out.append(f"- {literal}: {len(hits)} method(s)")
         out.extend(f"  - {item}" for item in hits[:40])
     out += ["", "Discovery only: this report does not establish patch compatibility or runtime correctness."]
+    out += ["", "## Video ads target fingerprint and startup-crash method", ""]
+    video_ads_candidates = [
+        method for method in methods
+        if method.strings & VIDEO_ADS_TARGET_STRINGS
+    ]
+    video_ads_exact_matches = [
+        method for method in video_ads_candidates
+        if VIDEO_ADS_TARGET_STRINGS <= method.strings
+    ]
+    out.append(f"VIDEO_ADS_TARGET_STRING_CANDIDATE_COUNT={len(video_ads_candidates)}")
+    out.append(f"VIDEO_ADS_BOTH_TARGET_STRINGS_METHOD_COUNT={len(video_ads_exact_matches)}")
+    for method in video_ads_candidates:
+        found = sorted(method.strings & VIDEO_ADS_TARGET_STRINGS)
+        out.append(
+            f"VIDEO_ADS_CANDIDATE_METHOD={method.owner}->{method.name}{method.descriptor} "
+            f"FLAGS={' '.join(method.flags)} BOTH_STRINGS={VIDEO_ADS_TARGET_STRINGS <= method.strings} "
+            f"IS_CRASH_METHOD={method.owner == CRASH_METHOD_OWNER and method.descriptor == CRASH_METHOD_DESCRIPTOR} "
+            f"FILE={method.path}"
+        )
+        for literal in found:
+            out.append(f"VIDEO_ADS_TARGET_STRING={literal}")
+        out.extend(method.lines[:220])
+        if len(method.lines) > 220:
+            out.append("# ... method body truncated at 220 lines ...")
+    crash_signature_methods = [
+        method for method in methods
+        if method.descriptor == CRASH_METHOD_DESCRIPTOR
+    ]
+    crash_exact_method = [
+        method for method in crash_signature_methods
+        if method.owner == CRASH_METHOD_OWNER
+    ]
+    out.append(f"CRASH_SIGNATURE_METHOD_COUNT={len(crash_signature_methods)}")
+    out.append(f"CRASH_OWNER_AND_SIGNATURE_MATCH_COUNT={len(crash_exact_method)}")
+    for method in crash_signature_methods:
+        out.append(
+            f"CRASH_SIGNATURE_METHOD={method.owner}->{method.name}{method.descriptor} "
+            f"FLAGS={' '.join(method.flags)} FILE={method.path} "
+            f"VIDEO_ADS_STRINGS={bool(method.strings & VIDEO_ADS_TARGET_STRINGS)}"
+        )
+        out.extend(method.lines[:220])
+        if len(method.lines) > 220:
+            out.append("# ... method body truncated at 220 lines ...")
     report = "\n".join(out) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
