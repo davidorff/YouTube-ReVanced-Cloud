@@ -992,6 +992,8 @@
       "Playback continues when subsequent media segments/buffer requests are needed.",
       "Seeking and consecutive ordinary video playback work."
     ],
-    "release_policy": "CI success and static DEX gates are not device runtime proof. Distribute only after build gates; retain device playback as a separate user verification."
+    "release_policy": "CI success and static DEX gates are not device runtime proof. Distribute only after build gates; retain device playback as a separate user verification.",
+    "status": "TARGET_PATCH_PROBES_AND_INTEGRATED_BUILD_PENDING",
+    "explicit_non_goal": "Do not block media traffic or change stream URL handling as an ad-blocking shortcut."
   }
 }
