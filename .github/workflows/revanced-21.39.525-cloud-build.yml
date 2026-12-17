@@ -14,6 +14,7 @@ on:
       - work/revanced-spoof-prefetch-hook-runtime-diagnostics-20261216
       - work/revanced-initplayback-native-fallback-20261216
       - work/revanced-spoof-cache-miss-fallback-prefetch-20261217
+      - work/revanced-spoof-playback-adblock-20261217
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1

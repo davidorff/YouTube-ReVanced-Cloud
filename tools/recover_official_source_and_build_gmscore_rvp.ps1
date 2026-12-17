@@ -228,6 +228,8 @@ $relativeSanitizeSharingLinks = 'patches/src/main/kotlin/app/revanced/patches/yo
 $relativeClientType = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/ClientType.java'
 $relativeSpoofSideEffectsPreference = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/SpoofVideoStreamsSideEffectsPreference.java'
 $relativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
+$relativeHideAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt'
+$relativeVideoAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
 $portManagedTargets = @(
     $relativeAlternativeThumbnails,
     $relativePlaybackSpeedGroupPatch,
@@ -248,6 +250,8 @@ $portManagedTargets = @(
     $relativeClientType,
     $relativeSpoofSideEffectsPreference,
     $relativeSpoofClientArrays,
+    $relativeHideAdsPatch,
+    $relativeVideoAdsPatch,
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt',
@@ -262,6 +266,23 @@ foreach ($relative in $portManagedTargets) {
     Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESET PORT-MANAGED SOURCE TO PINNED BASELINE $relative" | Out-Null
 }
 Add-Report 'GMSCORE_PORTED_SOURCE_FILES_RESET_TO_PINNED_BASELINE=True'
+
+# Permit the two pinned ad patches to reach an isolated 21.39.525 fingerprint probe.
+# This is not a compatibility claim: patch application, package/signing, final DEX
+# and settings-resource checks are required before the combined update can be built.
+foreach ($adPatch in @(
+    @{ Path = $relativeHideAdsPatch; Name = 'Hide ads' },
+    @{ Path = $relativeVideoAdsPatch; Name = 'Video ads' }
+)) {
+    $adPatchPath = Join-Path $PortRoot $adPatch.Path
+    $adPatchText = [IO.File]::ReadAllText($adPatchPath)
+    $adPatchText = Replace-ExactlyOnce $adPatchText '            "20.40.45"' ('            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"') ("Expose target version for isolated ad patch probe: " + $adPatch.Name)
+    Write-Utf8NoBom $adPatchPath $adPatchText
+    if (-not $adPatchText.Contains('            "21.39.525"')) { throw "Ad patch target-version probe gate was not added: $($adPatch.Name)" }
+    Add-Report ("AD_PATCH_TARGET_VERSION_EXPOSED_FOR_ISOLATED_PROBE=" + $adPatch.Name)
+    Add-Report ("AD_PATCH_TARGET_SOURCE_SHA256=" + $adPatch.Name + ':' + (Get-Hash $adPatchPath))
+}
+Add-Report 'AD_PATCH_VERSION_GATE_SCOPE=ISOLATED_PROBE_ONLY'
 
 # Add versioned client fingerprints to the isolated pinned source tree.
 # Legacy profiles remain available for explicit user choice and controlled fallback.

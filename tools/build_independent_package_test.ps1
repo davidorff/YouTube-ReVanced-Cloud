@@ -44,8 +44,8 @@ if ($FeatureProfile.schema_version -ne 1 -or $FeatureProfile.target.youtube_vers
 $excludedProbeSelectors = @('Remove background playback restrictions','Loop video','Bypass URL redirects')
 if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299958') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
 $optionalPatchCandidates = @($FeatureProfile.isolated_probe_groups | ForEach-Object { [string]$_.selector })
-$allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme','Announcements','Pause on audio interrupt','Enable debugging','Spoof device dimensions','Check watch history domain name resolution','Open links externally','Sanitize sharing links')
-if ($optionalPatchCandidates.Count -ne 11 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 11) { throw 'Feature profile must declare exactly eleven isolated probes: four existing video groups plus seven Miscellaneous groups, including the authorized Enable debugging port attempt.' }
+$allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme','Announcements','Pause on audio interrupt','Enable debugging','Spoof device dimensions','Check watch history domain name resolution','Open links externally','Sanitize sharing links','Hide ads','Video ads')
+if ($optionalPatchCandidates.Count -ne 13 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 13) { throw 'Feature profile must declare exactly thirteen isolated probes: four existing video groups, seven miscellaneous groups and two app-level ad-blocking patches.' }
 if (@($optionalPatchCandidates | Where-Object { $_ -in $excludedProbeSelectors }).Count -ne 0) { throw 'Permanently excluded or blocked Miscellaneous selectors must never enter the isolated probe candidate set.' }
 if (@($FeatureProfile.excluded_patch_policy.permanently_excluded | ForEach-Object { [string]$_.selector } | Where-Object { $_ -notin @('Remove background playback restrictions','Loop video') }).Count -ne 0 -or @($FeatureProfile.excluded_patch_policy.permanently_excluded).Count -ne 2) { throw 'Only Remove background playback restrictions and Loop video may remain permanently excluded.' }
 if (@($FeatureProfile.excluded_patch_policy.blocked_until_safe_target_method_proven | ForEach-Object { [string]$_.selector }) -notcontains 'Bypass URL redirects') { throw 'Bypass URL redirects must remain blocked until a safe target method is proven.' }
@@ -441,6 +441,16 @@ foreach ($patchName in $optionalPatchCandidates) {
 }
 Add-Report ("OPTIONAL_PATCHES_VERIFIED=" + ($verifiedOptionalPatches -join ';'))
 
+# Both ad-blocking groups are mandatory for this integrated release. If either
+# target probe fails, do not silently distribute a playback-only build.
+foreach ($requiredAdPatch in @('Hide ads','Video ads')) {
+    if ($verifiedOptionalPatches -notcontains $requiredAdPatch) {
+        throw "Required ad-blocking patch did not pass the isolated 21.39.525 application/package/signing checks: $requiredAdPatch. Refusing playback-only release."
+    }
+    Add-Report ("REQUIRED_AD_BLOCKING_PATCH_PROBE=PASS:" + $requiredAdPatch)
+}
+Add-Report 'REQUIRED_AD_BLOCKING_PATCHES=Hide ads;Video ads'
+
 # Video Information is a new official production feature group in this build.
 # Count it only when the preceding source-build log proves patch application,
 # both time/duration hook insertions, both playback-speed factory return paths,
@@ -642,6 +652,63 @@ Add-Report 'VERTICAL_SWIPE_TOP_BOTTOM_EDGE_DEAD_ZONES=REMOVED'
 Add-Report 'VERTICAL_SWIPE_GESTURE_DIAGNOSTICS=VERIFIED'
 $allUpdateSmaliFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.smali' -File -Recurse)
 $allUpdateSmaliText = ($allUpdateSmaliFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+
+# Final combined-APK gates: ad hooks and preference resources must be real,
+# not merely a successful build log or a menu-only placeholder.
+if ($verifiedOptionalPatches -contains 'Hide ads') {
+    $adsFilterDescriptor = 'Lapp/revanced/extension/youtube/patches/litho/AdsFilter;'
+    if (-not (Find-DecodedSmaliClass $settingsDecodeRoot $adsFilterDescriptor)) {
+        throw 'Hide ads extension class is missing from the final update DEX.'
+    }
+    $requiredAdsHooks = @(
+        'AdsFilter;->closeFullscreenAd(Ljava/lang/Object;[B)V',
+        'AdsFilter;->hideGetPremiumView()Z',
+        'AdsFilter;->hideAds()Z',
+        'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
+        'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z',
+        'AdsFilter;->hideAds(Ljava/lang/String;)Ljava/lang/String;'
+    )
+    foreach ($hook in $requiredAdsHooks) {
+        if (-not $allUpdateSmaliText.Contains($hook)) { throw "Final update DEX is missing required Hide ads hook: $hook" }
+        Add-Report ("HIDE_ADS_FINAL_DEX_HOOK=VERIFIED:" + $hook)
+    }
+    $adResourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
+    $adResourceText = ($adResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+    foreach ($key in @(
+        'revanced_hide_end_screen_store_banner','revanced_hide_fullscreen_ads',
+        'revanced_hide_general_ads','revanced_hide_merchandise_banners',
+        'revanced_hide_paid_promotion_label','revanced_hide_player_popup_ads',
+        'revanced_hide_self_sponsor_ads','revanced_hide_shopping_links',
+        'revanced_hide_view_products_banner','revanced_hide_youtube_premium_promotions'
+    )) {
+        if (-not $adResourceText.Contains($key)) { throw "Final update is missing Hide ads settings resource: $key" }
+        Add-Report ("HIDE_ADS_FINAL_SETTINGS_RESOURCE=VERIFIED:" + $key)
+    }
+    Add-Report 'HIDE_ADS_FINAL_DEX_AND_SETTINGS=VERIFIED'
+}
+if ($verifiedOptionalPatches -contains 'Video ads') {
+    $videoAdsDescriptor = 'Lapp/revanced/extension/youtube/patches/VideoAdsPatch;'
+    if (-not (Find-DecodedSmaliClass $settingsDecodeRoot $videoAdsDescriptor)) {
+        throw 'Video ads extension class is missing from the final update DEX.'
+    }
+    foreach ($hook in @(
+        'VideoAdsPatch;->shouldShowAds()Z',
+        'VideoAdsPatch;->hideShortsAds(Ljava/lang/String;)Ljava/lang/String;'
+    )) {
+        if (-not $allUpdateSmaliText.Contains($hook)) { throw "Final update DEX is missing required Video ads hook: $hook" }
+        Add-Report ("VIDEO_ADS_FINAL_DEX_HOOK=VERIFIED:" + $hook)
+    }
+    $videoAdsResourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
+    $videoAdsResourceText = ($videoAdsResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+    if (-not $videoAdsResourceText.Contains('revanced_hide_video_ads')) {
+        throw 'Final update is missing the Video ads settings resource revanced_hide_video_ads.'
+    }
+    Add-Report 'VIDEO_ADS_FINAL_SETTINGS_RESOURCE=VERIFIED:revanced_hide_video_ads'
+    Add-Report 'VIDEO_ADS_FINAL_DEX_AND_SETTINGS=VERIFIED'
+}
+if ($verifiedOptionalPatches -contains 'Hide ads' -and $verifiedOptionalPatches -contains 'Video ads') {
+    Add-Report 'INTEGRATED_AD_BLOCKING_FINAL_DEX_AND_SETTINGS=VERIFIED'
+}
 
 if ($verifiedOptionalPatches -contains 'Enable debugging') {
     # The isolated probe is necessary but not sufficient: verify the same four

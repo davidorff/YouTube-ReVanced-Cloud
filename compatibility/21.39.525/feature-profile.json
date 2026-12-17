@@ -471,6 +471,49 @@
         "invoke_kind": "invoke-virtual",
         "preflight": "PASS"
       }
+    },
+    {
+      "id": "hide_ads",
+      "selector": "Hide ads",
+      "feature_scope": [
+        "general ads",
+        "fullscreen ads",
+        "player popup ads",
+        "end-screen store banners",
+        "merchandise and shopping banners",
+        "paid-promotion and YouTube Premium promotions"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Expose 21.39.525 only for isolated patch application. Include only after clean target application, same-package/same-signer checks, final DEX hooks and all settings-resource keys pass.",
+      "target_port_status": "TARGET_PROBE_PENDING"
+    },
+    {
+      "id": "video_ads",
+      "selector": "Video ads",
+      "feature_scope": [
+        "in-player ad-loading suppression",
+        "Shorts ad context suppression",
+        "user toggle for video ad suppression"
+      ],
+      "top_level_source": "patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt",
+      "upstream_supported_versions": [
+        "20.14.43",
+        "20.21.37",
+        "20.26.46",
+        "20.31.42",
+        "20.37.48",
+        "20.40.45"
+      ],
+      "target_action": "Expose 21.39.525 only for isolated patch application. Include only after clean target application, same-package/same-signer checks, final DEX hooks and settings-resource key pass.",
+      "target_port_status": "TARGET_PROBE_PENDING"
     }
   ],
   "additional_port_targets": [
@@ -504,7 +547,14 @@
       "source": "patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt",
       "blob_sha": "c9239da9baa92187b20b7b743b8fd97a2678b266",
       "upstream_cap": "20.40.45",
-      "status": "target_port_required"
+      "status": "target_probe_pending"
+    },
+    {
+      "id": "video_ads",
+      "selector": "Video ads",
+      "source": "patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt",
+      "upstream_cap": "20.40.45",
+      "status": "target_probe_pending"
     }
   ],
   "playback_diagnostic_stages": [
@@ -802,9 +852,9 @@
     "device_playback_result": "user_confirmed_initial_playback_then_stall; starts after ~5 seconds, infinite loading after ~10 seconds; latest log shows no Spoof player endpoint registration and no successful replacement."
   },
   "work_in_progress": {
-    "branch": "work/revanced-spoof-cache-miss-fallback-prefetch-20261217",
-    "base_commit": "54e5484d806bd2e51657afbfc10d92ae0b178a7c",
-    "purpose": "When getStreamingData finds no registered StreamingDataRequest after a short background-only wait, queue an asynchronous no-auth Spoof request for the same video ID and attempt to obtain its result through the existing bounded Future. If no usable data is returned, preserve the native player response. Preserve Spoof enabled, all existing clients and the existing full feature set.",
+    "branch": "work/revanced-spoof-playback-adblock-20261217",
+    "base_commit": "6a9ebf32547d58e340925f41c916a9da4bec1a7c",
+    "purpose": "Build ad blocking and ordinary-video Spoof stream recovery together on YouTube 21.39.525 without disabling Spoof or disturbing media URLs.",
     "source_files_to_change": [
       "tools/recover_official_source_and_build_gmscore_rvp.ps1",
       "tools/build_independent_package_test.ps1",
@@ -812,13 +862,17 @@
       ".github/workflows/revanced-21.39.525-cloud-build.yml"
     ],
     "required_next_steps": [
-      "Run the full GitHub-hosted Windows 2025 build for candidate versionCode 1561299958 or higher.",
-      "Require the fallback queue/wait/result diagnostic markers and exactly two final DEX calls to StreamingDataRequest.fetchRequest(String, Map).",
-      "Verify the package ID, YouTube version, signing certificate continuity and APK SHA-256.",
-      "Keep native initplayback URL preservation and Spoof Video Streams enabled; do not remove or replace existing client profiles or add SABR clients.",
-      "Install only as an in-place update; never uninstall, clear data or reset settings.",
-      "Re-test a known ordinary video beyond 10 seconds and inspect fallback queue, wait, per-client HTTP response, Future result and replacement-applied logs.",
-      "If the fallback applies but playback still stalls, capture actual Cronet/ExoPlayer media-load and decoder-start evidence; do not assume Spoof replacement or transport is the remaining cause."
+      "Run on GitHub-hosted Windows 2025 only.",
+      "Independently probe Hide ads and Video ads against the exact pinned YouTube 21.39.525 APK; a temporary version allowlist is probe-only, not compatibility proof.",
+      "Require both ad patch probes, final DEX hooks, preference-resource keys, package identity and signing continuity before release.",
+      "Preserve Spoof Video Streams, native initplayback pass-through, all existing client profiles, GmsCore support and accepted features.",
+      "Verify ordinary videos beyond the known approximately 10-second stall with Spoof enabled; inspect fallback prefetch, Future result, replacement and actual media-load telemetry.",
+      "Keep media URLs, DASH manifests and media segment requests outside ad filtering.",
+      "Install in place only. Never uninstall, clear app data or reset user settings."
+    ],
+    "ad_patch_scope": [
+      "Hide ads",
+      "Video ads"
     ]
   },
   "pinned_patch_bundle_catalog": {
@@ -922,5 +976,22 @@
     "att_get_block_count": 2,
     "media_segment_or_decoder_evidence": "not present",
     "finding": "Native initplayback pass-through permits ordinary video to begin after approximately 5 seconds, but playback stalls into infinite loading after approximately 10 seconds. All 83 Spoof fetchStreams hook entries were non_player, with no player endpoint registration. Sixteen replacement lookups timed out their 5-second registration wait and returned no usable response; zero replacements were applied. Next isolated experiment is an asynchronous no-auth Spoof prefetch fallback after a 1-second background-only cache-miss wait. The cause of the 10-second stall remains unproven without media loader/decoder telemetry."
+  },
+  "ad_blocking_recovery_policy": {
+    "objective": "Integrate app-level advertisement suppression while fixing ordinary video playback with Spoof Video Streams enabled on YouTube 21.39.525.",
+    "required_patch_selectors": [
+      "Hide ads",
+      "Video ads"
+    ],
+    "patch_scope": "Use the pinned app-level Hide ads and Video ads patch families. Do not replace them with DNS/hosts blocks or broad URL interception.",
+    "media_path_isolation": "Preserve native initplayback and Spoof response handling. Ad filtering must not block or rewrite youtubei/player, /videoplayback, googlevideo media URLs, DASH manifests or media segments.",
+    "build_gate": "Both ad patches must independently apply to the exact 21.39.525 APK and pass package/signing checks, then pass final DEX hook and preference-resource validation. Either patch failing is a hard stop; no playback-only release.",
+    "runtime_acceptance": [
+      "General and in-player ad suppression operates with the corresponding settings enabled.",
+      "Ordinary videos play beyond the previously observed approximately 10-second stall with Spoof Video Streams enabled.",
+      "Playback continues when subsequent media segments/buffer requests are needed.",
+      "Seeking and consecutive ordinary video playback work."
+    ],
+    "release_policy": "CI success and static DEX gates are not device runtime proof. Distribute only after build gates; retain device playback as a separate user verification."
   }
 }
