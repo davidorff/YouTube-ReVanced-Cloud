@@ -462,10 +462,8 @@ $oldPlayerControlsHook = @'
             val register = getInstruction<OneRegisterInstruction>(index).registerA
 '@
 $newPlayerControlsHook = @'
-        val selectedOverlayViewInflateMethodMatch =
-            if (is_21_08_or_greater) overlayViewInflateMethodMatch21_08 else overlayViewInflateMethodMatch
-        selectedOverlayViewInflateMethodMatch.method.apply {
-            val index = selectedOverlayViewInflateMethodMatch[-1]
+        overlayViewInflateMethodMatch21_08.method.apply {
+            val index = overlayViewInflateMethodMatch21_08[-1]
             val register = getInstruction<OneRegisterInstruction>(index).registerA
 '@
 $playerControlsPatchText = Replace-ExactlyOnce $playerControlsPatchText $oldPlayerControlsHook $newPlayerControlsHook 'Select target fullscreen button matcher by app generation'
