@@ -245,6 +245,28 @@ def main() -> int:
         for line_number, line in enumerate(layout_text.splitlines(), 1):
             if "watch_timely_shelf_view" in line:
                 out.append(f"  xml[{line_number}]: {line.strip()[:300]}")
+    out += ["", "## Timely shelf accessor call sites", ""]
+    accessor = "Lplb;->a()Ljava/lang/Object;"
+    callers = []
+    for method in methods:
+        for index, line in enumerate(method.lines):
+            if accessor in line and "invoke-" in line:
+                callers.append((method, index, line.strip()))
+    out.append(f"Direct call sites for {accessor}: {len(callers)}")
+    for method, index, line in callers[:120]:
+        out.append(f"- {method.owner}->{method.name}{method.descriptor} flags={' '.join(method.flags)} file={method.path} smali[{index}]={line}")
+        start = max(0, index - 4)
+        end = min(len(method.lines), index + 8)
+        for context_index in range(start, end):
+            out.append(f"  smali[{context_index}]: {method.lines[context_index].strip()}")
+    out += ["", "## Timely shelf layout context", ""]
+    for relative_path, layout_text in shelf_layouts:
+        layout_lines = layout_text.splitlines()
+        for line_number, line in enumerate(layout_lines, 1):
+            if "watch_timely_shelf_view" in line:
+                out.append(f"- {relative_path}:{line_number}")
+                for context_line in layout_lines[max(0, line_number - 2):min(len(layout_lines), line_number + 3)]:
+                    out.append("  " + context_line.strip()[:500])
     out += ["", "## All methods containing target markers", ""]
     if not rows:
         out.append("No methods contained the requested target resource IDs or strings.")
