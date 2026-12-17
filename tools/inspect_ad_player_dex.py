@@ -17,6 +17,9 @@ R_ID_RE = re.compile(r"L[^;\s]+/R\$id;->([A-Za-z0-9_]+):I")
 TARGET_RESOURCES = {
     "player_overlay_timely_shelf", "innertube_cue_range",
     "heatseeker_viewstub", "fullscreen_button",
+    "watch_timely_shelf_view", "watch_player", "youtube_controls_overlay",
+    "player_control_play_pause_replay_button_touch_area",
+    "resume_playback_inflated_overlay",
 }
 TARGET_STRINGS = {"Null id", "Null onExitActions"}
 
@@ -198,6 +201,36 @@ def main() -> int:
     out.append(f"Public final void(Object) methods referencing nearby player/ad/overlay IDs: {len(hide_near)}")
     for method, names in hide_near[:100]:
         out.append(f"- {method.owner}->{method.name}{method.descriptor} resources={names} file={method.path}")
+    out += ["", "## Timely shelf resource and layout references", ""]
+    shelf_methods = []
+    for method in methods:
+        names = resource_names(method, ids)
+        if "watch_timely_shelf_view" in names:
+            shelf_methods.append(method)
+    out.append(f"Methods referencing watch_timely_shelf_view: {len(shelf_methods)}")
+    for method in shelf_methods:
+        out.append(f"- {method.owner}->{method.name}{method.descriptor} flags={' '.join(method.flags)} file={method.path}")
+        selected = []
+        for index, line in enumerate(method.lines):
+            if ("watch_timely_shelf_view" in line or
+                "findViewById" in line or "check-cast" in line or
+                "invoke-" in line):
+                selected.append(f"  smali[{index}]: {line.strip()}")
+        out.extend(selected[:80])
+    shelf_layouts = []
+    for layout_path in sorted(root.glob("res/layout*/*.xml")):
+        try:
+            layout_text = layout_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if re.search(r"@(?:\\+)?id/watch_timely_shelf_view", layout_text):
+            shelf_layouts.append((layout_path.relative_to(root).as_posix(), layout_text))
+    out.append(f"Layout XML files containing watch_timely_shelf_view: {len(shelf_layouts)}")
+    for relative_path, layout_text in shelf_layouts:
+        out.append(f"- {relative_path}")
+        for line_number, line in enumerate(layout_text.splitlines(), 1):
+            if "watch_timely_shelf_view" in line:
+                out.append(f"  xml[{line_number}]: {line.strip()[:300]}")
     out += ["", "## All methods containing target markers", ""]
     if not rows:
         out.append("No methods contained the requested target resource IDs or strings.")
