@@ -249,22 +249,45 @@ try {
         }
     }
 
-    # The two ad patch files are permitted only for the exact compatibility-list
-    # extension used by the isolated 21.39.525 probes; reject any other edits.
-    foreach ($adPatchPath in @($RelativeHideAdsPatch,$RelativeVideoAdsPatch)) {
-        if ($adPatchPath -notin $statusPaths) {
-            throw "Missing expected isolated ad-patch version gate change: $adPatchPath"
+    # Video ads keeps the exact isolated version-gate-only change.
+    # Hide ads uses a reviewed, target-specific DEX port. Pin its complete
+    # transformed source hash so no unreviewed edits can pass this gate.
+    if ($RelativeVideoAdsPatch -notin $statusPaths) {
+        throw "Missing expected isolated ad-patch version gate change: $RelativeVideoAdsPatch"
+    }
+    $videoAdsDiff = @(Read-Git @('diff','--unified=0','HEAD','--',$RelativeVideoAdsPatch))
+    $addedVideoAdsLines = @($videoAdsDiff | Where-Object { $_.StartsWith('+') -and -not $_.StartsWith('+++') })
+    $removedVideoAdsLines = @($videoAdsDiff | Where-Object { $_.StartsWith('-') -and -not $_.StartsWith('---') })
+    if ($addedVideoAdsLines.Count -ne 2 -or $removedVideoAdsLines.Count -ne 1 -or
+        $addedVideoAdsLines[0] -ne '+            "20.40.45",' -or
+        $addedVideoAdsLines[1] -ne '+            "21.39.525"' -or
+        $removedVideoAdsLines[0] -ne '-            "20.40.45"') {
+        throw "Video ads source contains edits beyond the exact isolated 21.39.525 version-gate addition: $RelativeVideoAdsPatch"
+    }
+    Write-Log "VIDEO_ADS_SOURCE_CHANGE_EXACT_VERSION_GATE_ONLY=$RelativeVideoAdsPatch"
+
+    $hideAdsPatchPortHash = Get-Hash (Join-Path $PortRoot $RelativeHideAdsPatch)
+    $expectedHideAdsPatchPortHash = '99c92f5da967d9a25d002611132e312d3910bd12f89d2dfe340c98e7ee8308fa'
+    if ($RelativeHideAdsPatch -notin $statusPaths -or $hideAdsPatchPortHash -ne $expectedHideAdsPatchPortHash) {
+        throw "Hide ads target-specific port source hash mismatch: $hideAdsPatchPortHash"
+    }
+    Write-Log "HIDE_ADS_TARGET_PORT_SOURCE_HASH=$hideAdsPatchPortHash"
+
+    $expectedAdPortHashes = @{
+        $RelativeHideAdsFingerprints = '0d60af3d4369c835d264c7f2a3a4a3a5044a16414dbe543adba8dda285a07743'
+        $RelativePlayerControlsFingerprints = 'ca991d257b147ecad1517dd2a4aaed705fffae75ec656a81d434e8e711f61ff6'
+        $RelativePlayerControlsPatch = '1f9d9f1987c64d2bcf1011771b42b7aff875e547e2b7a45353fd49912e8592f4'
+        $RelativeAdsFilter = 'eb094b3fc61020726500e9120fe6df4a565cdde9596c5f6a1394ecc786f337b3'
+    }
+    foreach ($relativePortPath in $expectedAdPortHashes.Keys) {
+        if ($relativePortPath -notin $statusPaths) {
+            throw "Missing expected target-specific ad/player source port: $relativePortPath"
         }
-        $adPatchDiff = @(Read-Git @('diff','--unified=0','HEAD','--',$adPatchPath))
-        $addedAdLines = @($adPatchDiff | Where-Object { $_.StartsWith('+') -and -not $_.StartsWith('+++') })
-        $removedAdLines = @($adPatchDiff | Where-Object { $_.StartsWith('-') -and -not $_.StartsWith('---') })
-        if ($addedAdLines.Count -ne 2 -or $removedAdLines.Count -ne 1 -or
-            $addedAdLines[0] -ne '+            "20.40.45",' -or
-            $addedAdLines[1] -ne '+            "21.39.525"' -or
-            $removedAdLines[0] -ne '-            "20.40.45"') {
-            throw "Ad patch source contains edits beyond the exact isolated 21.39.525 version-gate addition: $adPatchPath"
+        $actualPortHash = Get-Hash (Join-Path $PortRoot $relativePortPath)
+        if ($actualPortHash -ne $expectedAdPortHashes[$relativePortPath]) {
+            throw "Target-specific ad/player port hash mismatch for ${relativePortPath}: $actualPortHash"
         }
-        Write-Log "AD_PATCH_SOURCE_CHANGE_EXACT_VERSION_GATE_ONLY=$adPatchPath"
+        Write-Log "AD_PLAYER_TARGET_PORT_HASH_VERIFIED=$relativePortPath SHA256=$actualPortHash"
     }
 
     if ($RelativeClientType -notin $statusPaths) {
