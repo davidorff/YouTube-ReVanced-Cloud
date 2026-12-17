@@ -46,7 +46,7 @@ jobs:
       - name: Download and verify original and Run 166 APKs
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
           $headers = @{
