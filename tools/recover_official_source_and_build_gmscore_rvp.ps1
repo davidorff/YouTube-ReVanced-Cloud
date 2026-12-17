@@ -385,16 +385,8 @@ internal val BytecodePatchContext.overlayViewInflateMethodMatch21_08 by composin
     parameterTypes("Landroid/view/View;")
     instructions(
         ResourceType.ID("fullscreen_button"),
-        allOf(
-            Opcode.INVOKE_VIRTUAL(),
-            method {
-                name == "findViewById"
-                        && returnType == "Landroid/view/View;"
-                        && parameterTypes.size == 1 && parameterTypes[0] == "I"
-            }
-        ),
-        after(Opcode.MOVE_RESULT_OBJECT()),
-        Opcode.CHECK_CAST(),
+        Opcode.INVOKE_VIRTUAL(),
+        Opcode.MOVE_RESULT_OBJECT(),
     )
 }
 '@
