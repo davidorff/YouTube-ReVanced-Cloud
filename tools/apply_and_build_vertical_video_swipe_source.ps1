@@ -931,6 +931,7 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
         '-e', 'GmsCore support',
         '-e', 'Suppress GmsCore uncertified-device screen',
         '-e', 'Spoof video streams',
+        '-e', 'Playback speed',
         '-e', 'Change package name',
         '-OPackage name=app.revanced.android.youtube',
         '-OGmsCore vendor group ID=app.revanced',
@@ -963,6 +964,7 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
         @{ Name='GmsCore support'; Pattern='(?i)"GmsCore support"\s+succeeded' },
         @{ Name='Suppress GmsCore uncertified-device screen'; Pattern='(?i)"Suppress GmsCore uncertified-device screen"\s+succeeded' },
         @{ Name='Spoof video streams'; Pattern='(?i)"Spoof video streams"\s+succeeded' },
+        @{ Name='Playback speed'; Pattern='(?i)"Playback speed"\s+succeeded' },
         @{ Name='Change package name'; Pattern='(?i)"Change package name"\s+succeeded' }
     )
     if ($env:REVANCED_VIDEO_INFORMATION_PRODUCTION -eq '1') {
