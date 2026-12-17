@@ -230,6 +230,8 @@ $relativeSpoofSideEffectsPreference = 'extensions/youtube/src/main/java/app/reva
 $relativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
 $relativeHideAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt'
 $relativeVideoAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
+$relativeClientContextFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt'
+$relativeClientContextHook = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt'
 $portManagedTargets = @(
     $relativeAlternativeThumbnails,
     $relativePlaybackSpeedGroupPatch,
@@ -252,6 +254,8 @@ $portManagedTargets = @(
     $relativeSpoofClientArrays,
     $relativeHideAdsPatch,
     $relativeVideoAdsPatch,
+    $relativeClientContextFingerprints,
+    $relativeClientContextHook,
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt',
