@@ -389,7 +389,7 @@ internal val BytecodePatchContext.overlayViewInflateMethodMatch21_08 by composin
             Opcode.INVOKE_VIRTUAL(),
             method {
                 name == "findViewById"
-                        && definingClass == "Landroid/view/View;"
+
                         && returnType == "Landroid/view/View;"
                         && parameterTypes.size == 1 && parameterTypes[0] == "I"
             }
