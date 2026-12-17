@@ -123,7 +123,7 @@ internal val BytecodePatchContext.guideEndpointConstructorMethod by gettingFirst
 }
 
 // 21.39.525 contains reel_item_watch and reel_watch_sequence only.
-// There is no reel/create_reel_items route string or constructor in the pinned DEX.
+// The create-items route and constructor are absent from the pinned DEX.
 internal val BytecodePatchContext.reelItemWatchEndpointConstructorMethod by gettingFirstImmutableMethodDeclaratively(
     "reel/reel_item_watch"
 ) {
