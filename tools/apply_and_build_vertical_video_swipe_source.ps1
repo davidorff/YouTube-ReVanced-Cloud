@@ -264,49 +264,6 @@ try {
         Write-Log "AD_PATCH_SOURCE_CHANGE_EXACT_VERSION_GATE_ONLY=$adPatchPath"
     }
 
-    # The target-specific ClientContext files must be byte-identical to the reviewed
-    # overlays; this prevents a broad upstream/source edit from slipping into the port.
-    foreach ($clientContextOverlay in @(
-        @{ Overlay = 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt'; Destination = $RelativeClientContextFingerprints },
-        @{ Overlay = 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt'; Destination = $RelativeClientContextHook }
-    )) {
-        $overlayPath = Join-Path $workspace $clientContextOverlay.Overlay
-        $destinationPath = Join-Path $PortRoot $clientContextOverlay.Destination
-        if (-not (Test-Path -LiteralPath $overlayPath -PathType Leaf) -or
-            -not (Test-Path -LiteralPath $destinationPath -PathType Leaf)) {
-            throw "ClientContext overlay or destination is missing: $($clientContextOverlay.Destination)"
-        }
-        $overlayHash = Get-Hash $overlayPath
-        $destinationHash = Get-Hash $destinationPath
-        if ($overlayHash -ne $destinationHash) {
-            throw "ClientContext source differs from its reviewed 21.39.525 overlay: $($clientContextOverlay.Destination)"
-        }
-        Write-Log "CLIENT_CONTEXT_OVERLAY_HASH_VERIFIED=$($clientContextOverlay.Destination):$overlayHash"
-    }
-    $clientContextFingerprintsText = [IO.File]::ReadAllText((Join-Path $PortRoot $RelativeClientContextFingerprints))
-    foreach ($marker in @(
-        'clientContextBuilderMethod',
-        'definingClass == "Lakoo;" && name == "H"',
-        'reelItemWatchEndpointConstructorMethod',
-        'reelWatchSequenceEndpointConstructorMethod'
-    )) {
-        if (-not $clientContextFingerprintsText.Contains($marker)) {
-            throw "ClientContext 21.39.525 fingerprint overlay is missing required marker: $marker"
-        }
-    }
-    if ($clientContextFingerprintsText.Contains('authenticationChangeListenerMethod') -or
-        $clientContextFingerprintsText.Contains('reelCreateItemsEndpointConstructorMethod') -or
-        $clientContextFingerprintsText.Contains('reel/create_reel_items')) {
-        throw 'ClientContext fingerprint overlay still contains an obsolete authentication or Reel create-items matcher.'
-    }
-    $clientContextHookText = [IO.File]::ReadAllText((Join-Path $PortRoot $RelativeClientContextHook))
-    if (-not $clientContextHookText.Contains('messageLiteBuilderMethod = clientContextBuilderMethod') -or
-        $clientContextHookText.Contains('authenticationChangeListenerMethod') -or
-        $clientContextHookText.Contains('reelCreateItemsEndpointConstructorMethod')) {
-        throw 'ClientContext hook overlay does not use the verified direct builder method and 21.39.525 Reel endpoints.'
-    }
-    Write-Log 'CLIENT_CONTEXT_21_39_525_SOURCE_PORT_VERIFIED=True'
-
     if ($RelativeClientType -notin $statusPaths) {
         throw 'Versioned Spoof ClientType source modification is missing.'
     }
@@ -418,6 +375,50 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt' $RelativeClientContextFingerprints
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt' $RelativeClientContextHook
+
+    # The target-specific ClientContext files must be byte-identical to the reviewed
+    # overlays; this prevents a broad upstream/source edit from slipping into the port.
+    foreach ($clientContextOverlay in @(
+        @{ Overlay = 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt'; Destination = $RelativeClientContextFingerprints },
+        @{ Overlay = 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt'; Destination = $RelativeClientContextHook }
+    )) {
+        $overlayPath = Join-Path $workspace $clientContextOverlay.Overlay
+        $destinationPath = Join-Path $PortRoot $clientContextOverlay.Destination
+        if (-not (Test-Path -LiteralPath $overlayPath -PathType Leaf) -or
+            -not (Test-Path -LiteralPath $destinationPath -PathType Leaf)) {
+            throw "ClientContext overlay or destination is missing: $($clientContextOverlay.Destination)"
+        }
+        $overlayHash = Get-Hash $overlayPath
+        $destinationHash = Get-Hash $destinationPath
+        if ($overlayHash -ne $destinationHash) {
+            throw "ClientContext source differs from its reviewed 21.39.525 overlay: $($clientContextOverlay.Destination)"
+        }
+        Write-Log "CLIENT_CONTEXT_OVERLAY_HASH_VERIFIED=$($clientContextOverlay.Destination):$overlayHash"
+    }
+    $clientContextFingerprintsText = [IO.File]::ReadAllText((Join-Path $PortRoot $RelativeClientContextFingerprints))
+    foreach ($marker in @(
+        'clientContextBuilderMethod',
+        'definingClass == "Lakoo;" && name == "H"',
+        'reelItemWatchEndpointConstructorMethod',
+        'reelWatchSequenceEndpointConstructorMethod'
+    )) {
+        if (-not $clientContextFingerprintsText.Contains($marker)) {
+            throw "ClientContext 21.39.525 fingerprint overlay is missing required marker: $marker"
+        }
+    }
+    if ($clientContextFingerprintsText.Contains('authenticationChangeListenerMethod') -or
+        $clientContextFingerprintsText.Contains('reelCreateItemsEndpointConstructorMethod') -or
+        $clientContextFingerprintsText.Contains('reel/create_reel_items')) {
+        throw 'ClientContext fingerprint overlay still contains an obsolete authentication or Reel create-items matcher.'
+    }
+    $clientContextHookText = [IO.File]::ReadAllText((Join-Path $PortRoot $RelativeClientContextHook))
+    if (-not $clientContextHookText.Contains('messageLiteBuilderMethod = clientContextBuilderMethod') -or
+        $clientContextHookText.Contains('authenticationChangeListenerMethod') -or
+        $clientContextHookText.Contains('reelCreateItemsEndpointConstructorMethod')) {
+        throw 'ClientContext hook overlay does not use the verified direct builder method and 21.39.525 Reel endpoints.'
+    }
+    Write-Log 'CLIENT_CONTEXT_21_39_525_SOURCE_PORT_VERIFIED=True'
+
 
     # The target-specific time literal and playback-speed factory resolver are
     # production inputs, not smoke-only test code. Fail before Gradle if they drift.
