@@ -66,6 +66,8 @@ jobs:
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
