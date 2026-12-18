@@ -2385,7 +2385,8 @@ if (-not $spoofPatchText.Contains('val uriBuilderMethod = runCatching { buildPla
     $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldPlayerUriInjection $newPlayerUriInjection 'YouTube 21.39.525 URI builder hook'
 }
 
-$registerRangeImport = 'import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction'
+$registerRangeImport = 'import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.VariableRegisterInstruction'
 if (-not $spoofPatchText.Contains($registerRangeImport)) {
     $referenceImport = 'import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction'
     $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $referenceImport ($referenceImport + [Environment]::NewLine + $registerRangeImport) 'RegisterRangeInstruction import for native Player request hook'
@@ -2397,19 +2398,20 @@ $nativePlayerDispatchHook = @'
         // by Lakpz.c(). At this point the finalized URL and original headers
         // are both available. Preserve them instead of creating an empty-header
         // fallback request.
-        buildInnerTubePlayerRequestDispatchMethodMatch.method.apply {
+        buildInnerTubePlayerRequestDispatchMethodMatch.apply {
             val wrapperConstructorIndex = indexOfFirstInstructionOrThrow {
                 opcode == Opcode.INVOKE_DIRECT &&
                     methodReference?.definingClass == "Lakqq;" &&
                     methodReference?.name == "<init>"
             }
             val wrapperConstructor = getInstruction<RegisterRangeInstruction>(wrapperConstructorIndex)
-            if (wrapperConstructor.registerCount < 2) {
+            val wrapperConstructorRegisters = getInstruction<VariableRegisterInstruction>(wrapperConstructorIndex)
+            if (wrapperConstructorRegisters.getRegisterCount() < 2) {
                 throw IllegalStateException("Lakqq request wrapper constructor register range is invalid.")
             }
-            val wrapperRegister = wrapperConstructor.startRegister
+            val wrapperRegister = wrapperConstructor.getStartRegister()
             val routeCheckRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister)
-            val urlRegister = findFreeRegister(wrapperConstructorIndex + 1, routeCheckRegister)
+            val urlRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister, routeCheckRegister)
             if (setOf(wrapperRegister, routeCheckRegister, urlRegister).size != 3) {
                 throw IllegalStateException("Native Player prefetch hook did not obtain three distinct registers.")
             }
