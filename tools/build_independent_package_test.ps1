@@ -951,10 +951,7 @@ $requiredSpoofDiagnosticMarkers = @(
     'videoFormats=',
     'audioFormats=',
     'Spoof stream cache: miss',
-    'Spoof stream cache: fallback prefetch queued',
-    'Spoof stream cache: fallback request waiting',
-    'Spoof stream cache: fallback result bytes=',
-    'Spoof stream cache: fallback returned no usable response',
+    'Spoof stream cache: unauthenticated fallback skipped (original Player request headers unavailable)',
     'Spoof stream cache: hit futureCompletedBeforeWait=',
     'Spoof stream cache: result bytes=',
     'Spoof stream cache: result=null futureCompletedAfterWait=',
@@ -971,11 +968,12 @@ $requiredSpoofDiagnosticMarkers = @(
     'mainThread=',
     'Spoof stream prefetch: request queued',
     'Spoof stream fetch hook: entered',
+    'Spoof stream fetch hook: request_path=',
     'Spoof stream fetch hook: skipped endpoint=non_player',
     'Spoof stream fetch hook: skipped endpoint=excluded_player_subroute',
     'Spoof stream fetch hook: player_endpoint=true video_id_present=true',
-    'Spoof stream initplayback route: native URL preserved',
-    'Spoof stream prefetch skipped: missing video identifier',
+    'Spoof stream initplayback route: fallback chain requested',
+    'Spoof stream prefetch skipped: Player path has no id query parameter',
     'Spoof stream request-hook failure: exception=',
     'attemptedClients=',
     'tls_ssl',
@@ -1025,13 +1023,13 @@ Add-Report "SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE_COUNT=$fetchStreamsCallCount"
 Add-Report "SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE=$($fetchStreamsCallRows[0])"
 Add-Report 'SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE=VERIFIED'
 
-# The cache-miss recovery path deliberately adds a second asynchronous
-# StreamingDataRequest.fetchRequest call site. One call remains in the native
-# player-prefetch hook; the second is the no-auth fallback after a cache miss.
+# Only the original native Player-prefetch hook may start StreamingDataRequest.
+# The cache-miss retry with Collections.emptyMap() was removed because it discarded
+# the original Authorization/Visitor context and received bot-check responses.
 $fetchRequestCallNeedle = '->fetchRequest(Ljava/lang/String;Ljava/util/Map;)V'
 $fetchRequestCallCount = [regex]::Matches($allUpdateSmaliText,[regex]::Escape($fetchRequestCallNeedle)).Count
-if ($fetchRequestCallCount -ne 2) {
-    throw "Final update DEX must contain exactly two Spoof fetchRequest call sites (native prefetch plus cache-miss fallback); found $fetchRequestCallCount."
+if ($fetchRequestCallCount -ne 1) {
+    throw "Final update DEX must contain exactly one Spoof fetchRequest call site (native Player prefetch only); found $fetchRequestCallCount."
 }
 Add-Report "SPOOF_FETCH_REQUEST_FINAL_DEX_CALLSITE_COUNT=$fetchRequestCallCount"
 Add-Report 'SPOOF_FETCH_REQUEST_FINAL_DEX_CALLSITE_COUNT=VERIFIED'
