@@ -165,7 +165,7 @@ def main() -> int:
 
 
     # Focused call-graph inventory around InnerTube request objects and endpoint construction.
-    target_owners = {"Lakqf;", "Lakqq;", "Lakoo;", "Lakqn;", "Lpek;", "Lakgy;", "Lafhs;", "Lapjs;"}
+    target_owners = {"Lakqf;", "Lakqq;", "Lakoo;", "Lakqn;", "Lakrc;", "Lakon;", "Lbaqi;", "Lpek;", "Lakgy;", "Lafhs;", "Lapjs;"}
     owner_methods = {owner: [] for owner in target_owners}
     reference_needles = {
         "Lakqf_constructor": "Lakqf;-><init>",
@@ -175,6 +175,9 @@ def main() -> int:
         "Lakqq_response_body": "Lakqq;->p()[B",
         "Lakqq_execute": "Lakqq;->a(Lbaqi;)Lcom/google/protobuf/MessageLite;",
         "Lakpz_factory": "Lakpz;->c(Lakqf;Lcom/google/protobuf/MessageLite;",
+        "Lakrc_constructor": "Lakrc;-><init>(Larvf;Lapjs;Ljava/lang/String;Lbaqi;Z)V",
+        "Lakrc_body_builder": "Lakrc;->a()Lbaqi;",
+        "Lakon_player_request": "Lakon;->a()Lakpy;"
         "Lakqq_constructor": "Lakqq;-><init>(",
         "Lakqq_proto_body": "Lakqq;->k()[B",
         "Lakqq_request_context": "Lakqq;->W()Lapjs;",
@@ -237,9 +240,21 @@ def main() -> int:
             or (owner == "Lakqf;" and "a()Lbaqi;" in declaration)
             or (owner == "Larof;" and "a()Lbaqi;" in declaration)
             or (owner == "Lbaqi;" and "getVideoId()Ljava/lang/String;" in declaration)
+            or (owner == "Lakrc;" and any(token in declaration for token in ("constructor <init>", "a()Lbaqi;")))
+            or (owner == "Lakon;" and "a()Lakpy;" in declaration)
+            or (owner == "Lbaqi;" and "build()Lcom/google/protobuf/MessageLite;" in declaration)
         ):
             special_methods.append(row)
 
+    print(f"VIDEO_ID_STRING_GETTER_METHOD_COUNT={len(video_id_getters)}")
+    for index, row in enumerate(video_id_getters[:200], 1):
+        path, owner, declaration, body = row
+        print(f"VIDEO_ID_GETTER_{index}={path.relative_to(root)}:{owner}:{declaration}")
+        for line_no, line in enumerate(body, 1):
+            if line.strip().startswith(("iget", "return-object", "invoke-", "move-result")):
+                print(f"  BODY[{line_no}]={line.strip()[:400]}")
+
+    print("\n=== FOCUSED INNER TUBE CALL GRAPH SUMMARY ===")
     print("\n=== FOCUSED INNER TUBE CALL GRAPH SUMMARY ===")
     for owner in sorted(target_owners):
         print(f"TARGET_OWNER_METHOD_COUNT[{owner}]={len(owner_methods[owner])}")
