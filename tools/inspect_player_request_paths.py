@@ -201,10 +201,14 @@ def main() -> int:
         if not owner_methods[owner] and not cross_refs[owner]:
             continue
         print(f"\n=== TARGET_OWNER {owner} ===")
+        owner_path = owner_methods[owner][0][0] if owner_methods[owner] else None
+        if owner_path is not None:
+            owner_lines = owner_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            for field_line in owner_lines:
+                if field_line.startswith(".field "):
+                    print(f"FIELD[{owner}]={field_line.strip()}")
         for row in owner_methods[owner]:
             emit_method(f"OWNER_METHOD {owner}", root, row)
-            for field_line in next(([] for _ in ()), []):
-                print(field_line)
         print(f"\n=== METHODS_REFERENCING {owner} ===")
         seen = set()
         for row in cross_refs[owner]:
