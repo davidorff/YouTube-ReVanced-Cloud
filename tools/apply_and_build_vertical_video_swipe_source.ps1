@@ -297,7 +297,7 @@ try {
                     insertIndex,
                     """
                         move-object/from16 v$freeRegister, p1
-                        invoke-static { v$insertRegister, v$freeRegister }, \${EXTENSION_CLASS_DESCRIPTOR}->closeFullscreenAd(Ljava/lang/Object;[B)V
+                        invoke-static { v$insertRegister, v$freeRegister }, ${EXTENSION_CLASS_DESCRIPTOR}->closeFullscreenAd(Ljava/lang/Object;[B)V
                     """
                 )
             }
@@ -368,7 +368,7 @@ try {
                     insertIndex,
                     """
                         move-object/from16 v$freeRegister, v$preservedBufferRegister
-                        invoke-static { v$insertRegister, v$freeRegister }, \${EXTENSION_CLASS_DESCRIPTOR}->closeFullscreenAd(Ljava/lang/Object;[B)V
+                        invoke-static { v$insertRegister, v$freeRegister }, ${EXTENSION_CLASS_DESCRIPTOR}->closeFullscreenAd(Ljava/lang/Object;[B)V
                     """
                 )
             }
