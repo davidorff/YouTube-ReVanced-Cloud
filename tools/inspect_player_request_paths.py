@@ -246,6 +246,7 @@ def main() -> int:
         ):
             special_methods.append(row)
 
+    video_id_getters = [row for row in methods if "getVideoId()Ljava/lang/String;" in row[2]]
     print(f"VIDEO_ID_STRING_GETTER_METHOD_COUNT={len(video_id_getters)}")
     for index, row in enumerate(video_id_getters[:200], 1):
         path, owner, declaration, body = row
@@ -254,7 +255,6 @@ def main() -> int:
             if line.strip().startswith(("iget", "return-object", "invoke-", "move-result")):
                 print(f"  BODY[{line_no}]={line.strip()[:400]}")
 
-    print("\n=== FOCUSED INNER TUBE CALL GRAPH SUMMARY ===")
     print("\n=== FOCUSED INNER TUBE CALL GRAPH SUMMARY ===")
     for owner in sorted(target_owners):
         print(f"TARGET_OWNER_METHOD_COUNT[{owner}]={len(owner_methods[owner])}")
