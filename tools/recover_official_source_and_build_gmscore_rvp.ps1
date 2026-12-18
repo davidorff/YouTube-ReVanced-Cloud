@@ -1308,8 +1308,10 @@ $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
         Logger.printInfo(() -> "Spoof stream fetch hook: entered");
 '@ 'Instrument Spoof fetchStreams hook entry'
 $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+                Uri uri = Uri.parse(url);
                 String path = uri.getPath();
 '@ @'
+                Uri uri = Uri.parse(url);
                 String path = uri.getPath();
                 Logger.printInfo(() -> "Spoof stream fetch hook: request_path=" + (path == null ? "<null>" : path)
                         + " id_query_present=" + (uri.getQueryParameter("id") != null)
