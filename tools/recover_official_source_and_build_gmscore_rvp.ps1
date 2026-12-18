@@ -2410,9 +2410,8 @@ $nativePlayerDispatchHook = @'
             val wrapperRegister = wrapperConstructor.startRegister
             val routeCheckRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister)
             val urlRegister = findFreeRegister(wrapperConstructorIndex + 1, routeCheckRegister)
-            val headersRegister = findFreeRegister(wrapperConstructorIndex + 1, urlRegister)
-            if (setOf(wrapperRegister, routeCheckRegister, urlRegister, headersRegister).size != 4) {
-                throw IllegalStateException("Native Player prefetch hook did not obtain four distinct registers.")
+            if (setOf(wrapperRegister, routeCheckRegister, urlRegister).size != 3) {
+                throw IllegalStateException("Native Player prefetch hook did not obtain three distinct registers.")
             }
 
             addInstructions(
@@ -2423,8 +2422,8 @@ $nativePlayerDispatchHook = @'
                     invoke-virtual { v$wrapperRegister }, Lakqq;->d()Ljava/lang/String;
                     move-result-object v$urlRegister
                     invoke-virtual { v$wrapperRegister }, Lakqq;->e()Ljava/util/Map;
-                    move-result-object v$headersRegister
-                    invoke-static { v$urlRegister, v$headersRegister }, $EXTENSION_CLASS_DESCRIPTOR->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V
+                    move-result-object v$routeCheckRegister
+                    invoke-static { v$urlRegister, v$routeCheckRegister }, $EXTENSION_CLASS_DESCRIPTOR->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V
                     :spoof_native_player_prefetch_skip
                 """,
             )
