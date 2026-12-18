@@ -997,12 +997,13 @@ foreach ($unsafeMarker in @('readErrorBodyPreview','errorBodyPreview','videoId="
 Add-Report 'SPOOF_STREAM_DIAGNOSTIC_PRIVACY_MARKERS=VERIFIED'
 Add-Report 'SPOOF_STREAM_DIAGNOSTIC_STRING_MARKERS=VERIFIED'
 
-# A helper method existing in the extension is insufficient: require the
-# actual patched Cronet request-builder call site in the delivered APK DEX.
+# The delivered APK must contain both request-path hooks: the native
+# YouTube 21.39.525 InnerTube Player dispatch (Lakpz.c) and the existing
+# generic Cronet builder path (Lafhs.aN). No other method may start a Spoof fetch.
 $fetchStreamsCallNeedle = '->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V'
 $fetchStreamsCallCount = [regex]::Matches($allUpdateSmaliText,[regex]::Escape($fetchStreamsCallNeedle)).Count
-if ($fetchStreamsCallCount -ne 1) {
-    throw "Final update DEX must contain exactly one Spoof fetchStreams call site; found $fetchStreamsCallCount."
+if ($fetchStreamsCallCount -ne 2) {
+    throw "Final update DEX must contain exactly two Spoof fetchStreams call sites (native Player + generic Cronet); found $fetchStreamsCallCount."
 }
 $fetchStreamsCallRows = [System.Collections.Generic.List[string]]::new()
 foreach ($smaliFile in $allUpdateSmaliFiles) {
@@ -1017,12 +1018,22 @@ foreach ($smaliFile in $allUpdateSmaliFiles) {
         }
     }
 }
-if ($fetchStreamsCallRows.Count -ne 1) {
+if ($fetchStreamsCallRows.Count -ne 2) {
     throw "Final DEX fetchStreams call-site context count mismatch: $($fetchStreamsCallRows.Count)."
 }
+$nativePlayerCallRows = @($fetchStreamsCallRows | Where-Object {
+    $_.Contains('CLASS=.class final Lakpz;') -and $_.Contains('METHOD=.method final c(')
+})
+$genericCronetCallRows = @($fetchStreamsCallRows | Where-Object {
+    $_.Contains('CLASS=.class public final Lafhs;') -and $_.Contains('METHOD=.method public static aN(')
+})
+if ($nativePlayerCallRows.Count -ne 1 -or $genericCronetCallRows.Count -ne 1) {
+    throw "Final DEX Spoof fetchStreams owners mismatch. Native Lakpz.c=$($nativePlayerCallRows.Count); generic Lafhs.aN=$($genericCronetCallRows.Count)."
+}
 Add-Report "SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE_COUNT=$fetchStreamsCallCount"
-Add-Report "SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE=$($fetchStreamsCallRows[0])"
-Add-Report 'SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE=VERIFIED'
+Add-Report "SPOOF_FETCH_STREAMS_NATIVE_PLAYER_CALLSITE=$($nativePlayerCallRows[0])"
+Add-Report "SPOOF_FETCH_STREAMS_GENERIC_CRONET_CALLSITE=$($genericCronetCallRows[0])"
+Add-Report 'SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITES=VERIFIED'
 
 # Only the original native Player-prefetch hook may start StreamingDataRequest.
 # The cache-miss retry with Collections.emptyMap() was removed because it discarded
