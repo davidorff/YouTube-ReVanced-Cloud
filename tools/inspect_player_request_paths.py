@@ -252,6 +252,48 @@ def main() -> int:
             special_methods.append(row)
 
     video_id_getters = [row for row in methods if "getVideoId()Ljava/lang/String;" in row[2]]
+    larof_builders = [
+        row for row in owner_methods.get("Larof;", [])
+        if "a()Lbaqi;" in row[2]
+    ]
+    print(f"LAROF_PLAYER_BODY_BUILDER_COUNT={len(larof_builders)}")
+    for builder_index, row in enumerate(larof_builders, 1):
+        path, owner, declaration, body = row
+        print(f"\n=== LAROF_PLAYER_BODY_BUILDER_{builder_index} ===")
+        print(f"SMALI_FILE={path.relative_to(root)}")
+        print(f"DECLARATION={declaration}")
+        important = re.compile(
+            r"video.?id|getVideoId|setVideoId|MessageLite|Lcom/google/protobuf|"
+            r"build\\(\\)Lcom/google/protobuf/MessageLite|videoId|playerRequest|"
+            r"->a\\(\\)Lbaqi;|->build\\(\\)Lcom/google/protobuf/MessageLite;",
+            re.IGNORECASE,
+        )
+        interesting = [
+            i for i, line in enumerate(body)
+            if important.search(line)
+        ]
+        shown = set()
+        for i in interesting:
+            start = max(0, i - 4)
+            end = min(len(body), i + 5)
+            for j in range(start, end):
+                if j in shown:
+                    continue
+                shown.add(j)
+                print(f"BODY[{j + 1}]={body[j].strip()[:700]}")
+        print(f"LAROF_BUILDER_RELEVANT_LINE_COUNT={len(shown)}")
+
+    larof_callers = [
+        (row, [(n, line.strip()) for n, line in enumerate(row[3], 1) if "Larof;->a()Lbaqi;" in line])
+        for row in methods
+    ]
+    larof_callers = [(row, calls) for row, calls in larof_callers if calls]
+    print(f"LAROF_BODY_FACTORY_CALLER_METHOD_COUNT={len(larof_callers)}")
+    for row, calls in larof_callers[:80]:
+        path, owner, declaration, body = row
+        print(f"LAROF_BODY_FACTORY_CALLER={path.relative_to(root)}:{owner}:{declaration}")
+        for n, line in calls:
+            print(f"  BODY[{n}]={line[:600]}")
     print(f"VIDEO_ID_STRING_GETTER_METHOD_COUNT={len(video_id_getters)}")
     for index, row in enumerate(video_id_getters[:200], 1):
         path, owner, declaration, body = row
