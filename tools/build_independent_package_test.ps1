@@ -1022,7 +1022,7 @@ if ($fetchStreamsCallRows.Count -ne 2) {
     throw "Final DEX fetchStreams call-site context count mismatch: $($fetchStreamsCallRows.Count)."
 }
 $nativePlayerCallRows = @($fetchStreamsCallRows | Where-Object {
-    $_.Contains('CLASS=.class final Lakpz;') -and $_.Contains('METHOD=.method final c(')
+    $_ -match 'CLASS=.*Lakpz;' -and $_.Contains('METHOD=.method final c(')
 })
 $genericCronetCallRows = @($fetchStreamsCallRows | Where-Object {
     $_.Contains('CLASS=.class public final Lafhs;') -and $_.Contains('METHOD=.method public static aN(')
