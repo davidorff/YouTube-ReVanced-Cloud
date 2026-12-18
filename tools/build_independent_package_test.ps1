@@ -264,7 +264,7 @@ $build = Invoke-Captured 'BUILD INDEPENDENT PACKAGE APK' $javaPath $patchArgs
 if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
     throw "Independent-package patch build failed. See $log"
 }
-if ($build.Text -match '(?i)Invalid register:\\s*v\\d+') {
+if ($build.Text -match '(?i)Invalid register:\s*v\d+') {
     throw "Patch build emitted an invalid DEX register encoding warning. Refusing to distribute the APK. See $log"
 }
 foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Spoof video streams','Change package name')) {
@@ -1044,7 +1044,38 @@ foreach ($smaliFile in $allUpdateSmaliFiles) {
 }
 if (-not $nativePlayerSmaliFile) { throw 'Final DEX does not contain the expected Lakpz native Player dispatch class.' }
 $nativePlayerSmaliText = [IO.File]::ReadAllText($nativePlayerSmaliFile.FullName)
-$nativePlayerMethodMatch = [regex]::Match($nativePlayerSmaliText,'(?ms)^\s*\.method\s+final c\([^\r\n]*?^\s*\.end method\s*
+$nativePlayerMethodLines = [System.Collections.Generic.List[string]]::new()
+$inNativePlayerMethod = $false
+foreach ($line in [IO.File]::ReadAllLines($nativePlayerSmaliFile.FullName)) {
+    if (-not $inNativePlayerMethod -and $line.Trim().StartsWith('.method final c(')) {
+        $inNativePlayerMethod = $true
+    }
+    if ($inNativePlayerMethod) { $nativePlayerMethodLines.Add($line) }
+    if ($inNativePlayerMethod -and $line.Trim() -eq '.end method') { break }
+}
+if ($nativePlayerMethodLines.Count -eq 0 -or $nativePlayerMethodLines[$nativePlayerMethodLines.Count - 1].Trim() -ne '.end method') {
+    throw 'Final DEX does not contain a complete Lakpz.c native Player dispatch method.'
+}
+$nativePlayerMethodText = $nativePlayerMethodLines -join [Environment]::NewLine
+if ($nativePlayerMethodText -match '(?m)^\s*instance-of\s+v\d+,\s*p1,\s*Larof;') {
+    throw 'Unsafe high-parameter-register instance-of instruction remains in Lakpz.c.'
+}
+$bridgeMatch = [regex]::Match($nativePlayerMethodText,'move-object/from16\s+v(\d+),\s*p1')
+if (-not $bridgeMatch.Success) {
+    throw 'Lakpz.c is missing the required move-object/from16 bridge from p1 into a local register.'
+}
+$bridgeRegister = [int]$bridgeMatch.Groups[1].Value
+$instanceMatch = [regex]::Match($nativePlayerMethodText, 'instance-of\s+v(\d+),\s*v' + $bridgeRegister + ',\s*Larof;')
+if (-not $instanceMatch.Success) {
+    throw 'Lakpz.c does not run instance-of against the bridged low local register.'
+}
+$instanceDestinationRegister = [int]$instanceMatch.Groups[1].Value
+if ($bridgeRegister -gt 15 -or $instanceDestinationRegister -gt 15) {
+    throw "Lakpz.c instance-of registers exceed the 4-bit range: source=v$bridgeRegister destination=v$instanceDestinationRegister."
+}
+Add-Report "SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_SOURCE=v$bridgeRegister"
+Add-Report "SPOOF_NATIVE_PLAYER_INSTANCE_OF_DESTINATION=v$instanceDestinationRegister"
+Add-Report 'SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_DEX=VERIFIED'
 
 # Only the original native Player-prefetch hook may start StreamingDataRequest.
 # The cache-miss retry with Collections.emptyMap() was removed because it discarded
