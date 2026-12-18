@@ -165,66 +165,85 @@ def main() -> int:
 
 
     # Focused call-graph inventory around InnerTube request objects and endpoint construction.
-    target_owners = {"Lakqf;", "Lakqq;", "Lakoo;", "Lakqn;", "Lapjs;", "Lpek;", "Lakgy;", "Lafhs;"}
+    target_owners = {"Lakqf;", "Lakqq;", "Lakoo;", "Lakqn;", "Lpek;", "Lakgy;", "Lafhs;"}
     owner_methods = {owner: [] for owner in target_owners}
-    cross_refs = {owner: [] for owner in target_owners}
+    reference_needles = {
+        "Lakqf_constructor": "Lakqf;-><init>",
+        "Lakqq_uri_builder": "Lakqq;->l()Landroid/net/Uri$Builder;",
+        "Lakoo_headers_map": "Lakoo;->m()Ljava/util/Map;",
+        "Lpek_get_watch_dispatch": "Lpek;->c(Lakqn;Ljava/util/concurrent/Executor;)",
+        "Lakgy_player_request": "Lakgy;->bM(Lapjs;)",
+        "Lafhs_cronet_dispatch": "Lafhs;->aN(",
+    }
+    reference_hits = {name: [] for name in reference_needles}
     key_asig_candidates = []
     endpoint_constructor_candidates = []
     for row in methods:
         path, owner, declaration, body = row
-        block = "\n".join(body)
+        block_text = "\n".join(body)
         if owner in target_owners:
             owner_methods[owner].append(row)
-        for target in target_owners:
-            if target + "->" in block:
-                cross_refs[target].append(row)
+        for name, needle in reference_needles.items():
+            matching_lines = [
+                (line_no, line.strip())
+                for line_no, line in enumerate(body, 1)
+                if needle in line
+            ]
+            if matching_lines:
+                reference_hits[name].append((row, matching_lines))
         sig = parse_method_signature(declaration)
-        literals = set(re.findall(r'const-string(?:/jumbo)?\s+\w+,\s+"([^"]+)"', block))
+        literals = set(re.findall(r'const-string(?:/jumbo)?\s+\w+,\s+"([^"]+)"', block_text))
         if "key" in literals and "asig" in literals:
             key_asig_candidates.append((row, sig, literals))
-        if any(token in block for token in (
+        if any(token in block_text for token in (
             "Landroid/net/Uri$Builder;->appendEncodedPath",
             "Landroid/net/Uri$Builder;->appendPath",
             "Landroid/net/Uri$Builder;->appendQueryParameter",
             "Landroid/net/Uri$Builder;->build()Landroid/net/Uri;"
-        )) and ("Lakoo;" in block or "Lakqf;" in block or "youtubei/v1" in block):
+        )) and ("Lakoo;" in block_text or "Lakqf;" in block_text or "youtubei/v1" in block_text):
             endpoint_constructor_candidates.append(row)
 
     print("\n=== FOCUSED INNER TUBE CALL GRAPH SUMMARY ===")
     for owner in sorted(target_owners):
         print(f"TARGET_OWNER_METHOD_COUNT[{owner}]={len(owner_methods[owner])}")
-        print(f"CROSS_REFERENCE_METHOD_COUNT[{owner}]={len(cross_refs[owner])}")
+    for name in reference_needles:
+        print(f"REFERENCE_HIT_COUNT[{name}]={len(reference_hits[name])}")
     print(f"KEY_ASIG_METHOD_COUNT={len(key_asig_candidates)}")
     print(f"INNER_TUBE_URI_CONSTRUCTOR_METHOD_COUNT={len(endpoint_constructor_candidates)}")
 
     for owner in sorted(target_owners):
-        if not owner_methods[owner] and not cross_refs[owner]:
+        if not owner_methods[owner]:
             continue
         print(f"\n=== TARGET_OWNER {owner} ===")
-        owner_path = owner_methods[owner][0][0] if owner_methods[owner] else None
-        if owner_path is not None:
-            owner_lines = owner_path.read_text(encoding="utf-8", errors="replace").splitlines()
-            for field_line in owner_lines:
-                if field_line.startswith(".field "):
-                    print(f"FIELD[{owner}]={field_line.strip()}")
-        for row in owner_methods[owner]:
-            emit_method(f"OWNER_METHOD {owner}", root, row)
-        print(f"\n=== METHODS_REFERENCING {owner} ===")
-        seen = set()
-        for row in cross_refs[owner]:
-            identity = (str(row[0]), row[1], row[2])
-            if identity in seen or row[1] == owner:
-                continue
-            seen.add(identity)
-            emit_method(f"CALLER_OF {owner}", root, row)
+        owner_path = owner_methods[owner][0][0]
+        owner_lines = owner_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        for field_line in owner_lines:
+            if field_line.startswith(".field "):
+                print(f"FIELD[{owner}]={field_line.strip()}")
+        for row in owner_methods[owner][:40]:
+            path, method_owner, declaration, body = row
+            if len(body) <= 100:
+                emit_method(f"OWNER_METHOD {owner}", root, row)
+            else:
+                print(f"OWNER_METHOD[{owner}]={path.relative_to(root)}:{declaration}:BODY_LINES={len(body)}")
 
-    for index, (row, sig, literals) in enumerate(key_asig_candidates, 1):
+    for name, entries in reference_hits.items():
+        print(f"\n=== REFERENCE CALLERS {name} ===")
+        for row, matching_lines in entries[:80]:
+            path, owner, declaration, body = row
+            print(f"CALLER={path.relative_to(root)}:{owner}:{declaration}")
+            for line_no, line in matching_lines:
+                start_context = max(1, line_no - 2)
+                end_context = min(len(body), line_no + 2)
+                for context_no in range(start_context, end_context + 1):
+                    print(f"  BODY[{context_no}]={body[context_no - 1].strip()[:500]}")
+
+    for index, (row, sig, literals) in enumerate(key_asig_candidates[:80], 1):
         emit_method(f"KEY_ASIG_URI_CANDIDATE_{index}", root, row)
         print(f"KEY_ASIG_RETURN_TYPE={sig['return'] if sig else 'UNKNOWN'}")
         print(f"KEY_ASIG_METHOD_LITERALS={';'.join(sorted(literals))}")
-    for index, row in enumerate(endpoint_constructor_candidates, 1):
+    for index, row in enumerate(endpoint_constructor_candidates[:80], 1):
         emit_method(f"INNER_TUBE_URI_CONSTRUCTOR_{index}", root, row)
-
     # Fail closed only if the stock DEX contains no Cronet builder caller at all.
     if not cronet:
         print("PLAYER_REQUEST_PATH_AUDIT=FAIL_NO_CRONET_BUILDER_CALLERS")
