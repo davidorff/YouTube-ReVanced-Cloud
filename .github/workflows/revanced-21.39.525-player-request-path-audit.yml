@@ -1,0 +1,107 @@
+name: YouTube 21.39.525 - Player request path DEX audit
+
+on:
+  push:
+    branches:
+      - work/revanced-spoof-player-request-path-audit-20261218
+    paths:
+      - .github/workflows/revanced-21.39.525-player-request-path-audit.yml
+      - tools/inspect_player_request_paths.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youtube-21-39-525-player-request-path-audit
+  cancel-in-progress: false
+
+jobs:
+  inspect-stock-dex:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Checkout read-only Player/Cronet DEX scanner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: \${{ github.ref_name }}
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/inspect_player_request_paths.py
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          architecture: x64
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Download and verify pinned stock YouTube APK
+        shell: pwsh
+        env:
+          GH_TOKEN: \${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $assetApi = "https://api.github.com/repos/davidorff/youtube-apk-compare/releases/assets/781462510"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/octet-stream"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $apk = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-original.apk"
+          Invoke-WebRequest -Uri $assetApi -Headers $headers -OutFile $apk
+          $actual = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807"
+          if ($actual -ne $expected) { throw "Stock APK SHA-256 mismatch: $actual" }
+          if ((Get-Item -LiteralPath $apk).Length -ne 204622029) { throw "Stock APK byte size mismatch." }
+          Write-Host "STOCK_APK_SHA256=$actual"
+          Write-Host "STOCK_APK_VERSION=21.39.525"
+          Write-Host "STOCK_APK_VERSION_CODE=1561299928"
+
+      - name: Decode stock DEX without resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $apktool = Join-Path $env:RUNNER_TEMP "apktool_2.11.1.jar"
+          $apk = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-original.apk"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded"
+          Invoke-WebRequest -Uri "https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar" -OutFile $apktool
+          if ((Get-Item -LiteralPath $apktool).Length -lt 1000000) { throw "Apktool JAR is unexpectedly small." }
+          & java -jar $apktool --version
+          if ($LASTEXITCODE -ne 0) { throw "Apktool version check failed." }
+          & java -jar $apktool d -f -r -o $decoded $apk
+          if ($LASTEXITCODE -ne 0) { throw "Stock DEX decode failed." }
+          if (-not (Get-ChildItem -LiteralPath $decoded -Directory -Filter "smali*" | Select-Object -First 1)) {
+            throw "Decoded stock APK contains no smali directories."
+          }
+          Write-Host "STOCK_APK_DEX_DECODE=PASS"
+
+      - name: Inventory Cronet builders and Player endpoint methods
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded"
+          $report = Join-Path $env:GITHUB_WORKSPACE "player-request-path-dex-audit.txt"
+          python tools/inspect_player_request_paths.py $decoded --output $report | Out-File -FilePath $report -Append -Encoding utf8
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $report -PathType Leaf)) {
+            throw "Player request path DEX audit failed."
+          }
+          $reportSize = (Get-Item -LiteralPath $report).Length
+          if ($reportSize -lt 1000 -or $reportSize -gt 15000000) { throw "DEX audit report size is outside expected bounds: $reportSize" }
+          Select-String -Path $report -Pattern "^(SMALI_METHOD_COUNT|CRONET_NEW_URL_REQUEST_BUILDER_METHOD_COUNT|OFFICIAL_SPOOF_FINGERPRINT_SHAPE_COUNT|METHODS_CONTAINING_PLAYER_ENDPOINT_TERMS_COUNT|PLAYER_ENDPOINT_STRING_REFERENCE_COUNT|PLAYER_REQUEST_PATH_AUDIT)="
+          Write-Host "PLAYER_REQUEST_PATH_AUDIT_REPORT=PASS"
+          Write-Host "REPORT_BYTES=$reportSize"
+
+      - name: Upload small DEX audit report (one-day retention)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4.6.2
+        with:
+          name: youtube-21.39.525-player-request-path-dex-audit
+          path: player-request-path-dex-audit.txt
+          if-no-files-found: error
+          retention-days: 1
