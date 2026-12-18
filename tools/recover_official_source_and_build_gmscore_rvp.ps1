@@ -2400,7 +2400,7 @@ $nativePlayerDispatchHook = @'
         // fallback request.
         buildInnerTubePlayerRequestDispatchMethodMatch.apply {
             val wrapperConstructorIndex = indexOfFirstInstructionOrThrow {
-                opcode == Opcode.INVOKE_DIRECT &&
+                opcode == Opcode.INVOKE_DIRECT_RANGE &&
                     methodReference?.definingClass == "Lakqq;" &&
                     methodReference?.name == "<init>"
             }
