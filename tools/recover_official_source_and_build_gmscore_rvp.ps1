@@ -2432,7 +2432,7 @@ $nativePlayerDispatchHook = @'
         }
         // endregion
 '@
-$nativePlayerDispatchHookMarker = 'buildInnerTubePlayerRequestDispatchMethodMatch.method.apply'
+$nativePlayerDispatchHookMarker = 'buildInnerTubePlayerRequestDispatchMethodMatch.apply'
 if (-not $spoofPatchText.Contains($nativePlayerDispatchHookMarker)) {
     $streamingDataRegionMarker = '        // region Replace the streaming data with the replacement streams.'
     if (-not $spoofPatchText.Contains($streamingDataRegionMarker)) {
