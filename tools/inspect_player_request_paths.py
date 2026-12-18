@@ -177,7 +177,7 @@ def main() -> int:
         "Lakpz_factory": "Lakpz;->c(Lakqf;Lcom/google/protobuf/MessageLite;",
         "Lakrc_constructor": "Lakrc;-><init>(Larvf;Lapjs;Ljava/lang/String;Lbaqi;Z)V",
         "Lakrc_body_builder": "Lakrc;->a()Lbaqi;",
-        "Lakon_player_request": "Lakon;->a()Lakpy;"
+        "Lakon_player_request": "Lakon;->a()Lakpy;",
         "Lakqq_constructor": "Lakqq;-><init>(",
         "Lakqq_proto_body": "Lakqq;->k()[B",
         "Lakqq_request_context": "Lakqq;->W()Lapjs;",
