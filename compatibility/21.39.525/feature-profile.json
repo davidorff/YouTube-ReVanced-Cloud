@@ -33,13 +33,13 @@
     "feature_scope_note": "Run #178 removed the synthetic empty-header retry, but restored the initplayback rewrite to the connectivity-check URI. The user reports immediate infinite loading after installing it. The new device log captures only an account/get_setting hook call (with Authorization and Visitor present), not a Player endpoint call. Source review identifies initplayback URI rewriting as a plausible regression because the earlier startup-improved build preserved the native URL. Next candidate tests native initplayback URL passthrough, retains the no-auth synthetic retry removal and adds a safe get_watch interception marker. This is a targeted hypothesis test, not a confirmed playback fix."
   },
   "update_version_policy": {
-    "current_highest_daily_use_version_code": "1561299959",
-    "minimum_next_update_version_code": "1561299960",
+    "current_highest_daily_use_version_code": "1561299960",
+    "minimum_next_update_version_code": "1561299961",
     "minimum_installed_version_code_for_builder": "1561299959",
-    "previous_full_feature_update_version_code": "1561299959",
+    "previous_full_feature_update_version_code": "1561299960",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299959"
+    "current_highest_built_candidate_version_code": "1561299960"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
