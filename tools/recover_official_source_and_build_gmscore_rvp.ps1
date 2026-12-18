@@ -1176,19 +1176,21 @@ $oldInitPlaybackRewrite = @'
 '@
 $newInitPlaybackFallback = @'
                 if (path != null && path.contains("initplayback")) {
-                    Logger.printInfo(() -> "Spoof stream initplayback route: fallback chain requested");
-                    return INTERNET_CONNECTION_CHECK_URI_STRING;
+                    Logger.printInfo(() -> "Spoof stream initplayback route: native URL preserved");
+                    return originalUrlString;
                 }
 '@
 $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldInitPlaybackRewrite $newInitPlaybackFallback 'Restore initplayback to get_watch/player fallback chain'
-if (-not $sharedSpoofExtensionText.Contains('Spoof stream initplayback route: fallback chain requested') -or
-    -not $sharedSpoofExtensionText.Contains('return INTERNET_CONNECTION_CHECK_URI_STRING;')) {
-    throw 'Spoof initplayback fallback route source verification failed.'
+$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText 'Logger.printDebug(() -> "Blocking ''get_watch'' by returning internet connection check uri");' 'Logger.printInfo(() -> "Spoof stream get_watch route: intercepted for Player fallback");' 'Log get_watch Player fallback interception'
+if (-not $sharedSpoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved') -or
+    -not $sharedSpoofExtensionText.Contains('return originalUrlString;')) {
+    throw 'Spoof initplayback native URL preservation source verification failed.'
 }
 Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 if (-not $sharedSpoofExtensionText.Contains($newSharedSpoofDefault)) { throw 'Shared Spoof preferred-client default verification failed.' }
 Add-Report 'SPOOF_SHARED_PREFERRED_CLIENT_DEFAULT=VISIONOS_1_06'
-Add-Report 'SPOOF_INITPLAYBACK_ROUTE=BLOCKED_TO_TRIGGER_GET_WATCH_PLAYER_FALLBACK'
+Add-Report 'SPOOF_INITPLAYBACK_ROUTE=NATIVE_URL_PASSTHROUGH'
+Add-Report 'SPOOF_GET_WATCH_ROUTE=INTERCEPTED_FOR_PLAYER_FALLBACK'
 
 # Instrument cache lookup, asynchronous completion and returned replacement bytes.
 if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
@@ -1349,7 +1351,7 @@ $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
 '@ 'Log valid Spoof player request before cache registration'
 Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 
-foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true','Spoof stream prefetch skipped: Player path has no id query parameter','Spoof stream request-hook failure: exception=','Spoof stream cache: miss','Spoof stream cache: unauthenticated fallback skipped (original Player request headers unavailable)','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
+foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true','Spoof stream initplayback route: native URL preserved','Spoof stream get_watch route: intercepted for Player fallback','Spoof stream prefetch skipped: Player path has no id query parameter','Spoof stream request-hook failure: exception=','Spoof stream cache: miss','Spoof stream cache: unauthenticated fallback skipped (original Player request headers unavailable)','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
     if (-not $sharedSpoofExtensionText.Contains($marker)) { throw "Missing cache/hook diagnostic marker: $marker" }
 }
 Add-Report 'SPOOF_STREAM_CACHE_HOOK_SOURCE_CHECK=PASS'
@@ -2919,6 +2921,13 @@ if ($ValidateOnly) {
         if (-not $validatedSharedSpoofExtensionText.Contains($marker)) { throw "ValidateOnly: runtime prefetch-hook diagnostic missing: $marker" }
     }
     Add-Report 'SPOOF_STREAM_PREFETCH_HOOK_RUNTIME_DIAGNOSTICS_SOURCE_CHECK=PASS'
+    if (-not $validatedSharedSpoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved') -or
+        -not $validatedSharedSpoofExtensionText.Contains('return originalUrlString;') -or
+        -not $validatedSharedSpoofExtensionText.Contains('Spoof stream get_watch route: intercepted for Player fallback')) {
+        throw 'ValidateOnly: native initplayback URL passthrough or get_watch fallback diagnostic is missing.'
+    }
+    Add-Report 'SPOOF_INITPLAYBACK_NATIVE_URL_PASSTHROUGH_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_GET_WATCH_PLAYER_FALLBACK_SOURCE_CHECK=PASS'
     $clientOrderPattern = '(?s)List<ClientType>\s+availableClients\s*=\s*new ArrayList<>\(List\.of\((?<profiles>.*?)\)\);\s*if\s*\(!Settings\.SPOOF_VIDEO_STREAMS_AV1\.get\(\)\s*\|\|\s*Settings\.FORCE_AVC_CODEC\.get\(\)\)\s*\{(?<av1Gate>.*?)\}'
     $clientOrderMatch = [regex]::Match($validatedYoutubeSpoofExtensionText, $clientOrderPattern)
     if (-not $clientOrderMatch.Success) {
