@@ -349,6 +349,69 @@ def main() -> int:
         out.append("No methods contained the requested target resource IDs or strings.")
     for method, names, strings in rows:
         out += ["", *describe(method, names, strings)]
+    # Include the complete method implicated by the user's startup VerifyError.
+    # The prior report truncated method bodies at 180 lines, which hid its tail.
+    crash_descriptor = "([BLuyk;)V"
+    crash_methods = [
+        method for method in methods
+        if method.owner == "Latdz;" and method.name == "d" and method.descriptor == crash_descriptor
+    ]
+    out += ["", "## Startup VerifyError method: Latdz.d([B, Luyk)", "",
+            f"CRASH_METHOD_COUNT={len(crash_methods)}"]
+    for method in crash_methods:
+        out += [
+            f"CRASH_METHOD={method.owner}->{method.name}{method.descriptor}",
+            f"CRASH_METHOD_SOURCE={method.path}",
+            f"CRASH_METHOD_LINE_COUNT={len(method.lines)}",
+            "CRASH_METHOD_SMALI_BEGIN",
+            *method.lines,
+            "CRASH_METHOD_SMALI_END",
+        ]
+
+    # Check the exact two-opcode pattern used by VideoInformationPatch's
+    # broad playerControllerSetTimeReferenceMethodMatch fingerprint.
+    def executable_rows(method: Method):
+        for line_index, line in enumerate(method.lines):
+            stripped = line.strip()
+            if not stripped or stripped.startswith((".", ":", "#")):
+                continue
+            opcode = stripped.split(None, 1)[0]
+            yield line_index, opcode, stripped
+
+    crash_pairs = []
+    global_pairs = []
+    for method in methods:
+        rows_for_method = list(executable_rows(method))
+        for pair_index in range(len(rows_for_method) - 1):
+            first, second = rows_for_method[pair_index], rows_for_method[pair_index + 1]
+            if first[1] == "invoke-direct/range" and second[1] == "iget-object":
+                row = (
+                    f"{method.owner}->{method.name}{method.descriptor}",
+                    method.path,
+                    first[0], first[2], second[0], second[2],
+                )
+                global_pairs.append(row)
+                if method.owner == "Latdz;" and method.name == "d" and method.descriptor == crash_descriptor:
+                    crash_pairs.append(row)
+    out += [
+        "",
+        "## VideoInformation broad opcode matcher membership",
+        "",
+        "VIDEO_INFORMATION_INVOKE_DIRECT_RANGE_THEN_IGET_OBJECT_GLOBAL_COUNT=" + str(len(global_pairs)),
+        "VIDEO_INFORMATION_PATTERN_IN_CRASH_METHOD_COUNT=" + str(len(crash_pairs)),
+    ]
+    for owner_method, path, first_line, first_text, second_line, second_text in crash_pairs:
+        out.append(
+            f"CRASH_METHOD_OPCODE_PAIR={owner_method} file={path} "
+            f"line={first_line}:{first_text} -> line={second_line}:{second_text}"
+        )
+    out.append("VIDEO_INFORMATION_PATTERN_CANDIDATES_FIRST_100=")
+    for owner_method, path, first_line, first_text, second_line, second_text in global_pairs[:100]:
+        out.append(
+            f"- {owner_method} file={path} "
+            f"line={first_line}:{first_text} -> line={second_line}:{second_text}"
+        )
+
     out += ["", "## Global literal occurrences", ""]
     for literal in sorted(TARGET_STRINGS):
         hits = [f"{m.owner}->{m.name}{m.descriptor}" for m in methods if literal in m.strings]
