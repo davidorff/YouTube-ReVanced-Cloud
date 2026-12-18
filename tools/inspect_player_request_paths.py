@@ -226,6 +226,13 @@ def main() -> int:
             )))
             or (owner == "Lakgy;" and "bM(Lapjs;)" in declaration)
             or (owner == "Lakoo;" and "k()Lcom/google/common/util/concurrent/ListenableFuture;" in declaration)
+            or (owner == "Lakqq;" and "constructor <init>" in declaration)
+            or (owner == "Lakpg;" and any(name in declaration for name in (" A()Ljava/util/List;", " ac()V", " i()Ljava/util/Map;", " x()Ljava/lang/String;", "rm()[B")))
+            or (owner == "Lakpz;" and " c(Lakqf;Lcom/google/protobuf/MessageLite;" in declaration)
+            or (owner == "Larvf;" and " y(Lapjs;Ljava/lang/String;)" in declaration)
+            or (owner == "Ldxs;" and " nA()Ljava/lang/Object;" in declaration)
+            or (owner == "Laero;" and " e(Laery;)V" in declaration)
+            or (owner == "Larof;" and "constructor <init>" in declaration)
         ):
             special_methods.append(row)
 
