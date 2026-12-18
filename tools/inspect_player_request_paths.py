@@ -174,6 +174,7 @@ def main() -> int:
         "Lakqq_headers": "Lakqq;->e()Ljava/util/Map;",
         "Lakqq_response_body": "Lakqq;->p()[B",
         "Lakqq_execute": "Lakqq;->a(Lbaqi;)Lcom/google/protobuf/MessageLite;",
+        "Lakpz_factory": "Lakpz;->c(Lakqf;Lcom/google/protobuf/MessageLite;",
         "Lakqq_constructor": "Lakqq;-><init>(",
         "Lakqq_proto_body": "Lakqq;->k()[B",
         "Lakqq_request_context": "Lakqq;->W()Lapjs;",
@@ -233,6 +234,9 @@ def main() -> int:
             or (owner == "Ldxs;" and " nA()Ljava/lang/Object;" in declaration)
             or (owner == "Laero;" and " e(Laery;)V" in declaration)
             or (owner == "Larof;" and "constructor <init>" in declaration)
+            or (owner == "Lakqf;" and "a()Lbaqi;" in declaration)
+            or (owner == "Larof;" and "a()Lbaqi;" in declaration)
+            or (owner == "Lbaqi;" and "getVideoId()Ljava/lang/String;" in declaration)
         ):
             special_methods.append(row)
 
