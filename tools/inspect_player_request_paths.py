@@ -163,6 +163,64 @@ def main() -> int:
         path, owner, declaration, line_no, line = entry
         print(f"PLAYER_ENDPOINT_STRING_{index}={path.relative_to(root)}:{owner}:{declaration}:BODY_LINE={line_no}:{line}")
 
+
+    # Focused call-graph inventory around InnerTube request objects and endpoint construction.
+    target_owners = {"Lakqf;", "Lakqq;", "Lakoo;", "Lakqn;", "Lapjs;", "Lpek;", "Lakgy;", "Lafhs;"}
+    owner_methods = {owner: [] for owner in target_owners}
+    cross_refs = {owner: [] for owner in target_owners}
+    key_asig_candidates = []
+    endpoint_constructor_candidates = []
+    for row in methods:
+        path, owner, declaration, body = row
+        block = "\n".join(body)
+        if owner in target_owners:
+            owner_methods[owner].append(row)
+        for target in target_owners:
+            if target + "->" in block:
+                cross_refs[target].append(row)
+        sig = parse_method_signature(declaration)
+        literals = set(re.findall(r'const-string(?:/jumbo)?\s+\w+,\s+"([^"]+)"', block))
+        if "key" in literals and "asig" in literals:
+            key_asig_candidates.append((row, sig, literals))
+        if any(token in block for token in (
+            "Landroid/net/Uri$Builder;->appendEncodedPath",
+            "Landroid/net/Uri$Builder;->appendPath",
+            "Landroid/net/Uri$Builder;->appendQueryParameter",
+            "Landroid/net/Uri$Builder;->build()Landroid/net/Uri;"
+        )) and ("Lakoo;" in block or "Lakqf;" in block or "youtubei/v1" in block):
+            endpoint_constructor_candidates.append(row)
+
+    print("\n=== FOCUSED INNER TUBE CALL GRAPH SUMMARY ===")
+    for owner in sorted(target_owners):
+        print(f"TARGET_OWNER_METHOD_COUNT[{owner}]={len(owner_methods[owner])}")
+        print(f"CROSS_REFERENCE_METHOD_COUNT[{owner}]={len(cross_refs[owner])}")
+    print(f"KEY_ASIG_METHOD_COUNT={len(key_asig_candidates)}")
+    print(f"INNER_TUBE_URI_CONSTRUCTOR_METHOD_COUNT={len(endpoint_constructor_candidates)}")
+
+    for owner in sorted(target_owners):
+        if not owner_methods[owner] and not cross_refs[owner]:
+            continue
+        print(f"\n=== TARGET_OWNER {owner} ===")
+        for row in owner_methods[owner]:
+            emit_method(f"OWNER_METHOD {owner}", root, row)
+            for field_line in next(([] for _ in ()), []):
+                print(field_line)
+        print(f"\n=== METHODS_REFERENCING {owner} ===")
+        seen = set()
+        for row in cross_refs[owner]:
+            identity = (str(row[0]), row[1], row[2])
+            if identity in seen or row[1] == owner:
+                continue
+            seen.add(identity)
+            emit_method(f"CALLER_OF {owner}", root, row)
+
+    for index, (row, sig, literals) in enumerate(key_asig_candidates, 1):
+        emit_method(f"KEY_ASIG_URI_CANDIDATE_{index}", root, row)
+        print(f"KEY_ASIG_RETURN_TYPE={sig['return'] if sig else 'UNKNOWN'}")
+        print(f"KEY_ASIG_METHOD_LITERALS={';'.join(sorted(literals))}")
+    for index, row in enumerate(endpoint_constructor_candidates, 1):
+        emit_method(f"INNER_TUBE_URI_CONSTRUCTOR_{index}", root, row)
+
     # Fail closed only if the stock DEX contains no Cronet builder caller at all.
     if not cronet:
         print("PLAYER_REQUEST_PATH_AUDIT=FAIL_NO_CRONET_BUILDER_CALLERS")
