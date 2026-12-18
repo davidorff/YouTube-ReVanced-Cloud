@@ -382,7 +382,8 @@ try {
         'import app.revanced.util.numberOfParameterRegisters',
         'import app.revanced.util.numberOfParameterRegistersLogical'
     )) {
-        if (-not $hideAdsPatchText.Contains($requiredImport)) {
+        $exactImportPattern = '(?m)^' + [regex]::Escape($requiredImport) + '\s*$'
+        if ($hideAdsPatchText -notmatch $exactImportPattern) {
             $importAnchor = 'import app.revanced.patcher.extensions.addInstructionsWithLabels'
             if (-not $hideAdsPatchText.Contains($importAnchor)) {
                 throw "Cannot add safe fullscreen-ad register imports; anchor missing: $importAnchor"
