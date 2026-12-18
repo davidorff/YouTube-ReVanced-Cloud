@@ -30,7 +30,7 @@ $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
 $MinimumInstalledVersionCode = '1561299959'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299960'
+$PreviousFullFeatureUpdateVersionCode = '1561299961'
 $DiagnosticNoSpoofVersionCode = '1561299946'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
@@ -42,7 +42,7 @@ if (-not (Test-Path -LiteralPath $FeatureProfilePath -PathType Leaf)) { throw "R
 try { $FeatureProfile = Get-Content -LiteralPath $FeatureProfilePath -Raw | ConvertFrom-Json -ErrorAction Stop } catch { throw "Could not parse reusable feature profile: $($_.Exception.Message)" }
 if ($FeatureProfile.schema_version -ne 1 -or $FeatureProfile.target.youtube_version -ne $ExpectedVersionName -or $FeatureProfile.target.stock_version_code -ne $ExpectedVersionCode -or $FeatureProfile.target.stock_apk_sha256 -ne $StockHash -or $FeatureProfile.target.revanced_package -ne $ExpectedPackage) { throw 'Reusable feature profile does not match the pinned YouTube 21.39.525 target identity.' }
 $excludedProbeSelectors = @('Remove background playback restrictions','Loop video','Bypass URL redirects')
-if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299961') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
+if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299962') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
 $optionalPatchCandidates = @($FeatureProfile.isolated_probe_groups | ForEach-Object { [string]$_.selector })
 $allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme','Announcements','Pause on audio interrupt','Enable debugging','Spoof device dimensions','Check watch history domain name resolution','Open links externally','Sanitize sharing links','Hide ads','Video ads')
 if ($optionalPatchCandidates.Count -ne 13 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 13) { throw 'Feature profile must declare exactly thirteen isolated probes: four existing video groups, seven miscellaneous groups and two app-level ad-blocking patches.' }
@@ -263,6 +263,9 @@ $patchArgs = @(
 $build = Invoke-Captured 'BUILD INDEPENDENT PACKAGE APK' $javaPath $patchArgs
 if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
     throw "Independent-package patch build failed. See $log"
+}
+if ($build.Text -match '(?i)Invalid register:\\s*v\\d+') {
+    throw "Patch build emitted an invalid DEX register encoding warning. Refusing to distribute the APK. See $log"
 }
 foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Spoof video streams','Change package name')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
@@ -492,7 +495,7 @@ Add-Report "NEW_FEATURE_GROUP_PROBE_GATE=PASS"
 $VersionFloor = [int][Math]::Max([int]$MinimumInstalledVersionCode, [int]$DiagnosticComplianceVersionCode)
 $VersionFloor = [int][Math]::Max($VersionFloor, [int]$PreviousFullFeatureUpdateVersionCode)
 $UpdateVersionCode = ($VersionFloor + 1).ToString()
-if ([int]$UpdateVersionCode -lt 1561299961 -or
+if ([int]$UpdateVersionCode -lt 1561299962 -or
     [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or
     [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode -or
     [int]$UpdateVersionCode -le [int]$DiagnosticComplianceVersionCode -or
@@ -502,7 +505,7 @@ if ([int]$UpdateVersionCode -lt 1561299961 -or
 Add-Report "PREVIOUS_FULL_FEATURE_UPDATE_VERSION_CODE=$PreviousFullFeatureUpdateVersionCode"
 Add-Report "NEXT_UPDATE_VERSION_CODE=$UpdateVersionCode"
 Add-Report "UPDATE_CANDIDATE_VERSION_CODE=$UpdateVersionCode"
-Add-Report 'UPDATE_CANDIDATE_VERSION_CODE_MUST_BE_AT_LEAST_1561299961=PASS'
+Add-Report 'UPDATE_CANDIDATE_VERSION_CODE_MUST_BE_AT_LEAST_1561299962=PASS'
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-$UpdateVersionCode-$stamp.apk"
 if (Test-Path -LiteralPath $updateApk) { throw "Update output already exists; refusing to overwrite: $updateApk" }
 $updateArgs = @(
@@ -997,12 +1000,13 @@ foreach ($unsafeMarker in @('readErrorBodyPreview','errorBodyPreview','videoId="
 Add-Report 'SPOOF_STREAM_DIAGNOSTIC_PRIVACY_MARKERS=VERIFIED'
 Add-Report 'SPOOF_STREAM_DIAGNOSTIC_STRING_MARKERS=VERIFIED'
 
-# The delivered APK must contain only the existing generic Cronet request-builder path.
-# The native InnerTube Player dispatch hook is intentionally omitted for crash isolation.
+# The delivered APK must contain both request-path hooks: the target-version native
+# InnerTube Player dispatch (Lakpz.c) and the generic Cronet builder path (Lafhs.aN).
+# The native hook is only allowed to use a low-register bridge for the 4-bit instance-of.
 $fetchStreamsCallNeedle = '->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V'
 $fetchStreamsCallCount = [regex]::Matches($allUpdateSmaliText,[regex]::Escape($fetchStreamsCallNeedle)).Count
-if ($fetchStreamsCallCount -ne 1) {
-    throw "Final update DEX must contain exactly one generic Cronet Spoof fetchStreams call site; found $fetchStreamsCallCount."
+if ($fetchStreamsCallCount -ne 2) {
+    throw "Final update DEX must contain exactly two Spoof fetchStreams call sites (native Player + generic Cronet); found $fetchStreamsCallCount."
 }
 $fetchStreamsCallRows = [System.Collections.Generic.List[string]]::new()
 foreach ($smaliFile in $allUpdateSmaliFiles) {
@@ -1017,13 +1021,1446 @@ foreach ($smaliFile in $allUpdateSmaliFiles) {
         }
     }
 }
-if ($fetchStreamsCallRows.Count -ne 1 -or
-    -not $fetchStreamsCallRows[0].Contains('CLASS=.class public final Lafhs;') -or
-    -not $fetchStreamsCallRows[0].Contains('METHOD=.method public static aN(')) {
-    throw "Final DEX must contain only the generic Cronet fetchStreams hook (Lafhs.aN); found $($fetchStreamsCallRows.Count) matching call sites."
+if ($fetchStreamsCallRows.Count -ne 2) {
+    throw "Final DEX fetchStreams call-site context count mismatch: $($fetchStreamsCallRows.Count)."
 }
+$nativePlayerCallRows = @($fetchStreamsCallRows | Where-Object {
+    $_ -match 'CLASS=.*Lakpz;' -and $_.Contains('METHOD=.method final c(')
+})
+$genericCronetCallRows = @($fetchStreamsCallRows | Where-Object {
+    $_.Contains('CLASS=.class public final Lafhs;') -and $_.Contains('METHOD=.method public static aN(')
+})
+if ($nativePlayerCallRows.Count -ne 1 -or $genericCronetCallRows.Count -ne 1) {
+    throw "Final DEX Spoof fetchStreams owners mismatch. Native Lakpz.c=$($nativePlayerCallRows.Count); generic Lafhs.aN=$($genericCronetCallRows.Count)."
+}
+
+$nativePlayerSmaliFile = $null
+foreach ($smaliFile in $allUpdateSmaliFiles) {
+    $candidateText = [IO.File]::ReadAllText($smaliFile.FullName)
+    if ($candidateText -match '(?m)^\.class public final Lakpz;') {
+        $nativePlayerSmaliFile = $smaliFile
+        break
+    }
+}
+if (-not $nativePlayerSmaliFile) { throw 'Final DEX does not contain the expected Lakpz native Player dispatch class.' }
+$nativePlayerSmaliText = [IO.File]::ReadAllText($nativePlayerSmaliFile.FullName)
+$nativePlayerMethodMatch = [regex]::Match($nativePlayerSmaliText,'(?ms)^\s*\.method\s+final c\([^\r\n]*?^\s*\.end method\s*
+
+# Only the original native Player-prefetch hook may start StreamingDataRequest.
+# The cache-miss retry with Collections.emptyMap() was removed because it discarded
+# the original Authorization/Visitor context and received bot-check responses.
+$fetchRequestCallNeedle = '->fetchRequest(Ljava/lang/String;Ljava/util/Map;)V'
+$fetchRequestCallCount = [regex]::Matches($allUpdateSmaliText,[regex]::Escape($fetchRequestCallNeedle)).Count
+if ($fetchRequestCallCount -ne 1) {
+    throw "Final update DEX must contain exactly one Spoof fetchRequest call site (native Player prefetch only); found $fetchRequestCallCount."
+}
+Add-Report "SPOOF_FETCH_REQUEST_FINAL_DEX_CALLSITE_COUNT=$fetchRequestCallCount"
+Add-Report 'SPOOF_FETCH_REQUEST_FINAL_DEX_CALLSITE_COUNT=VERIFIED'
+
+# Capture the actual decoded DEX instructions before evaluating the two injected
+# replacement hooks. Apktool/baksmali may canonicalize an empty register list
+# from "{ }" to "{}"; diagnostics retain the emitted line and caller context.
+$spoofExtensionDescriptor = 'Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;'
+$spoofHookMethodNames = @('logStreamingDataHook','logStreamingDataApplied')
+$spoofCallRows = [System.Collections.Generic.List[string]]::new()
+$setStreamingDataHelperRecords = [System.Collections.Generic.List[object]]::new()
+foreach ($smaliFile in $allUpdateSmaliFiles) {
+    $smaliText = [IO.File]::ReadAllText($smaliFile.FullName)
+    if ($smaliText -notmatch 'logStreamingDataHook|logStreamingDataApplied|patch_setStreamingData') { continue }
+    $smaliLines = [IO.File]::ReadAllLines($smaliFile.FullName)
+    $classDeclaration = ($smaliLines | Where-Object { $_ -match '^\s*\.class\s+' } | Select-Object -First 1)
+    $currentMethod = ''
+    $capturingHelper = $false
+    $helperLines = $null
+    for ($lineIndex = 0; $lineIndex -lt $smaliLines.Count; $lineIndex++) {
+        $line = $smaliLines[$lineIndex]
+        if ($line -match '^\s*\.method\b') {
+            $currentMethod = $line.Trim()
+            $capturingHelper = $currentMethod -match '\bpatch_setStreamingData\('
+            if ($capturingHelper) {
+                $helperLines = [System.Collections.Generic.List[string]]::new()
+                $helperLines.Add($line)
+            }
+        } elseif ($capturingHelper) {
+            $helperLines.Add($line)
+        }
+
+        if ($line.Contains('logStreamingDataHook') -or $line.Contains('logStreamingDataApplied')) {
+            $callRow = "FILE=$($smaliFile.Name) CLASS=$classDeclaration METHOD=$currentMethod LINE=$($lineIndex + 1) TEXT=$($line.Trim())"
+            $spoofCallRows.Add($callRow)
+        }
+
+        if ($capturingHelper -and $line.Trim() -eq '.end method') {
+            $setStreamingDataHelperRecords.Add([PSCustomObject]@{
+                File = $smaliFile.FullName
+                ClassDeclaration = $classDeclaration
+                MethodDeclaration = $currentMethod
+                Text = ($helperLines -join [Environment]::NewLine)
+            })
+            $capturingHelper = $false
+            $helperLines = $null
+        }
+    }
+}
+Add-Report "SPOOF_FINAL_DEX_HOOK_REFERENCE_ROW_COUNT=$($spoofCallRows.Count)"
+if ($spoofCallRows.Count -eq 0) {
+    Add-Report 'SPOOF_FINAL_DEX_HOOK_REFERENCE_ROWS=NONE'
+} else {
+    foreach ($row in $spoofCallRows) { Add-Report "SPOOF_FINAL_DEX_HOOK_REFERENCE_ROW=$row" }
+}
+Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_COUNT=$($setStreamingDataHelperRecords.Count)"
+foreach ($helperRecord in $setStreamingDataHelperRecords) {
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_CLASS=$($helperRecord.ClassDeclaration)"
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_METHOD=$($helperRecord.MethodDeclaration)"
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_FILE=$($helperRecord.File)"
+    foreach ($helperLine in ($helperRecord.Text -split '\r?\n')) {
+        Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_BODY=$helperLine"
+    }
+}
+
+$spoofExtensionClassPath = Find-DecodedSmaliClass $settingsDecodeRoot $spoofExtensionDescriptor
+if (-not $spoofExtensionClassPath) {
+    Add-Report "SPOOF_EXTENSION_CLASS_MISSING=$spoofExtensionDescriptor"
+    throw "Final update DEX is missing the shared Spoof extension class: $spoofExtensionDescriptor"
+}
+$spoofExtensionLines = [IO.File]::ReadAllLines($spoofExtensionClassPath)
+$spoofExtensionClassDeclaration = ($spoofExtensionLines | Where-Object { $_ -match '^\s*\.class\s+' } | Select-Object -First 1)
+Add-Report "SPOOF_EXTENSION_CLASS_DECLARATION=$spoofExtensionClassDeclaration"
+Add-Report "SPOOF_EXTENSION_CLASS_FILE=$spoofExtensionClassPath"
+$spoofExtensionText = $spoofExtensionLines -join [Environment]::NewLine
+
+# Verify that the bounded cache-registration wait is present in the decoded final APK DEX.
+$registrationWaitMethodPattern = '(?ms)^\s*\.method\s+.*\bgetStreamingData\(Ljava/lang/String;\)\[B\s*$.*?^\s*\.end method\s*$'
+$registrationWaitMethodMatch = [regex]::Match($spoofExtensionText,$registrationWaitMethodPattern)
+if (-not $registrationWaitMethodMatch.Success) {
+    throw 'Final update DEX is missing SpoofVideoStreamsPatch.getStreamingData(String).'
+}
+$registrationWaitMethodText = $registrationWaitMethodMatch.Value
+$registrationLookupCount = [regex]::Matches($registrationWaitMethodText,'->getRequestForVideoId\(').Count
+$registrationSleepCount = [regex]::Matches($registrationWaitMethodText,'->sleep\(J\)V').Count
+$registrationTimeoutConstant = [regex]::IsMatch($registrationWaitMethodText,'(?m)^\s*const-wide(?:/16|/32)?\s+[vp]\d+,\s+0x3e8\s*$')
+$registrationPollConstant = [regex]::IsMatch($registrationWaitMethodText,'(?m)^\s*const-wide(?:/16|/32)?\s+[vp]\d+,\s+0x19\s*$')
+$registrationMainThreadGuard = $registrationWaitMethodText.Contains('isCurrentlyOnMainThread()Z')
+if ($registrationLookupCount -lt 2) {
+    throw "Final DEX registry wait requires initial lookup plus recheck; found $registrationLookupCount calls."
+}
+if ($registrationSleepCount -ne 1 -or -not $registrationPollConstant) {
+    throw 'Final DEX cache wait is missing its single 25ms Thread.sleep(J) poll.'
+}
+if (-not $registrationTimeoutConstant) { throw 'Final DEX cache wait is missing the 1000ms timeout constant.' }
+if (-not $registrationMainThreadGuard) { throw 'Final DEX cache wait is missing the main-thread exclusion check.' }
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_FINAL_DEX_METHOD=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_TIMEOUT_1000MS_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_POLL_25MS_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_REGISTRY_RECHECK_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_MAIN_THREAD_GUARD_FINAL_DEX=VERIFIED'
+
+foreach ($methodName in $spoofHookMethodNames) {
+    $methodDeclarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\(\)V'
+    $methodDeclarationMatch = [regex]::Match($spoofExtensionText,$methodDeclarationPattern)
+    if (-not $methodDeclarationMatch.Success -or $methodDeclarationMatch.Groups['flags'].Value -notmatch '\bstatic\b') {
+        throw ("Final shared Spoof extension method is missing or not static: {0}->{1}()V" -f $spoofExtensionDescriptor,$methodName)
+    }
+    Add-Report "SPOOF_EXTENSION_METHOD_DECLARATION=$($methodDeclarationMatch.Value.Trim())"
+    $methodStart = -1
+    for ($i = 0; $i -lt $spoofExtensionLines.Count; $i++) {
+        if ($spoofExtensionLines[$i] -match $methodDeclarationPattern) { $methodStart = $i; break }
+    }
+    if ($methodStart -lt 0) { throw "Could not locate decoded extension method body: $methodName" }
+    for ($i = $methodStart; $i -lt $spoofExtensionLines.Count; $i++) {
+        Add-Report "SPOOF_EXTENSION_METHOD_BODY=$($spoofExtensionLines[$i])"
+        if ($spoofExtensionLines[$i].Trim() -eq '.end method') { break }
+    }
+}
+
+if ($setStreamingDataHelperRecords.Count -ne 1) {
+    throw "Final update DEX must contain exactly one patch_setStreamingData helper; found $($setStreamingDataHelperRecords.Count)."
+}
+$setStreamingDataHelperText = $setStreamingDataHelperRecords[0].Text
+foreach ($methodName in $spoofHookMethodNames) {
+    # Match the exact static opcode, exact shared extension owner and exact method
+    # signature, accepting both canonical "{}" and spaced "{ }" empty register lists.
+    $invocationPattern = '(?m)^\s*invoke-static\s+\{\s*\}\s*,\s*' +
+        [regex]::Escape($spoofExtensionDescriptor) + '->' +
+        [regex]::Escape($methodName) + '\(\)V'
+    $helperInvocationCount = [regex]::Matches($setStreamingDataHelperText,$invocationPattern).Count
+    $aggregateInvocationCount = [regex]::Matches($allUpdateSmaliText,$invocationPattern).Count
+    Add-Report "SPOOF_FINAL_DEX_CALL=$methodName HELPER_COUNT=$helperInvocationCount AGGREGATE_COUNT=$aggregateInvocationCount"
+    if ($helperInvocationCount -ne 1 -or $aggregateInvocationCount -ne 1) {
+        throw ("Final update DEX must contain exactly one static helper call in patch_setStreamingData and the complete DEX: {0}->{1}()V. Found helper=$helperInvocationCount aggregate=$aggregateInvocationCount." -f $spoofExtensionDescriptor,$methodName)
+    }
+}
+
+# Verify the helper's actual execution order as well as exact call counts.
+$helperInstructionLines = @(
+    $setStreamingDataHelperText -split '\r?\n' |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and -not $_.StartsWith('#') -and -not $_.StartsWith('.') -and -not $_.StartsWith(':') }
+)
+$hookCallPattern = '^invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->logStreamingDataHook\(\)V\s*$'
+$getStreamingCallPattern = '^invoke-static\s+\{[^}]+\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->getStreamingData\(Ljava/lang/String;\)\[B\s*$'
+$appliedCallPattern = '^invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->logStreamingDataApplied\(\)V\s*$'
+$hookIndices = @()
+$getStreamingIndices = @()
+$fieldStoreIndices = @()
+$appliedIndices = @()
+for ($instructionIndex = 0; $instructionIndex -lt $helperInstructionLines.Count; $instructionIndex++) {
+    $instruction = $helperInstructionLines[$instructionIndex]
+    if ($instruction -match $hookCallPattern) { $hookIndices += $instructionIndex }
+    if ($instruction -match $getStreamingCallPattern) { $getStreamingIndices += $instructionIndex }
+    if ($instruction -match '^iput-object\s+[vp]\d+,\s*p0,\s*\S+\s*$') { $fieldStoreIndices += $instructionIndex }
+    if ($instruction -match $appliedCallPattern) { $appliedIndices += $instructionIndex }
+}
+Add-Report "SPOOF_HELPER_ORDER_COUNTS hook=$($hookIndices.Count) get_stream=$($getStreamingIndices.Count) field_store=$($fieldStoreIndices.Count) applied=$($appliedIndices.Count)"
+if ($hookIndices.Count -ne 1 -or $getStreamingIndices.Count -ne 1 -or $fieldStoreIndices.Count -ne 1 -or $appliedIndices.Count -ne 1) {
+    throw "Final update Spoof helper cardinality mismatch: hook=$($hookIndices.Count) get_stream=$($getStreamingIndices.Count) field_store=$($fieldStoreIndices.Count) applied=$($appliedIndices.Count)."
+}
+Add-Report "SPOOF_HELPER_ORDER hook=$($hookIndices[0]) get_stream=$($getStreamingIndices[0]) field_store=$($fieldStoreIndices[0]) applied=$($appliedIndices[0])"
+if (-not ($hookIndices[0] -lt $getStreamingIndices[0] -and $getStreamingIndices[0] -lt $fieldStoreIndices[0] -and $fieldStoreIndices[0] -lt $appliedIndices[0])) {
+    throw 'Final update Spoof helper order must be entry hook -> getStreamingData -> protobuf field assignment -> applied hook.'
+}
+Add-Report 'SPOOF_HELPER_ORDER_CHECK=VERIFIED'
+Add-Report 'SPOOF_STREAM_DIAGNOSTIC_BYTECODE=VERIFIED'
+
+$optionalRuntimeHooks = @{
+    # Playback speed is a parent patch. Verify all dependent extension entry points,
+    # not a child selector that is never returned by the isolated top-level probe.
+    'Playback speed' = @(
+        'CustomPlaybackSpeedPatch;->getTapAndHoldSpeed()F',
+        'CustomPlaybackSpeedPatch;->customPlaybackSpeeds:[F',
+        'CustomPlaybackSpeedPatch;->showOldPlaybackSpeedMenu()V',
+        'CustomPlaybackSpeedPatch;->showModernCustomPlaybackSpeedDialog(Landroid/content/Context;)V',
+        'RememberPlaybackSpeedPatch;->newVideoStarted(',
+        'RememberPlaybackSpeedPatch;->userSelectedPlaybackSpeed(F)V',
+        'RememberPlaybackSpeedPatch;->getPlaybackSpeedOverride()F',
+        'PlaybackSpeedDialogButton;->initializeButton(Landroid/view/View;)V',
+        'PlaybackSpeedDialogButton;->videoSpeedChanged(F)V'
+    )
+    'Advanced video quality menu' = @('AdvancedVideoQualityMenuPatch;->forceAdvancedVideoQualityMenuCreation(Z)Z')
+    'Enable tap to seek' = @('TapToSeekPatch;->tapToSeekEnabled()Z')
+    'Enable slide to seek' = @('SlideToSeekPatch;->isSlideToSeekDisabled(Z)Z')
+    'Disable precise seeking gesture' = @('DisablePreciseSeekingGesturePatch;->isGestureDisabled()Z')
+    'Hide seekbar' = @('HideSeekbarPatch;->hideSeekbar()Z')
+    'Seekbar color' = @('SeekbarColorPatch;->getVideoPlayerSeekbarColor(I)I')
+    'Announcements' = @('AnnouncementsPatch;->showAnnouncement(Landroid/app/Activity;)V')
+    'Pause on audio interrupt' = @(
+        'PauseOnAudioInterruptPatch;->shouldPauseOnAudioInterrupt()Z',
+        'PauseOnAudioInterruptPatch;->overrideAudioFocusChange(I)I'
+    )
+    'Spoof device dimensions' = @(
+        'SpoofDeviceDimensionsPatch;->getMinHeightOrWidth(I)I',
+        'SpoofDeviceDimensionsPatch;->getMaxHeightOrWidth(I)I'
+    )
+    'Check watch history domain name resolution' = @(
+        'CheckWatchHistoryDomainNameResolutionPatch;->checkDnsResolver(Landroid/app/Activity;)V'
+    )
+    'Open links externally' = @('OpenLinksExternallyPatch;->getIntent(Ljava/lang/String;)Ljava/lang/String;')
+    'Sanitize sharing links' = @('SanitizeSharingLinksPatch;->sanitize(Ljava/lang/String;)Ljava/lang/String;')
+}
+foreach ($optionalPatch in $verifiedOptionalPatches) {
+    foreach ($hook in $optionalRuntimeHooks[$optionalPatch]) {
+        if (-not $allUpdateSmaliText.Contains($hook)) {
+            throw "Decoded update is missing runtime extension hook for accepted optional patch $optionalPatch : $hook"
+        }
+        Add-Report ("OPTIONAL_PATCH_DEX_HOOK_VERIFIED=" + $optionalPatch + ":" + $hook)
+    }
+}
+Add-Report ("OPTIONAL_PATCHES_RUNTIME_HOOKS_VERIFIED=" + ($verifiedOptionalPatches -join ';'))
+Add-Report 'SPOOF_STREAMING_STAYS_ENABLED_IN_FULL_UPDATE=True'
+Add-Report 'VERTICAL_SWIPE_CAPTURE_THRESHOLD=EARLY_TOUCH_SLOP_0_55'
+Add-Report 'VERTICAL_SWIPE_NATIVE_FULLSCREEN_GESTURE_PREEMPTION=EARLY_CAPTURE_AND_HOST_CANCEL'
+$settingsMarkers = @(
+    'revanced_swipe_brightness',
+    'revanced_swipe_volume',
+    'revanced_swipe_press_to_engage',
+    'revanced_swipe_haptic_feedback',
+    'revanced_swipe_save_and_restore_brightness',
+    'revanced_swipe_lowest_value_enable_auto_brightness',
+    'revanced_swipe_overlay_style',
+    'revanced_swipe_overlay_background_opacity',
+    'revanced_swipe_overlay_progress_brightness_color',
+    'revanced_swipe_overlay_progress_volume_color',
+    'revanced_swipe_text_overlay_size',
+    'revanced_swipe_overlay_timeout',
+    'revanced_swipe_threshold',
+    'revanced_swipe_volume_sensitivity',
+    'revanced_swipe_change_video_vertical',
+    'revanced_disable_auto_captions',
+    'revanced_alt_thumbnail_home',
+    'revanced_alt_thumbnail_subscription',
+    'revanced_alt_thumbnail_library',
+    'revanced_alt_thumbnail_player',
+    'revanced_alt_thumbnail_search',
+    'revanced_alt_thumbnail_dearrow_api_url',
+    'revanced_alt_thumbnail_stills_fast',
+    'revanced_alt_thumbnail_stills_time',
+    'revanced_gms_core_screen',
+    'revanced_gms_core_check_updates',
+    'revanced_gms_core_settings',
+    'revanced_spoof_video_streams_screen',
+    'revanced_spoof_video_streams',
+    'revanced_spoof_video_streams_client_type',
+    'revanced_spoof_video_streams_about',
+    'revanced_spoof_video_streams_av1',
+    'revanced_spoof_video_streams_stats_for_nerds'
+)
+$optionalSettingMarkers = @{
+    # Match the exact top-level selector used by feature-profile.json and require
+    # the settings added by every Playback speed dependency.
+    'Playback speed' = @(
+        'revanced_custom_speed_menu',
+        'revanced_restore_old_speed_menu',
+        'revanced_custom_playback_speeds',
+        'revanced_speed_tap_and_hold',
+        'revanced_playback_speed_default',
+        'revanced_remember_playback_speed_last_selected',
+        'revanced_remember_playback_speed_last_selected_toast',
+        'revanced_playback_speed_dialog_button'
+    )
+    'Advanced video quality menu' = @('revanced_advanced_video_quality_menu')
+    'Enable tap to seek' = @('revanced_tap_to_seek')
+    'Enable slide to seek' = @('revanced_slide_to_seek')
+    'Disable precise seeking gesture' = @('revanced_disable_precise_seeking_gesture')
+    'Hide seekbar' = @('revanced_hide_seekbar','revanced_hide_seekbar_thumbnail','revanced_fullscreen_large_seekbar')
+    'Seekbar color' = @()
+    'Announcements' = @('revanced_announcements')
+    'Pause on audio interrupt' = @('revanced_pause_on_audio_interrupt')
+    'Spoof device dimensions' = @('revanced_spoof_device_dimensions')
+    'Check watch history domain name resolution' = @(
+        'revanced_check_watch_history_domain_name_dialog_title',
+        'revanced_check_watch_history_domain_name_dialog_message',
+        'revanced_check_watch_history_domain_name_dialog_ignore'
+    )
+    'Open links externally' = @('revanced_external_browser')
+    'Sanitize sharing links' = @('revanced_sanitize_sharing_links')
+}
+foreach ($optionalPatch in $verifiedOptionalPatches) {
+    foreach ($marker in $optionalSettingMarkers[$optionalPatch]) {
+        if ($marker) { $settingsMarkers += $marker }
+    }
+}
+$resourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
+$resourceText = ($resourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+foreach ($marker in $settingsMarkers) {
+    if (-not $resourceText.Contains($marker)) {
+        throw "Decoded APK is missing preference resource: $marker"
+    }
+    Add-Report "SETTINGS_RESOURCE_VERIFIED=$marker"
+}
+
+# Verify the compiled YouTube APK resource itself, not only the source arrays.
+# This catches app-scope selection mistakes that source-only checks can miss.
+$apkClientEntriesMatch = [regex]::Match($resourceText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entries"\s*>(.*?)</string-array>')
+$apkClientValuesMatch = [regex]::Match($resourceText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entry_values"\s*>(.*?)</string-array>')
+if (-not $apkClientEntriesMatch.Success -or -not $apkClientValuesMatch.Success) {
+    throw 'Decoded APK is missing the Spoof video streams client selector arrays.'
+}
+$apkClientEntryItems = @([regex]::Matches($apkClientEntriesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+$apkClientValueItems = @([regex]::Matches($apkClientValuesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+$expectedApkClientEntryItems = @('Android Reel','Android Reel (no auth)','Android VR 1.43.32','Android VR 1.64.34 (DASH)','Android Creator 26.10.000','visionOS (legacy 0.1)','visionOS 1.02','visionOS 1.03 (AV1)','visionOS Experimental 1.06','visionOS Experimental 1.06 (AV1)')
+$expectedApkClientValueItems = @('ANDROID_REEL','ANDROID_REEL_NO_AUTH','ANDROID_VR_1_43_32','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000','VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1')
+if ($apkClientEntryItems.Count -ne $expectedApkClientEntryItems.Count -or $apkClientValueItems.Count -ne $expectedApkClientValueItems.Count -or $apkClientEntryItems.Count -ne $apkClientValueItems.Count) {
+    throw 'Decoded APK Spoof client selector arrays have an unexpected item count.'
+}
+for ($arrayIndex = 0; $arrayIndex -lt $expectedApkClientValueItems.Count; $arrayIndex++) {
+    if ($apkClientEntryItems[$arrayIndex] -ne $expectedApkClientEntryItems[$arrayIndex] -or $apkClientValueItems[$arrayIndex] -ne $expectedApkClientValueItems[$arrayIndex]) {
+        throw "Decoded APK Spoof client selector entry/value mismatch at index $arrayIndex."
+    }
+}
+Add-Report 'APK_SPOOF_CLIENT_SETTINGS_ARRAYS_VERSIONED=VERIFIED'
+Add-Report "SETTINGS_MAIN_ACTIVITY=$mainActivityPath"
+Add-Report 'SWIPE_CONTROLS_HOST_BYTECODE=VERIFIED'
+Add-Report 'SWIPE_CONTROLS_CONFIGURATION_BYTECODE=VERIFIED'
+Add-Report 'SETTINGS_PREFERENCE_RESOURCES=VERIFIED'
+Add-Report ("SETTINGS_PREFERENCE_RESOURCES_COUNT=" + $settingsMarkers.Count)
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
+Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+
+Add-Report 'NO_SPOOF_DIAGNOSTIC_REBUILD=False'
+Add-Report 'NO_SPOOF_DIAGNOSTIC_DISTRIBUTED=False'
+Add-Report 'PREVIOUS_NO_SPOOF_DIAGNOSTIC_VERSION_CODE=1561299946; retained only as the minimum update version floor.'
+Add-Report "NEXT_FULL_FEATURE_UPDATE_VERSION_CODE=$([int]$UpdateVersionCode + 1)"
+
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
+)
+if (-not $nativePlayerMethodMatch.Success) { throw 'Final DEX does not contain the expected Lakpz.c native Player dispatch method.' }
+$nativePlayerMethodText = $nativePlayerMethodMatch.Value
+if ($nativePlayerMethodText -match '(?m)^\s*instance-of\s+v\d+,\s*p1,\s*Larof;\s*
+
+# Only the original native Player-prefetch hook may start StreamingDataRequest.
+# The cache-miss retry with Collections.emptyMap() was removed because it discarded
+# the original Authorization/Visitor context and received bot-check responses.
+$fetchRequestCallNeedle = '->fetchRequest(Ljava/lang/String;Ljava/util/Map;)V'
+$fetchRequestCallCount = [regex]::Matches($allUpdateSmaliText,[regex]::Escape($fetchRequestCallNeedle)).Count
+if ($fetchRequestCallCount -ne 1) {
+    throw "Final update DEX must contain exactly one Spoof fetchRequest call site (native Player prefetch only); found $fetchRequestCallCount."
+}
+Add-Report "SPOOF_FETCH_REQUEST_FINAL_DEX_CALLSITE_COUNT=$fetchRequestCallCount"
+Add-Report 'SPOOF_FETCH_REQUEST_FINAL_DEX_CALLSITE_COUNT=VERIFIED'
+
+# Capture the actual decoded DEX instructions before evaluating the two injected
+# replacement hooks. Apktool/baksmali may canonicalize an empty register list
+# from "{ }" to "{}"; diagnostics retain the emitted line and caller context.
+$spoofExtensionDescriptor = 'Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;'
+$spoofHookMethodNames = @('logStreamingDataHook','logStreamingDataApplied')
+$spoofCallRows = [System.Collections.Generic.List[string]]::new()
+$setStreamingDataHelperRecords = [System.Collections.Generic.List[object]]::new()
+foreach ($smaliFile in $allUpdateSmaliFiles) {
+    $smaliText = [IO.File]::ReadAllText($smaliFile.FullName)
+    if ($smaliText -notmatch 'logStreamingDataHook|logStreamingDataApplied|patch_setStreamingData') { continue }
+    $smaliLines = [IO.File]::ReadAllLines($smaliFile.FullName)
+    $classDeclaration = ($smaliLines | Where-Object { $_ -match '^\s*\.class\s+' } | Select-Object -First 1)
+    $currentMethod = ''
+    $capturingHelper = $false
+    $helperLines = $null
+    for ($lineIndex = 0; $lineIndex -lt $smaliLines.Count; $lineIndex++) {
+        $line = $smaliLines[$lineIndex]
+        if ($line -match '^\s*\.method\b') {
+            $currentMethod = $line.Trim()
+            $capturingHelper = $currentMethod -match '\bpatch_setStreamingData\('
+            if ($capturingHelper) {
+                $helperLines = [System.Collections.Generic.List[string]]::new()
+                $helperLines.Add($line)
+            }
+        } elseif ($capturingHelper) {
+            $helperLines.Add($line)
+        }
+
+        if ($line.Contains('logStreamingDataHook') -or $line.Contains('logStreamingDataApplied')) {
+            $callRow = "FILE=$($smaliFile.Name) CLASS=$classDeclaration METHOD=$currentMethod LINE=$($lineIndex + 1) TEXT=$($line.Trim())"
+            $spoofCallRows.Add($callRow)
+        }
+
+        if ($capturingHelper -and $line.Trim() -eq '.end method') {
+            $setStreamingDataHelperRecords.Add([PSCustomObject]@{
+                File = $smaliFile.FullName
+                ClassDeclaration = $classDeclaration
+                MethodDeclaration = $currentMethod
+                Text = ($helperLines -join [Environment]::NewLine)
+            })
+            $capturingHelper = $false
+            $helperLines = $null
+        }
+    }
+}
+Add-Report "SPOOF_FINAL_DEX_HOOK_REFERENCE_ROW_COUNT=$($spoofCallRows.Count)"
+if ($spoofCallRows.Count -eq 0) {
+    Add-Report 'SPOOF_FINAL_DEX_HOOK_REFERENCE_ROWS=NONE'
+} else {
+    foreach ($row in $spoofCallRows) { Add-Report "SPOOF_FINAL_DEX_HOOK_REFERENCE_ROW=$row" }
+}
+Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_COUNT=$($setStreamingDataHelperRecords.Count)"
+foreach ($helperRecord in $setStreamingDataHelperRecords) {
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_CLASS=$($helperRecord.ClassDeclaration)"
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_METHOD=$($helperRecord.MethodDeclaration)"
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_FILE=$($helperRecord.File)"
+    foreach ($helperLine in ($helperRecord.Text -split '\r?\n')) {
+        Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_BODY=$helperLine"
+    }
+}
+
+$spoofExtensionClassPath = Find-DecodedSmaliClass $settingsDecodeRoot $spoofExtensionDescriptor
+if (-not $spoofExtensionClassPath) {
+    Add-Report "SPOOF_EXTENSION_CLASS_MISSING=$spoofExtensionDescriptor"
+    throw "Final update DEX is missing the shared Spoof extension class: $spoofExtensionDescriptor"
+}
+$spoofExtensionLines = [IO.File]::ReadAllLines($spoofExtensionClassPath)
+$spoofExtensionClassDeclaration = ($spoofExtensionLines | Where-Object { $_ -match '^\s*\.class\s+' } | Select-Object -First 1)
+Add-Report "SPOOF_EXTENSION_CLASS_DECLARATION=$spoofExtensionClassDeclaration"
+Add-Report "SPOOF_EXTENSION_CLASS_FILE=$spoofExtensionClassPath"
+$spoofExtensionText = $spoofExtensionLines -join [Environment]::NewLine
+
+# Verify that the bounded cache-registration wait is present in the decoded final APK DEX.
+$registrationWaitMethodPattern = '(?ms)^\s*\.method\s+.*\bgetStreamingData\(Ljava/lang/String;\)\[B\s*$.*?^\s*\.end method\s*$'
+$registrationWaitMethodMatch = [regex]::Match($spoofExtensionText,$registrationWaitMethodPattern)
+if (-not $registrationWaitMethodMatch.Success) {
+    throw 'Final update DEX is missing SpoofVideoStreamsPatch.getStreamingData(String).'
+}
+$registrationWaitMethodText = $registrationWaitMethodMatch.Value
+$registrationLookupCount = [regex]::Matches($registrationWaitMethodText,'->getRequestForVideoId\(').Count
+$registrationSleepCount = [regex]::Matches($registrationWaitMethodText,'->sleep\(J\)V').Count
+$registrationTimeoutConstant = [regex]::IsMatch($registrationWaitMethodText,'(?m)^\s*const-wide(?:/16|/32)?\s+[vp]\d+,\s+0x3e8\s*$')
+$registrationPollConstant = [regex]::IsMatch($registrationWaitMethodText,'(?m)^\s*const-wide(?:/16|/32)?\s+[vp]\d+,\s+0x19\s*$')
+$registrationMainThreadGuard = $registrationWaitMethodText.Contains('isCurrentlyOnMainThread()Z')
+if ($registrationLookupCount -lt 2) {
+    throw "Final DEX registry wait requires initial lookup plus recheck; found $registrationLookupCount calls."
+}
+if ($registrationSleepCount -ne 1 -or -not $registrationPollConstant) {
+    throw 'Final DEX cache wait is missing its single 25ms Thread.sleep(J) poll.'
+}
+if (-not $registrationTimeoutConstant) { throw 'Final DEX cache wait is missing the 1000ms timeout constant.' }
+if (-not $registrationMainThreadGuard) { throw 'Final DEX cache wait is missing the main-thread exclusion check.' }
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_FINAL_DEX_METHOD=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_TIMEOUT_1000MS_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_POLL_25MS_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_REGISTRY_RECHECK_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_MAIN_THREAD_GUARD_FINAL_DEX=VERIFIED'
+
+foreach ($methodName in $spoofHookMethodNames) {
+    $methodDeclarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\(\)V'
+    $methodDeclarationMatch = [regex]::Match($spoofExtensionText,$methodDeclarationPattern)
+    if (-not $methodDeclarationMatch.Success -or $methodDeclarationMatch.Groups['flags'].Value -notmatch '\bstatic\b') {
+        throw ("Final shared Spoof extension method is missing or not static: {0}->{1}()V" -f $spoofExtensionDescriptor,$methodName)
+    }
+    Add-Report "SPOOF_EXTENSION_METHOD_DECLARATION=$($methodDeclarationMatch.Value.Trim())"
+    $methodStart = -1
+    for ($i = 0; $i -lt $spoofExtensionLines.Count; $i++) {
+        if ($spoofExtensionLines[$i] -match $methodDeclarationPattern) { $methodStart = $i; break }
+    }
+    if ($methodStart -lt 0) { throw "Could not locate decoded extension method body: $methodName" }
+    for ($i = $methodStart; $i -lt $spoofExtensionLines.Count; $i++) {
+        Add-Report "SPOOF_EXTENSION_METHOD_BODY=$($spoofExtensionLines[$i])"
+        if ($spoofExtensionLines[$i].Trim() -eq '.end method') { break }
+    }
+}
+
+if ($setStreamingDataHelperRecords.Count -ne 1) {
+    throw "Final update DEX must contain exactly one patch_setStreamingData helper; found $($setStreamingDataHelperRecords.Count)."
+}
+$setStreamingDataHelperText = $setStreamingDataHelperRecords[0].Text
+foreach ($methodName in $spoofHookMethodNames) {
+    # Match the exact static opcode, exact shared extension owner and exact method
+    # signature, accepting both canonical "{}" and spaced "{ }" empty register lists.
+    $invocationPattern = '(?m)^\s*invoke-static\s+\{\s*\}\s*,\s*' +
+        [regex]::Escape($spoofExtensionDescriptor) + '->' +
+        [regex]::Escape($methodName) + '\(\)V'
+    $helperInvocationCount = [regex]::Matches($setStreamingDataHelperText,$invocationPattern).Count
+    $aggregateInvocationCount = [regex]::Matches($allUpdateSmaliText,$invocationPattern).Count
+    Add-Report "SPOOF_FINAL_DEX_CALL=$methodName HELPER_COUNT=$helperInvocationCount AGGREGATE_COUNT=$aggregateInvocationCount"
+    if ($helperInvocationCount -ne 1 -or $aggregateInvocationCount -ne 1) {
+        throw ("Final update DEX must contain exactly one static helper call in patch_setStreamingData and the complete DEX: {0}->{1}()V. Found helper=$helperInvocationCount aggregate=$aggregateInvocationCount." -f $spoofExtensionDescriptor,$methodName)
+    }
+}
+
+# Verify the helper's actual execution order as well as exact call counts.
+$helperInstructionLines = @(
+    $setStreamingDataHelperText -split '\r?\n' |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and -not $_.StartsWith('#') -and -not $_.StartsWith('.') -and -not $_.StartsWith(':') }
+)
+$hookCallPattern = '^invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->logStreamingDataHook\(\)V\s*$'
+$getStreamingCallPattern = '^invoke-static\s+\{[^}]+\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->getStreamingData\(Ljava/lang/String;\)\[B\s*$'
+$appliedCallPattern = '^invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->logStreamingDataApplied\(\)V\s*$'
+$hookIndices = @()
+$getStreamingIndices = @()
+$fieldStoreIndices = @()
+$appliedIndices = @()
+for ($instructionIndex = 0; $instructionIndex -lt $helperInstructionLines.Count; $instructionIndex++) {
+    $instruction = $helperInstructionLines[$instructionIndex]
+    if ($instruction -match $hookCallPattern) { $hookIndices += $instructionIndex }
+    if ($instruction -match $getStreamingCallPattern) { $getStreamingIndices += $instructionIndex }
+    if ($instruction -match '^iput-object\s+[vp]\d+,\s*p0,\s*\S+\s*$') { $fieldStoreIndices += $instructionIndex }
+    if ($instruction -match $appliedCallPattern) { $appliedIndices += $instructionIndex }
+}
+Add-Report "SPOOF_HELPER_ORDER_COUNTS hook=$($hookIndices.Count) get_stream=$($getStreamingIndices.Count) field_store=$($fieldStoreIndices.Count) applied=$($appliedIndices.Count)"
+if ($hookIndices.Count -ne 1 -or $getStreamingIndices.Count -ne 1 -or $fieldStoreIndices.Count -ne 1 -or $appliedIndices.Count -ne 1) {
+    throw "Final update Spoof helper cardinality mismatch: hook=$($hookIndices.Count) get_stream=$($getStreamingIndices.Count) field_store=$($fieldStoreIndices.Count) applied=$($appliedIndices.Count)."
+}
+Add-Report "SPOOF_HELPER_ORDER hook=$($hookIndices[0]) get_stream=$($getStreamingIndices[0]) field_store=$($fieldStoreIndices[0]) applied=$($appliedIndices[0])"
+if (-not ($hookIndices[0] -lt $getStreamingIndices[0] -and $getStreamingIndices[0] -lt $fieldStoreIndices[0] -and $fieldStoreIndices[0] -lt $appliedIndices[0])) {
+    throw 'Final update Spoof helper order must be entry hook -> getStreamingData -> protobuf field assignment -> applied hook.'
+}
+Add-Report 'SPOOF_HELPER_ORDER_CHECK=VERIFIED'
+Add-Report 'SPOOF_STREAM_DIAGNOSTIC_BYTECODE=VERIFIED'
+
+$optionalRuntimeHooks = @{
+    # Playback speed is a parent patch. Verify all dependent extension entry points,
+    # not a child selector that is never returned by the isolated top-level probe.
+    'Playback speed' = @(
+        'CustomPlaybackSpeedPatch;->getTapAndHoldSpeed()F',
+        'CustomPlaybackSpeedPatch;->customPlaybackSpeeds:[F',
+        'CustomPlaybackSpeedPatch;->showOldPlaybackSpeedMenu()V',
+        'CustomPlaybackSpeedPatch;->showModernCustomPlaybackSpeedDialog(Landroid/content/Context;)V',
+        'RememberPlaybackSpeedPatch;->newVideoStarted(',
+        'RememberPlaybackSpeedPatch;->userSelectedPlaybackSpeed(F)V',
+        'RememberPlaybackSpeedPatch;->getPlaybackSpeedOverride()F',
+        'PlaybackSpeedDialogButton;->initializeButton(Landroid/view/View;)V',
+        'PlaybackSpeedDialogButton;->videoSpeedChanged(F)V'
+    )
+    'Advanced video quality menu' = @('AdvancedVideoQualityMenuPatch;->forceAdvancedVideoQualityMenuCreation(Z)Z')
+    'Enable tap to seek' = @('TapToSeekPatch;->tapToSeekEnabled()Z')
+    'Enable slide to seek' = @('SlideToSeekPatch;->isSlideToSeekDisabled(Z)Z')
+    'Disable precise seeking gesture' = @('DisablePreciseSeekingGesturePatch;->isGestureDisabled()Z')
+    'Hide seekbar' = @('HideSeekbarPatch;->hideSeekbar()Z')
+    'Seekbar color' = @('SeekbarColorPatch;->getVideoPlayerSeekbarColor(I)I')
+    'Announcements' = @('AnnouncementsPatch;->showAnnouncement(Landroid/app/Activity;)V')
+    'Pause on audio interrupt' = @(
+        'PauseOnAudioInterruptPatch;->shouldPauseOnAudioInterrupt()Z',
+        'PauseOnAudioInterruptPatch;->overrideAudioFocusChange(I)I'
+    )
+    'Spoof device dimensions' = @(
+        'SpoofDeviceDimensionsPatch;->getMinHeightOrWidth(I)I',
+        'SpoofDeviceDimensionsPatch;->getMaxHeightOrWidth(I)I'
+    )
+    'Check watch history domain name resolution' = @(
+        'CheckWatchHistoryDomainNameResolutionPatch;->checkDnsResolver(Landroid/app/Activity;)V'
+    )
+    'Open links externally' = @('OpenLinksExternallyPatch;->getIntent(Ljava/lang/String;)Ljava/lang/String;')
+    'Sanitize sharing links' = @('SanitizeSharingLinksPatch;->sanitize(Ljava/lang/String;)Ljava/lang/String;')
+}
+foreach ($optionalPatch in $verifiedOptionalPatches) {
+    foreach ($hook in $optionalRuntimeHooks[$optionalPatch]) {
+        if (-not $allUpdateSmaliText.Contains($hook)) {
+            throw "Decoded update is missing runtime extension hook for accepted optional patch $optionalPatch : $hook"
+        }
+        Add-Report ("OPTIONAL_PATCH_DEX_HOOK_VERIFIED=" + $optionalPatch + ":" + $hook)
+    }
+}
+Add-Report ("OPTIONAL_PATCHES_RUNTIME_HOOKS_VERIFIED=" + ($verifiedOptionalPatches -join ';'))
+Add-Report 'SPOOF_STREAMING_STAYS_ENABLED_IN_FULL_UPDATE=True'
+Add-Report 'VERTICAL_SWIPE_CAPTURE_THRESHOLD=EARLY_TOUCH_SLOP_0_55'
+Add-Report 'VERTICAL_SWIPE_NATIVE_FULLSCREEN_GESTURE_PREEMPTION=EARLY_CAPTURE_AND_HOST_CANCEL'
+$settingsMarkers = @(
+    'revanced_swipe_brightness',
+    'revanced_swipe_volume',
+    'revanced_swipe_press_to_engage',
+    'revanced_swipe_haptic_feedback',
+    'revanced_swipe_save_and_restore_brightness',
+    'revanced_swipe_lowest_value_enable_auto_brightness',
+    'revanced_swipe_overlay_style',
+    'revanced_swipe_overlay_background_opacity',
+    'revanced_swipe_overlay_progress_brightness_color',
+    'revanced_swipe_overlay_progress_volume_color',
+    'revanced_swipe_text_overlay_size',
+    'revanced_swipe_overlay_timeout',
+    'revanced_swipe_threshold',
+    'revanced_swipe_volume_sensitivity',
+    'revanced_swipe_change_video_vertical',
+    'revanced_disable_auto_captions',
+    'revanced_alt_thumbnail_home',
+    'revanced_alt_thumbnail_subscription',
+    'revanced_alt_thumbnail_library',
+    'revanced_alt_thumbnail_player',
+    'revanced_alt_thumbnail_search',
+    'revanced_alt_thumbnail_dearrow_api_url',
+    'revanced_alt_thumbnail_stills_fast',
+    'revanced_alt_thumbnail_stills_time',
+    'revanced_gms_core_screen',
+    'revanced_gms_core_check_updates',
+    'revanced_gms_core_settings',
+    'revanced_spoof_video_streams_screen',
+    'revanced_spoof_video_streams',
+    'revanced_spoof_video_streams_client_type',
+    'revanced_spoof_video_streams_about',
+    'revanced_spoof_video_streams_av1',
+    'revanced_spoof_video_streams_stats_for_nerds'
+)
+$optionalSettingMarkers = @{
+    # Match the exact top-level selector used by feature-profile.json and require
+    # the settings added by every Playback speed dependency.
+    'Playback speed' = @(
+        'revanced_custom_speed_menu',
+        'revanced_restore_old_speed_menu',
+        'revanced_custom_playback_speeds',
+        'revanced_speed_tap_and_hold',
+        'revanced_playback_speed_default',
+        'revanced_remember_playback_speed_last_selected',
+        'revanced_remember_playback_speed_last_selected_toast',
+        'revanced_playback_speed_dialog_button'
+    )
+    'Advanced video quality menu' = @('revanced_advanced_video_quality_menu')
+    'Enable tap to seek' = @('revanced_tap_to_seek')
+    'Enable slide to seek' = @('revanced_slide_to_seek')
+    'Disable precise seeking gesture' = @('revanced_disable_precise_seeking_gesture')
+    'Hide seekbar' = @('revanced_hide_seekbar','revanced_hide_seekbar_thumbnail','revanced_fullscreen_large_seekbar')
+    'Seekbar color' = @()
+    'Announcements' = @('revanced_announcements')
+    'Pause on audio interrupt' = @('revanced_pause_on_audio_interrupt')
+    'Spoof device dimensions' = @('revanced_spoof_device_dimensions')
+    'Check watch history domain name resolution' = @(
+        'revanced_check_watch_history_domain_name_dialog_title',
+        'revanced_check_watch_history_domain_name_dialog_message',
+        'revanced_check_watch_history_domain_name_dialog_ignore'
+    )
+    'Open links externally' = @('revanced_external_browser')
+    'Sanitize sharing links' = @('revanced_sanitize_sharing_links')
+}
+foreach ($optionalPatch in $verifiedOptionalPatches) {
+    foreach ($marker in $optionalSettingMarkers[$optionalPatch]) {
+        if ($marker) { $settingsMarkers += $marker }
+    }
+}
+$resourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
+$resourceText = ($resourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+foreach ($marker in $settingsMarkers) {
+    if (-not $resourceText.Contains($marker)) {
+        throw "Decoded APK is missing preference resource: $marker"
+    }
+    Add-Report "SETTINGS_RESOURCE_VERIFIED=$marker"
+}
+
+# Verify the compiled YouTube APK resource itself, not only the source arrays.
+# This catches app-scope selection mistakes that source-only checks can miss.
+$apkClientEntriesMatch = [regex]::Match($resourceText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entries"\s*>(.*?)</string-array>')
+$apkClientValuesMatch = [regex]::Match($resourceText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entry_values"\s*>(.*?)</string-array>')
+if (-not $apkClientEntriesMatch.Success -or -not $apkClientValuesMatch.Success) {
+    throw 'Decoded APK is missing the Spoof video streams client selector arrays.'
+}
+$apkClientEntryItems = @([regex]::Matches($apkClientEntriesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+$apkClientValueItems = @([regex]::Matches($apkClientValuesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+$expectedApkClientEntryItems = @('Android Reel','Android Reel (no auth)','Android VR 1.43.32','Android VR 1.64.34 (DASH)','Android Creator 26.10.000','visionOS (legacy 0.1)','visionOS 1.02','visionOS 1.03 (AV1)','visionOS Experimental 1.06','visionOS Experimental 1.06 (AV1)')
+$expectedApkClientValueItems = @('ANDROID_REEL','ANDROID_REEL_NO_AUTH','ANDROID_VR_1_43_32','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000','VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1')
+if ($apkClientEntryItems.Count -ne $expectedApkClientEntryItems.Count -or $apkClientValueItems.Count -ne $expectedApkClientValueItems.Count -or $apkClientEntryItems.Count -ne $apkClientValueItems.Count) {
+    throw 'Decoded APK Spoof client selector arrays have an unexpected item count.'
+}
+for ($arrayIndex = 0; $arrayIndex -lt $expectedApkClientValueItems.Count; $arrayIndex++) {
+    if ($apkClientEntryItems[$arrayIndex] -ne $expectedApkClientEntryItems[$arrayIndex] -or $apkClientValueItems[$arrayIndex] -ne $expectedApkClientValueItems[$arrayIndex]) {
+        throw "Decoded APK Spoof client selector entry/value mismatch at index $arrayIndex."
+    }
+}
+Add-Report 'APK_SPOOF_CLIENT_SETTINGS_ARRAYS_VERSIONED=VERIFIED'
+Add-Report "SETTINGS_MAIN_ACTIVITY=$mainActivityPath"
+Add-Report 'SWIPE_CONTROLS_HOST_BYTECODE=VERIFIED'
+Add-Report 'SWIPE_CONTROLS_CONFIGURATION_BYTECODE=VERIFIED'
+Add-Report 'SETTINGS_PREFERENCE_RESOURCES=VERIFIED'
+Add-Report ("SETTINGS_PREFERENCE_RESOURCES_COUNT=" + $settingsMarkers.Count)
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
+Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+
+Add-Report 'NO_SPOOF_DIAGNOSTIC_REBUILD=False'
+Add-Report 'NO_SPOOF_DIAGNOSTIC_DISTRIBUTED=False'
+Add-Report 'PREVIOUS_NO_SPOOF_DIAGNOSTIC_VERSION_CODE=1561299946; retained only as the minimum update version floor.'
+Add-Report "NEXT_FULL_FEATURE_UPDATE_VERSION_CODE=$([int]$UpdateVersionCode + 1)"
+
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
+) {
+    throw 'Unsafe high-parameter-register instance-of instruction remains in Lakpz.c.'
+}
+$bridgeMatch = [regex]::Match($nativePlayerMethodText,'(?m)^\s*move-object/from16\s+v(\d+),\s*p1\s*
+
+# Only the original native Player-prefetch hook may start StreamingDataRequest.
+# The cache-miss retry with Collections.emptyMap() was removed because it discarded
+# the original Authorization/Visitor context and received bot-check responses.
+$fetchRequestCallNeedle = '->fetchRequest(Ljava/lang/String;Ljava/util/Map;)V'
+$fetchRequestCallCount = [regex]::Matches($allUpdateSmaliText,[regex]::Escape($fetchRequestCallNeedle)).Count
+if ($fetchRequestCallCount -ne 1) {
+    throw "Final update DEX must contain exactly one Spoof fetchRequest call site (native Player prefetch only); found $fetchRequestCallCount."
+}
+Add-Report "SPOOF_FETCH_REQUEST_FINAL_DEX_CALLSITE_COUNT=$fetchRequestCallCount"
+Add-Report 'SPOOF_FETCH_REQUEST_FINAL_DEX_CALLSITE_COUNT=VERIFIED'
+
+# Capture the actual decoded DEX instructions before evaluating the two injected
+# replacement hooks. Apktool/baksmali may canonicalize an empty register list
+# from "{ }" to "{}"; diagnostics retain the emitted line and caller context.
+$spoofExtensionDescriptor = 'Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;'
+$spoofHookMethodNames = @('logStreamingDataHook','logStreamingDataApplied')
+$spoofCallRows = [System.Collections.Generic.List[string]]::new()
+$setStreamingDataHelperRecords = [System.Collections.Generic.List[object]]::new()
+foreach ($smaliFile in $allUpdateSmaliFiles) {
+    $smaliText = [IO.File]::ReadAllText($smaliFile.FullName)
+    if ($smaliText -notmatch 'logStreamingDataHook|logStreamingDataApplied|patch_setStreamingData') { continue }
+    $smaliLines = [IO.File]::ReadAllLines($smaliFile.FullName)
+    $classDeclaration = ($smaliLines | Where-Object { $_ -match '^\s*\.class\s+' } | Select-Object -First 1)
+    $currentMethod = ''
+    $capturingHelper = $false
+    $helperLines = $null
+    for ($lineIndex = 0; $lineIndex -lt $smaliLines.Count; $lineIndex++) {
+        $line = $smaliLines[$lineIndex]
+        if ($line -match '^\s*\.method\b') {
+            $currentMethod = $line.Trim()
+            $capturingHelper = $currentMethod -match '\bpatch_setStreamingData\('
+            if ($capturingHelper) {
+                $helperLines = [System.Collections.Generic.List[string]]::new()
+                $helperLines.Add($line)
+            }
+        } elseif ($capturingHelper) {
+            $helperLines.Add($line)
+        }
+
+        if ($line.Contains('logStreamingDataHook') -or $line.Contains('logStreamingDataApplied')) {
+            $callRow = "FILE=$($smaliFile.Name) CLASS=$classDeclaration METHOD=$currentMethod LINE=$($lineIndex + 1) TEXT=$($line.Trim())"
+            $spoofCallRows.Add($callRow)
+        }
+
+        if ($capturingHelper -and $line.Trim() -eq '.end method') {
+            $setStreamingDataHelperRecords.Add([PSCustomObject]@{
+                File = $smaliFile.FullName
+                ClassDeclaration = $classDeclaration
+                MethodDeclaration = $currentMethod
+                Text = ($helperLines -join [Environment]::NewLine)
+            })
+            $capturingHelper = $false
+            $helperLines = $null
+        }
+    }
+}
+Add-Report "SPOOF_FINAL_DEX_HOOK_REFERENCE_ROW_COUNT=$($spoofCallRows.Count)"
+if ($spoofCallRows.Count -eq 0) {
+    Add-Report 'SPOOF_FINAL_DEX_HOOK_REFERENCE_ROWS=NONE'
+} else {
+    foreach ($row in $spoofCallRows) { Add-Report "SPOOF_FINAL_DEX_HOOK_REFERENCE_ROW=$row" }
+}
+Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_COUNT=$($setStreamingDataHelperRecords.Count)"
+foreach ($helperRecord in $setStreamingDataHelperRecords) {
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_CLASS=$($helperRecord.ClassDeclaration)"
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_METHOD=$($helperRecord.MethodDeclaration)"
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_FILE=$($helperRecord.File)"
+    foreach ($helperLine in ($helperRecord.Text -split '\r?\n')) {
+        Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_BODY=$helperLine"
+    }
+}
+
+$spoofExtensionClassPath = Find-DecodedSmaliClass $settingsDecodeRoot $spoofExtensionDescriptor
+if (-not $spoofExtensionClassPath) {
+    Add-Report "SPOOF_EXTENSION_CLASS_MISSING=$spoofExtensionDescriptor"
+    throw "Final update DEX is missing the shared Spoof extension class: $spoofExtensionDescriptor"
+}
+$spoofExtensionLines = [IO.File]::ReadAllLines($spoofExtensionClassPath)
+$spoofExtensionClassDeclaration = ($spoofExtensionLines | Where-Object { $_ -match '^\s*\.class\s+' } | Select-Object -First 1)
+Add-Report "SPOOF_EXTENSION_CLASS_DECLARATION=$spoofExtensionClassDeclaration"
+Add-Report "SPOOF_EXTENSION_CLASS_FILE=$spoofExtensionClassPath"
+$spoofExtensionText = $spoofExtensionLines -join [Environment]::NewLine
+
+# Verify that the bounded cache-registration wait is present in the decoded final APK DEX.
+$registrationWaitMethodPattern = '(?ms)^\s*\.method\s+.*\bgetStreamingData\(Ljava/lang/String;\)\[B\s*$.*?^\s*\.end method\s*$'
+$registrationWaitMethodMatch = [regex]::Match($spoofExtensionText,$registrationWaitMethodPattern)
+if (-not $registrationWaitMethodMatch.Success) {
+    throw 'Final update DEX is missing SpoofVideoStreamsPatch.getStreamingData(String).'
+}
+$registrationWaitMethodText = $registrationWaitMethodMatch.Value
+$registrationLookupCount = [regex]::Matches($registrationWaitMethodText,'->getRequestForVideoId\(').Count
+$registrationSleepCount = [regex]::Matches($registrationWaitMethodText,'->sleep\(J\)V').Count
+$registrationTimeoutConstant = [regex]::IsMatch($registrationWaitMethodText,'(?m)^\s*const-wide(?:/16|/32)?\s+[vp]\d+,\s+0x3e8\s*$')
+$registrationPollConstant = [regex]::IsMatch($registrationWaitMethodText,'(?m)^\s*const-wide(?:/16|/32)?\s+[vp]\d+,\s+0x19\s*$')
+$registrationMainThreadGuard = $registrationWaitMethodText.Contains('isCurrentlyOnMainThread()Z')
+if ($registrationLookupCount -lt 2) {
+    throw "Final DEX registry wait requires initial lookup plus recheck; found $registrationLookupCount calls."
+}
+if ($registrationSleepCount -ne 1 -or -not $registrationPollConstant) {
+    throw 'Final DEX cache wait is missing its single 25ms Thread.sleep(J) poll.'
+}
+if (-not $registrationTimeoutConstant) { throw 'Final DEX cache wait is missing the 1000ms timeout constant.' }
+if (-not $registrationMainThreadGuard) { throw 'Final DEX cache wait is missing the main-thread exclusion check.' }
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_FINAL_DEX_METHOD=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_TIMEOUT_1000MS_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_POLL_25MS_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_REGISTRY_RECHECK_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_MAIN_THREAD_GUARD_FINAL_DEX=VERIFIED'
+
+foreach ($methodName in $spoofHookMethodNames) {
+    $methodDeclarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\(\)V'
+    $methodDeclarationMatch = [regex]::Match($spoofExtensionText,$methodDeclarationPattern)
+    if (-not $methodDeclarationMatch.Success -or $methodDeclarationMatch.Groups['flags'].Value -notmatch '\bstatic\b') {
+        throw ("Final shared Spoof extension method is missing or not static: {0}->{1}()V" -f $spoofExtensionDescriptor,$methodName)
+    }
+    Add-Report "SPOOF_EXTENSION_METHOD_DECLARATION=$($methodDeclarationMatch.Value.Trim())"
+    $methodStart = -1
+    for ($i = 0; $i -lt $spoofExtensionLines.Count; $i++) {
+        if ($spoofExtensionLines[$i] -match $methodDeclarationPattern) { $methodStart = $i; break }
+    }
+    if ($methodStart -lt 0) { throw "Could not locate decoded extension method body: $methodName" }
+    for ($i = $methodStart; $i -lt $spoofExtensionLines.Count; $i++) {
+        Add-Report "SPOOF_EXTENSION_METHOD_BODY=$($spoofExtensionLines[$i])"
+        if ($spoofExtensionLines[$i].Trim() -eq '.end method') { break }
+    }
+}
+
+if ($setStreamingDataHelperRecords.Count -ne 1) {
+    throw "Final update DEX must contain exactly one patch_setStreamingData helper; found $($setStreamingDataHelperRecords.Count)."
+}
+$setStreamingDataHelperText = $setStreamingDataHelperRecords[0].Text
+foreach ($methodName in $spoofHookMethodNames) {
+    # Match the exact static opcode, exact shared extension owner and exact method
+    # signature, accepting both canonical "{}" and spaced "{ }" empty register lists.
+    $invocationPattern = '(?m)^\s*invoke-static\s+\{\s*\}\s*,\s*' +
+        [regex]::Escape($spoofExtensionDescriptor) + '->' +
+        [regex]::Escape($methodName) + '\(\)V'
+    $helperInvocationCount = [regex]::Matches($setStreamingDataHelperText,$invocationPattern).Count
+    $aggregateInvocationCount = [regex]::Matches($allUpdateSmaliText,$invocationPattern).Count
+    Add-Report "SPOOF_FINAL_DEX_CALL=$methodName HELPER_COUNT=$helperInvocationCount AGGREGATE_COUNT=$aggregateInvocationCount"
+    if ($helperInvocationCount -ne 1 -or $aggregateInvocationCount -ne 1) {
+        throw ("Final update DEX must contain exactly one static helper call in patch_setStreamingData and the complete DEX: {0}->{1}()V. Found helper=$helperInvocationCount aggregate=$aggregateInvocationCount." -f $spoofExtensionDescriptor,$methodName)
+    }
+}
+
+# Verify the helper's actual execution order as well as exact call counts.
+$helperInstructionLines = @(
+    $setStreamingDataHelperText -split '\r?\n' |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and -not $_.StartsWith('#') -and -not $_.StartsWith('.') -and -not $_.StartsWith(':') }
+)
+$hookCallPattern = '^invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->logStreamingDataHook\(\)V\s*$'
+$getStreamingCallPattern = '^invoke-static\s+\{[^}]+\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->getStreamingData\(Ljava/lang/String;\)\[B\s*$'
+$appliedCallPattern = '^invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->logStreamingDataApplied\(\)V\s*$'
+$hookIndices = @()
+$getStreamingIndices = @()
+$fieldStoreIndices = @()
+$appliedIndices = @()
+for ($instructionIndex = 0; $instructionIndex -lt $helperInstructionLines.Count; $instructionIndex++) {
+    $instruction = $helperInstructionLines[$instructionIndex]
+    if ($instruction -match $hookCallPattern) { $hookIndices += $instructionIndex }
+    if ($instruction -match $getStreamingCallPattern) { $getStreamingIndices += $instructionIndex }
+    if ($instruction -match '^iput-object\s+[vp]\d+,\s*p0,\s*\S+\s*$') { $fieldStoreIndices += $instructionIndex }
+    if ($instruction -match $appliedCallPattern) { $appliedIndices += $instructionIndex }
+}
+Add-Report "SPOOF_HELPER_ORDER_COUNTS hook=$($hookIndices.Count) get_stream=$($getStreamingIndices.Count) field_store=$($fieldStoreIndices.Count) applied=$($appliedIndices.Count)"
+if ($hookIndices.Count -ne 1 -or $getStreamingIndices.Count -ne 1 -or $fieldStoreIndices.Count -ne 1 -or $appliedIndices.Count -ne 1) {
+    throw "Final update Spoof helper cardinality mismatch: hook=$($hookIndices.Count) get_stream=$($getStreamingIndices.Count) field_store=$($fieldStoreIndices.Count) applied=$($appliedIndices.Count)."
+}
+Add-Report "SPOOF_HELPER_ORDER hook=$($hookIndices[0]) get_stream=$($getStreamingIndices[0]) field_store=$($fieldStoreIndices[0]) applied=$($appliedIndices[0])"
+if (-not ($hookIndices[0] -lt $getStreamingIndices[0] -and $getStreamingIndices[0] -lt $fieldStoreIndices[0] -and $fieldStoreIndices[0] -lt $appliedIndices[0])) {
+    throw 'Final update Spoof helper order must be entry hook -> getStreamingData -> protobuf field assignment -> applied hook.'
+}
+Add-Report 'SPOOF_HELPER_ORDER_CHECK=VERIFIED'
+Add-Report 'SPOOF_STREAM_DIAGNOSTIC_BYTECODE=VERIFIED'
+
+$optionalRuntimeHooks = @{
+    # Playback speed is a parent patch. Verify all dependent extension entry points,
+    # not a child selector that is never returned by the isolated top-level probe.
+    'Playback speed' = @(
+        'CustomPlaybackSpeedPatch;->getTapAndHoldSpeed()F',
+        'CustomPlaybackSpeedPatch;->customPlaybackSpeeds:[F',
+        'CustomPlaybackSpeedPatch;->showOldPlaybackSpeedMenu()V',
+        'CustomPlaybackSpeedPatch;->showModernCustomPlaybackSpeedDialog(Landroid/content/Context;)V',
+        'RememberPlaybackSpeedPatch;->newVideoStarted(',
+        'RememberPlaybackSpeedPatch;->userSelectedPlaybackSpeed(F)V',
+        'RememberPlaybackSpeedPatch;->getPlaybackSpeedOverride()F',
+        'PlaybackSpeedDialogButton;->initializeButton(Landroid/view/View;)V',
+        'PlaybackSpeedDialogButton;->videoSpeedChanged(F)V'
+    )
+    'Advanced video quality menu' = @('AdvancedVideoQualityMenuPatch;->forceAdvancedVideoQualityMenuCreation(Z)Z')
+    'Enable tap to seek' = @('TapToSeekPatch;->tapToSeekEnabled()Z')
+    'Enable slide to seek' = @('SlideToSeekPatch;->isSlideToSeekDisabled(Z)Z')
+    'Disable precise seeking gesture' = @('DisablePreciseSeekingGesturePatch;->isGestureDisabled()Z')
+    'Hide seekbar' = @('HideSeekbarPatch;->hideSeekbar()Z')
+    'Seekbar color' = @('SeekbarColorPatch;->getVideoPlayerSeekbarColor(I)I')
+    'Announcements' = @('AnnouncementsPatch;->showAnnouncement(Landroid/app/Activity;)V')
+    'Pause on audio interrupt' = @(
+        'PauseOnAudioInterruptPatch;->shouldPauseOnAudioInterrupt()Z',
+        'PauseOnAudioInterruptPatch;->overrideAudioFocusChange(I)I'
+    )
+    'Spoof device dimensions' = @(
+        'SpoofDeviceDimensionsPatch;->getMinHeightOrWidth(I)I',
+        'SpoofDeviceDimensionsPatch;->getMaxHeightOrWidth(I)I'
+    )
+    'Check watch history domain name resolution' = @(
+        'CheckWatchHistoryDomainNameResolutionPatch;->checkDnsResolver(Landroid/app/Activity;)V'
+    )
+    'Open links externally' = @('OpenLinksExternallyPatch;->getIntent(Ljava/lang/String;)Ljava/lang/String;')
+    'Sanitize sharing links' = @('SanitizeSharingLinksPatch;->sanitize(Ljava/lang/String;)Ljava/lang/String;')
+}
+foreach ($optionalPatch in $verifiedOptionalPatches) {
+    foreach ($hook in $optionalRuntimeHooks[$optionalPatch]) {
+        if (-not $allUpdateSmaliText.Contains($hook)) {
+            throw "Decoded update is missing runtime extension hook for accepted optional patch $optionalPatch : $hook"
+        }
+        Add-Report ("OPTIONAL_PATCH_DEX_HOOK_VERIFIED=" + $optionalPatch + ":" + $hook)
+    }
+}
+Add-Report ("OPTIONAL_PATCHES_RUNTIME_HOOKS_VERIFIED=" + ($verifiedOptionalPatches -join ';'))
+Add-Report 'SPOOF_STREAMING_STAYS_ENABLED_IN_FULL_UPDATE=True'
+Add-Report 'VERTICAL_SWIPE_CAPTURE_THRESHOLD=EARLY_TOUCH_SLOP_0_55'
+Add-Report 'VERTICAL_SWIPE_NATIVE_FULLSCREEN_GESTURE_PREEMPTION=EARLY_CAPTURE_AND_HOST_CANCEL'
+$settingsMarkers = @(
+    'revanced_swipe_brightness',
+    'revanced_swipe_volume',
+    'revanced_swipe_press_to_engage',
+    'revanced_swipe_haptic_feedback',
+    'revanced_swipe_save_and_restore_brightness',
+    'revanced_swipe_lowest_value_enable_auto_brightness',
+    'revanced_swipe_overlay_style',
+    'revanced_swipe_overlay_background_opacity',
+    'revanced_swipe_overlay_progress_brightness_color',
+    'revanced_swipe_overlay_progress_volume_color',
+    'revanced_swipe_text_overlay_size',
+    'revanced_swipe_overlay_timeout',
+    'revanced_swipe_threshold',
+    'revanced_swipe_volume_sensitivity',
+    'revanced_swipe_change_video_vertical',
+    'revanced_disable_auto_captions',
+    'revanced_alt_thumbnail_home',
+    'revanced_alt_thumbnail_subscription',
+    'revanced_alt_thumbnail_library',
+    'revanced_alt_thumbnail_player',
+    'revanced_alt_thumbnail_search',
+    'revanced_alt_thumbnail_dearrow_api_url',
+    'revanced_alt_thumbnail_stills_fast',
+    'revanced_alt_thumbnail_stills_time',
+    'revanced_gms_core_screen',
+    'revanced_gms_core_check_updates',
+    'revanced_gms_core_settings',
+    'revanced_spoof_video_streams_screen',
+    'revanced_spoof_video_streams',
+    'revanced_spoof_video_streams_client_type',
+    'revanced_spoof_video_streams_about',
+    'revanced_spoof_video_streams_av1',
+    'revanced_spoof_video_streams_stats_for_nerds'
+)
+$optionalSettingMarkers = @{
+    # Match the exact top-level selector used by feature-profile.json and require
+    # the settings added by every Playback speed dependency.
+    'Playback speed' = @(
+        'revanced_custom_speed_menu',
+        'revanced_restore_old_speed_menu',
+        'revanced_custom_playback_speeds',
+        'revanced_speed_tap_and_hold',
+        'revanced_playback_speed_default',
+        'revanced_remember_playback_speed_last_selected',
+        'revanced_remember_playback_speed_last_selected_toast',
+        'revanced_playback_speed_dialog_button'
+    )
+    'Advanced video quality menu' = @('revanced_advanced_video_quality_menu')
+    'Enable tap to seek' = @('revanced_tap_to_seek')
+    'Enable slide to seek' = @('revanced_slide_to_seek')
+    'Disable precise seeking gesture' = @('revanced_disable_precise_seeking_gesture')
+    'Hide seekbar' = @('revanced_hide_seekbar','revanced_hide_seekbar_thumbnail','revanced_fullscreen_large_seekbar')
+    'Seekbar color' = @()
+    'Announcements' = @('revanced_announcements')
+    'Pause on audio interrupt' = @('revanced_pause_on_audio_interrupt')
+    'Spoof device dimensions' = @('revanced_spoof_device_dimensions')
+    'Check watch history domain name resolution' = @(
+        'revanced_check_watch_history_domain_name_dialog_title',
+        'revanced_check_watch_history_domain_name_dialog_message',
+        'revanced_check_watch_history_domain_name_dialog_ignore'
+    )
+    'Open links externally' = @('revanced_external_browser')
+    'Sanitize sharing links' = @('revanced_sanitize_sharing_links')
+}
+foreach ($optionalPatch in $verifiedOptionalPatches) {
+    foreach ($marker in $optionalSettingMarkers[$optionalPatch]) {
+        if ($marker) { $settingsMarkers += $marker }
+    }
+}
+$resourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
+$resourceText = ($resourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+foreach ($marker in $settingsMarkers) {
+    if (-not $resourceText.Contains($marker)) {
+        throw "Decoded APK is missing preference resource: $marker"
+    }
+    Add-Report "SETTINGS_RESOURCE_VERIFIED=$marker"
+}
+
+# Verify the compiled YouTube APK resource itself, not only the source arrays.
+# This catches app-scope selection mistakes that source-only checks can miss.
+$apkClientEntriesMatch = [regex]::Match($resourceText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entries"\s*>(.*?)</string-array>')
+$apkClientValuesMatch = [regex]::Match($resourceText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entry_values"\s*>(.*?)</string-array>')
+if (-not $apkClientEntriesMatch.Success -or -not $apkClientValuesMatch.Success) {
+    throw 'Decoded APK is missing the Spoof video streams client selector arrays.'
+}
+$apkClientEntryItems = @([regex]::Matches($apkClientEntriesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+$apkClientValueItems = @([regex]::Matches($apkClientValuesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+$expectedApkClientEntryItems = @('Android Reel','Android Reel (no auth)','Android VR 1.43.32','Android VR 1.64.34 (DASH)','Android Creator 26.10.000','visionOS (legacy 0.1)','visionOS 1.02','visionOS 1.03 (AV1)','visionOS Experimental 1.06','visionOS Experimental 1.06 (AV1)')
+$expectedApkClientValueItems = @('ANDROID_REEL','ANDROID_REEL_NO_AUTH','ANDROID_VR_1_43_32','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000','VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1')
+if ($apkClientEntryItems.Count -ne $expectedApkClientEntryItems.Count -or $apkClientValueItems.Count -ne $expectedApkClientValueItems.Count -or $apkClientEntryItems.Count -ne $apkClientValueItems.Count) {
+    throw 'Decoded APK Spoof client selector arrays have an unexpected item count.'
+}
+for ($arrayIndex = 0; $arrayIndex -lt $expectedApkClientValueItems.Count; $arrayIndex++) {
+    if ($apkClientEntryItems[$arrayIndex] -ne $expectedApkClientEntryItems[$arrayIndex] -or $apkClientValueItems[$arrayIndex] -ne $expectedApkClientValueItems[$arrayIndex]) {
+        throw "Decoded APK Spoof client selector entry/value mismatch at index $arrayIndex."
+    }
+}
+Add-Report 'APK_SPOOF_CLIENT_SETTINGS_ARRAYS_VERSIONED=VERIFIED'
+Add-Report "SETTINGS_MAIN_ACTIVITY=$mainActivityPath"
+Add-Report 'SWIPE_CONTROLS_HOST_BYTECODE=VERIFIED'
+Add-Report 'SWIPE_CONTROLS_CONFIGURATION_BYTECODE=VERIFIED'
+Add-Report 'SETTINGS_PREFERENCE_RESOURCES=VERIFIED'
+Add-Report ("SETTINGS_PREFERENCE_RESOURCES_COUNT=" + $settingsMarkers.Count)
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
+Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+
+Add-Report 'NO_SPOOF_DIAGNOSTIC_REBUILD=False'
+Add-Report 'NO_SPOOF_DIAGNOSTIC_DISTRIBUTED=False'
+Add-Report 'PREVIOUS_NO_SPOOF_DIAGNOSTIC_VERSION_CODE=1561299946; retained only as the minimum update version floor.'
+Add-Report "NEXT_FULL_FEATURE_UPDATE_VERSION_CODE=$([int]$UpdateVersionCode + 1)"
+
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
+)
+if (-not $bridgeMatch.Success) {
+    throw 'Lakpz.c is missing the required move-object/from16 bridge from p1 into a local register.'
+}
+$bridgeRegister = [int]$bridgeMatch.Groups[1].Value
+$instanceMatch = [regex]::Match($nativePlayerMethodText, '(?m)^\s*instance-of\s+v(\d+),\s*v' + $bridgeRegister + ',\s*Larof;\s*
+
+# Only the original native Player-prefetch hook may start StreamingDataRequest.
+# The cache-miss retry with Collections.emptyMap() was removed because it discarded
+# the original Authorization/Visitor context and received bot-check responses.
+$fetchRequestCallNeedle = '->fetchRequest(Ljava/lang/String;Ljava/util/Map;)V'
+$fetchRequestCallCount = [regex]::Matches($allUpdateSmaliText,[regex]::Escape($fetchRequestCallNeedle)).Count
+if ($fetchRequestCallCount -ne 1) {
+    throw "Final update DEX must contain exactly one Spoof fetchRequest call site (native Player prefetch only); found $fetchRequestCallCount."
+}
+Add-Report "SPOOF_FETCH_REQUEST_FINAL_DEX_CALLSITE_COUNT=$fetchRequestCallCount"
+Add-Report 'SPOOF_FETCH_REQUEST_FINAL_DEX_CALLSITE_COUNT=VERIFIED'
+
+# Capture the actual decoded DEX instructions before evaluating the two injected
+# replacement hooks. Apktool/baksmali may canonicalize an empty register list
+# from "{ }" to "{}"; diagnostics retain the emitted line and caller context.
+$spoofExtensionDescriptor = 'Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;'
+$spoofHookMethodNames = @('logStreamingDataHook','logStreamingDataApplied')
+$spoofCallRows = [System.Collections.Generic.List[string]]::new()
+$setStreamingDataHelperRecords = [System.Collections.Generic.List[object]]::new()
+foreach ($smaliFile in $allUpdateSmaliFiles) {
+    $smaliText = [IO.File]::ReadAllText($smaliFile.FullName)
+    if ($smaliText -notmatch 'logStreamingDataHook|logStreamingDataApplied|patch_setStreamingData') { continue }
+    $smaliLines = [IO.File]::ReadAllLines($smaliFile.FullName)
+    $classDeclaration = ($smaliLines | Where-Object { $_ -match '^\s*\.class\s+' } | Select-Object -First 1)
+    $currentMethod = ''
+    $capturingHelper = $false
+    $helperLines = $null
+    for ($lineIndex = 0; $lineIndex -lt $smaliLines.Count; $lineIndex++) {
+        $line = $smaliLines[$lineIndex]
+        if ($line -match '^\s*\.method\b') {
+            $currentMethod = $line.Trim()
+            $capturingHelper = $currentMethod -match '\bpatch_setStreamingData\('
+            if ($capturingHelper) {
+                $helperLines = [System.Collections.Generic.List[string]]::new()
+                $helperLines.Add($line)
+            }
+        } elseif ($capturingHelper) {
+            $helperLines.Add($line)
+        }
+
+        if ($line.Contains('logStreamingDataHook') -or $line.Contains('logStreamingDataApplied')) {
+            $callRow = "FILE=$($smaliFile.Name) CLASS=$classDeclaration METHOD=$currentMethod LINE=$($lineIndex + 1) TEXT=$($line.Trim())"
+            $spoofCallRows.Add($callRow)
+        }
+
+        if ($capturingHelper -and $line.Trim() -eq '.end method') {
+            $setStreamingDataHelperRecords.Add([PSCustomObject]@{
+                File = $smaliFile.FullName
+                ClassDeclaration = $classDeclaration
+                MethodDeclaration = $currentMethod
+                Text = ($helperLines -join [Environment]::NewLine)
+            })
+            $capturingHelper = $false
+            $helperLines = $null
+        }
+    }
+}
+Add-Report "SPOOF_FINAL_DEX_HOOK_REFERENCE_ROW_COUNT=$($spoofCallRows.Count)"
+if ($spoofCallRows.Count -eq 0) {
+    Add-Report 'SPOOF_FINAL_DEX_HOOK_REFERENCE_ROWS=NONE'
+} else {
+    foreach ($row in $spoofCallRows) { Add-Report "SPOOF_FINAL_DEX_HOOK_REFERENCE_ROW=$row" }
+}
+Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_COUNT=$($setStreamingDataHelperRecords.Count)"
+foreach ($helperRecord in $setStreamingDataHelperRecords) {
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_CLASS=$($helperRecord.ClassDeclaration)"
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_METHOD=$($helperRecord.MethodDeclaration)"
+    Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_FILE=$($helperRecord.File)"
+    foreach ($helperLine in ($helperRecord.Text -split '\r?\n')) {
+        Add-Report "SPOOF_SET_STREAMING_DATA_HELPER_BODY=$helperLine"
+    }
+}
+
+$spoofExtensionClassPath = Find-DecodedSmaliClass $settingsDecodeRoot $spoofExtensionDescriptor
+if (-not $spoofExtensionClassPath) {
+    Add-Report "SPOOF_EXTENSION_CLASS_MISSING=$spoofExtensionDescriptor"
+    throw "Final update DEX is missing the shared Spoof extension class: $spoofExtensionDescriptor"
+}
+$spoofExtensionLines = [IO.File]::ReadAllLines($spoofExtensionClassPath)
+$spoofExtensionClassDeclaration = ($spoofExtensionLines | Where-Object { $_ -match '^\s*\.class\s+' } | Select-Object -First 1)
+Add-Report "SPOOF_EXTENSION_CLASS_DECLARATION=$spoofExtensionClassDeclaration"
+Add-Report "SPOOF_EXTENSION_CLASS_FILE=$spoofExtensionClassPath"
+$spoofExtensionText = $spoofExtensionLines -join [Environment]::NewLine
+
+# Verify that the bounded cache-registration wait is present in the decoded final APK DEX.
+$registrationWaitMethodPattern = '(?ms)^\s*\.method\s+.*\bgetStreamingData\(Ljava/lang/String;\)\[B\s*$.*?^\s*\.end method\s*$'
+$registrationWaitMethodMatch = [regex]::Match($spoofExtensionText,$registrationWaitMethodPattern)
+if (-not $registrationWaitMethodMatch.Success) {
+    throw 'Final update DEX is missing SpoofVideoStreamsPatch.getStreamingData(String).'
+}
+$registrationWaitMethodText = $registrationWaitMethodMatch.Value
+$registrationLookupCount = [regex]::Matches($registrationWaitMethodText,'->getRequestForVideoId\(').Count
+$registrationSleepCount = [regex]::Matches($registrationWaitMethodText,'->sleep\(J\)V').Count
+$registrationTimeoutConstant = [regex]::IsMatch($registrationWaitMethodText,'(?m)^\s*const-wide(?:/16|/32)?\s+[vp]\d+,\s+0x3e8\s*$')
+$registrationPollConstant = [regex]::IsMatch($registrationWaitMethodText,'(?m)^\s*const-wide(?:/16|/32)?\s+[vp]\d+,\s+0x19\s*$')
+$registrationMainThreadGuard = $registrationWaitMethodText.Contains('isCurrentlyOnMainThread()Z')
+if ($registrationLookupCount -lt 2) {
+    throw "Final DEX registry wait requires initial lookup plus recheck; found $registrationLookupCount calls."
+}
+if ($registrationSleepCount -ne 1 -or -not $registrationPollConstant) {
+    throw 'Final DEX cache wait is missing its single 25ms Thread.sleep(J) poll.'
+}
+if (-not $registrationTimeoutConstant) { throw 'Final DEX cache wait is missing the 1000ms timeout constant.' }
+if (-not $registrationMainThreadGuard) { throw 'Final DEX cache wait is missing the main-thread exclusion check.' }
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_FINAL_DEX_METHOD=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_TIMEOUT_1000MS_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_POLL_25MS_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_REGISTRY_RECHECK_FINAL_DEX=VERIFIED'
+Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_MAIN_THREAD_GUARD_FINAL_DEX=VERIFIED'
+
+foreach ($methodName in $spoofHookMethodNames) {
+    $methodDeclarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\(\)V'
+    $methodDeclarationMatch = [regex]::Match($spoofExtensionText,$methodDeclarationPattern)
+    if (-not $methodDeclarationMatch.Success -or $methodDeclarationMatch.Groups['flags'].Value -notmatch '\bstatic\b') {
+        throw ("Final shared Spoof extension method is missing or not static: {0}->{1}()V" -f $spoofExtensionDescriptor,$methodName)
+    }
+    Add-Report "SPOOF_EXTENSION_METHOD_DECLARATION=$($methodDeclarationMatch.Value.Trim())"
+    $methodStart = -1
+    for ($i = 0; $i -lt $spoofExtensionLines.Count; $i++) {
+        if ($spoofExtensionLines[$i] -match $methodDeclarationPattern) { $methodStart = $i; break }
+    }
+    if ($methodStart -lt 0) { throw "Could not locate decoded extension method body: $methodName" }
+    for ($i = $methodStart; $i -lt $spoofExtensionLines.Count; $i++) {
+        Add-Report "SPOOF_EXTENSION_METHOD_BODY=$($spoofExtensionLines[$i])"
+        if ($spoofExtensionLines[$i].Trim() -eq '.end method') { break }
+    }
+}
+
+if ($setStreamingDataHelperRecords.Count -ne 1) {
+    throw "Final update DEX must contain exactly one patch_setStreamingData helper; found $($setStreamingDataHelperRecords.Count)."
+}
+$setStreamingDataHelperText = $setStreamingDataHelperRecords[0].Text
+foreach ($methodName in $spoofHookMethodNames) {
+    # Match the exact static opcode, exact shared extension owner and exact method
+    # signature, accepting both canonical "{}" and spaced "{ }" empty register lists.
+    $invocationPattern = '(?m)^\s*invoke-static\s+\{\s*\}\s*,\s*' +
+        [regex]::Escape($spoofExtensionDescriptor) + '->' +
+        [regex]::Escape($methodName) + '\(\)V'
+    $helperInvocationCount = [regex]::Matches($setStreamingDataHelperText,$invocationPattern).Count
+    $aggregateInvocationCount = [regex]::Matches($allUpdateSmaliText,$invocationPattern).Count
+    Add-Report "SPOOF_FINAL_DEX_CALL=$methodName HELPER_COUNT=$helperInvocationCount AGGREGATE_COUNT=$aggregateInvocationCount"
+    if ($helperInvocationCount -ne 1 -or $aggregateInvocationCount -ne 1) {
+        throw ("Final update DEX must contain exactly one static helper call in patch_setStreamingData and the complete DEX: {0}->{1}()V. Found helper=$helperInvocationCount aggregate=$aggregateInvocationCount." -f $spoofExtensionDescriptor,$methodName)
+    }
+}
+
+# Verify the helper's actual execution order as well as exact call counts.
+$helperInstructionLines = @(
+    $setStreamingDataHelperText -split '\r?\n' |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and -not $_.StartsWith('#') -and -not $_.StartsWith('.') -and -not $_.StartsWith(':') }
+)
+$hookCallPattern = '^invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->logStreamingDataHook\(\)V\s*$'
+$getStreamingCallPattern = '^invoke-static\s+\{[^}]+\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->getStreamingData\(Ljava/lang/String;\)\[B\s*$'
+$appliedCallPattern = '^invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($spoofExtensionDescriptor) + '->logStreamingDataApplied\(\)V\s*$'
+$hookIndices = @()
+$getStreamingIndices = @()
+$fieldStoreIndices = @()
+$appliedIndices = @()
+for ($instructionIndex = 0; $instructionIndex -lt $helperInstructionLines.Count; $instructionIndex++) {
+    $instruction = $helperInstructionLines[$instructionIndex]
+    if ($instruction -match $hookCallPattern) { $hookIndices += $instructionIndex }
+    if ($instruction -match $getStreamingCallPattern) { $getStreamingIndices += $instructionIndex }
+    if ($instruction -match '^iput-object\s+[vp]\d+,\s*p0,\s*\S+\s*$') { $fieldStoreIndices += $instructionIndex }
+    if ($instruction -match $appliedCallPattern) { $appliedIndices += $instructionIndex }
+}
+Add-Report "SPOOF_HELPER_ORDER_COUNTS hook=$($hookIndices.Count) get_stream=$($getStreamingIndices.Count) field_store=$($fieldStoreIndices.Count) applied=$($appliedIndices.Count)"
+if ($hookIndices.Count -ne 1 -or $getStreamingIndices.Count -ne 1 -or $fieldStoreIndices.Count -ne 1 -or $appliedIndices.Count -ne 1) {
+    throw "Final update Spoof helper cardinality mismatch: hook=$($hookIndices.Count) get_stream=$($getStreamingIndices.Count) field_store=$($fieldStoreIndices.Count) applied=$($appliedIndices.Count)."
+}
+Add-Report "SPOOF_HELPER_ORDER hook=$($hookIndices[0]) get_stream=$($getStreamingIndices[0]) field_store=$($fieldStoreIndices[0]) applied=$($appliedIndices[0])"
+if (-not ($hookIndices[0] -lt $getStreamingIndices[0] -and $getStreamingIndices[0] -lt $fieldStoreIndices[0] -and $fieldStoreIndices[0] -lt $appliedIndices[0])) {
+    throw 'Final update Spoof helper order must be entry hook -> getStreamingData -> protobuf field assignment -> applied hook.'
+}
+Add-Report 'SPOOF_HELPER_ORDER_CHECK=VERIFIED'
+Add-Report 'SPOOF_STREAM_DIAGNOSTIC_BYTECODE=VERIFIED'
+
+$optionalRuntimeHooks = @{
+    # Playback speed is a parent patch. Verify all dependent extension entry points,
+    # not a child selector that is never returned by the isolated top-level probe.
+    'Playback speed' = @(
+        'CustomPlaybackSpeedPatch;->getTapAndHoldSpeed()F',
+        'CustomPlaybackSpeedPatch;->customPlaybackSpeeds:[F',
+        'CustomPlaybackSpeedPatch;->showOldPlaybackSpeedMenu()V',
+        'CustomPlaybackSpeedPatch;->showModernCustomPlaybackSpeedDialog(Landroid/content/Context;)V',
+        'RememberPlaybackSpeedPatch;->newVideoStarted(',
+        'RememberPlaybackSpeedPatch;->userSelectedPlaybackSpeed(F)V',
+        'RememberPlaybackSpeedPatch;->getPlaybackSpeedOverride()F',
+        'PlaybackSpeedDialogButton;->initializeButton(Landroid/view/View;)V',
+        'PlaybackSpeedDialogButton;->videoSpeedChanged(F)V'
+    )
+    'Advanced video quality menu' = @('AdvancedVideoQualityMenuPatch;->forceAdvancedVideoQualityMenuCreation(Z)Z')
+    'Enable tap to seek' = @('TapToSeekPatch;->tapToSeekEnabled()Z')
+    'Enable slide to seek' = @('SlideToSeekPatch;->isSlideToSeekDisabled(Z)Z')
+    'Disable precise seeking gesture' = @('DisablePreciseSeekingGesturePatch;->isGestureDisabled()Z')
+    'Hide seekbar' = @('HideSeekbarPatch;->hideSeekbar()Z')
+    'Seekbar color' = @('SeekbarColorPatch;->getVideoPlayerSeekbarColor(I)I')
+    'Announcements' = @('AnnouncementsPatch;->showAnnouncement(Landroid/app/Activity;)V')
+    'Pause on audio interrupt' = @(
+        'PauseOnAudioInterruptPatch;->shouldPauseOnAudioInterrupt()Z',
+        'PauseOnAudioInterruptPatch;->overrideAudioFocusChange(I)I'
+    )
+    'Spoof device dimensions' = @(
+        'SpoofDeviceDimensionsPatch;->getMinHeightOrWidth(I)I',
+        'SpoofDeviceDimensionsPatch;->getMaxHeightOrWidth(I)I'
+    )
+    'Check watch history domain name resolution' = @(
+        'CheckWatchHistoryDomainNameResolutionPatch;->checkDnsResolver(Landroid/app/Activity;)V'
+    )
+    'Open links externally' = @('OpenLinksExternallyPatch;->getIntent(Ljava/lang/String;)Ljava/lang/String;')
+    'Sanitize sharing links' = @('SanitizeSharingLinksPatch;->sanitize(Ljava/lang/String;)Ljava/lang/String;')
+}
+foreach ($optionalPatch in $verifiedOptionalPatches) {
+    foreach ($hook in $optionalRuntimeHooks[$optionalPatch]) {
+        if (-not $allUpdateSmaliText.Contains($hook)) {
+            throw "Decoded update is missing runtime extension hook for accepted optional patch $optionalPatch : $hook"
+        }
+        Add-Report ("OPTIONAL_PATCH_DEX_HOOK_VERIFIED=" + $optionalPatch + ":" + $hook)
+    }
+}
+Add-Report ("OPTIONAL_PATCHES_RUNTIME_HOOKS_VERIFIED=" + ($verifiedOptionalPatches -join ';'))
+Add-Report 'SPOOF_STREAMING_STAYS_ENABLED_IN_FULL_UPDATE=True'
+Add-Report 'VERTICAL_SWIPE_CAPTURE_THRESHOLD=EARLY_TOUCH_SLOP_0_55'
+Add-Report 'VERTICAL_SWIPE_NATIVE_FULLSCREEN_GESTURE_PREEMPTION=EARLY_CAPTURE_AND_HOST_CANCEL'
+$settingsMarkers = @(
+    'revanced_swipe_brightness',
+    'revanced_swipe_volume',
+    'revanced_swipe_press_to_engage',
+    'revanced_swipe_haptic_feedback',
+    'revanced_swipe_save_and_restore_brightness',
+    'revanced_swipe_lowest_value_enable_auto_brightness',
+    'revanced_swipe_overlay_style',
+    'revanced_swipe_overlay_background_opacity',
+    'revanced_swipe_overlay_progress_brightness_color',
+    'revanced_swipe_overlay_progress_volume_color',
+    'revanced_swipe_text_overlay_size',
+    'revanced_swipe_overlay_timeout',
+    'revanced_swipe_threshold',
+    'revanced_swipe_volume_sensitivity',
+    'revanced_swipe_change_video_vertical',
+    'revanced_disable_auto_captions',
+    'revanced_alt_thumbnail_home',
+    'revanced_alt_thumbnail_subscription',
+    'revanced_alt_thumbnail_library',
+    'revanced_alt_thumbnail_player',
+    'revanced_alt_thumbnail_search',
+    'revanced_alt_thumbnail_dearrow_api_url',
+    'revanced_alt_thumbnail_stills_fast',
+    'revanced_alt_thumbnail_stills_time',
+    'revanced_gms_core_screen',
+    'revanced_gms_core_check_updates',
+    'revanced_gms_core_settings',
+    'revanced_spoof_video_streams_screen',
+    'revanced_spoof_video_streams',
+    'revanced_spoof_video_streams_client_type',
+    'revanced_spoof_video_streams_about',
+    'revanced_spoof_video_streams_av1',
+    'revanced_spoof_video_streams_stats_for_nerds'
+)
+$optionalSettingMarkers = @{
+    # Match the exact top-level selector used by feature-profile.json and require
+    # the settings added by every Playback speed dependency.
+    'Playback speed' = @(
+        'revanced_custom_speed_menu',
+        'revanced_restore_old_speed_menu',
+        'revanced_custom_playback_speeds',
+        'revanced_speed_tap_and_hold',
+        'revanced_playback_speed_default',
+        'revanced_remember_playback_speed_last_selected',
+        'revanced_remember_playback_speed_last_selected_toast',
+        'revanced_playback_speed_dialog_button'
+    )
+    'Advanced video quality menu' = @('revanced_advanced_video_quality_menu')
+    'Enable tap to seek' = @('revanced_tap_to_seek')
+    'Enable slide to seek' = @('revanced_slide_to_seek')
+    'Disable precise seeking gesture' = @('revanced_disable_precise_seeking_gesture')
+    'Hide seekbar' = @('revanced_hide_seekbar','revanced_hide_seekbar_thumbnail','revanced_fullscreen_large_seekbar')
+    'Seekbar color' = @()
+    'Announcements' = @('revanced_announcements')
+    'Pause on audio interrupt' = @('revanced_pause_on_audio_interrupt')
+    'Spoof device dimensions' = @('revanced_spoof_device_dimensions')
+    'Check watch history domain name resolution' = @(
+        'revanced_check_watch_history_domain_name_dialog_title',
+        'revanced_check_watch_history_domain_name_dialog_message',
+        'revanced_check_watch_history_domain_name_dialog_ignore'
+    )
+    'Open links externally' = @('revanced_external_browser')
+    'Sanitize sharing links' = @('revanced_sanitize_sharing_links')
+}
+foreach ($optionalPatch in $verifiedOptionalPatches) {
+    foreach ($marker in $optionalSettingMarkers[$optionalPatch]) {
+        if ($marker) { $settingsMarkers += $marker }
+    }
+}
+$resourceFiles = @(Get-ChildItem -LiteralPath $settingsDecodeRoot -Filter '*.xml' -File -Recurse)
+$resourceText = ($resourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+foreach ($marker in $settingsMarkers) {
+    if (-not $resourceText.Contains($marker)) {
+        throw "Decoded APK is missing preference resource: $marker"
+    }
+    Add-Report "SETTINGS_RESOURCE_VERIFIED=$marker"
+}
+
+# Verify the compiled YouTube APK resource itself, not only the source arrays.
+# This catches app-scope selection mistakes that source-only checks can miss.
+$apkClientEntriesMatch = [regex]::Match($resourceText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entries"\s*>(.*?)</string-array>')
+$apkClientValuesMatch = [regex]::Match($resourceText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entry_values"\s*>(.*?)</string-array>')
+if (-not $apkClientEntriesMatch.Success -or -not $apkClientValuesMatch.Success) {
+    throw 'Decoded APK is missing the Spoof video streams client selector arrays.'
+}
+$apkClientEntryItems = @([regex]::Matches($apkClientEntriesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+$apkClientValueItems = @([regex]::Matches($apkClientValuesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
+$expectedApkClientEntryItems = @('Android Reel','Android Reel (no auth)','Android VR 1.43.32','Android VR 1.64.34 (DASH)','Android Creator 26.10.000','visionOS (legacy 0.1)','visionOS 1.02','visionOS 1.03 (AV1)','visionOS Experimental 1.06','visionOS Experimental 1.06 (AV1)')
+$expectedApkClientValueItems = @('ANDROID_REEL','ANDROID_REEL_NO_AUTH','ANDROID_VR_1_43_32','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000','VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1')
+if ($apkClientEntryItems.Count -ne $expectedApkClientEntryItems.Count -or $apkClientValueItems.Count -ne $expectedApkClientValueItems.Count -or $apkClientEntryItems.Count -ne $apkClientValueItems.Count) {
+    throw 'Decoded APK Spoof client selector arrays have an unexpected item count.'
+}
+for ($arrayIndex = 0; $arrayIndex -lt $expectedApkClientValueItems.Count; $arrayIndex++) {
+    if ($apkClientEntryItems[$arrayIndex] -ne $expectedApkClientEntryItems[$arrayIndex] -or $apkClientValueItems[$arrayIndex] -ne $expectedApkClientValueItems[$arrayIndex]) {
+        throw "Decoded APK Spoof client selector entry/value mismatch at index $arrayIndex."
+    }
+}
+Add-Report 'APK_SPOOF_CLIENT_SETTINGS_ARRAYS_VERSIONED=VERIFIED'
+Add-Report "SETTINGS_MAIN_ACTIVITY=$mainActivityPath"
+Add-Report 'SWIPE_CONTROLS_HOST_BYTECODE=VERIFIED'
+Add-Report 'SWIPE_CONTROLS_CONFIGURATION_BYTECODE=VERIFIED'
+Add-Report 'SETTINGS_PREFERENCE_RESOURCES=VERIFIED'
+Add-Report ("SETTINGS_PREFERENCE_RESOURCES_COUNT=" + $settingsMarkers.Count)
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
+Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+
+Add-Report 'NO_SPOOF_DIAGNOSTIC_REBUILD=False'
+Add-Report 'NO_SPOOF_DIAGNOSTIC_DISTRIBUTED=False'
+Add-Report 'PREVIOUS_NO_SPOOF_DIAGNOSTIC_VERSION_CODE=1561299946; retained only as the minimum update version floor.'
+Add-Report "NEXT_FULL_FEATURE_UPDATE_VERSION_CODE=$([int]$UpdateVersionCode + 1)"
+
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
+)
+if (-not $instanceMatch.Success) {
+    throw 'Lakpz.c does not run instance-of against the bridged low local register.'
+}
+$instanceDestinationRegister = [int]$instanceMatch.Groups[1].Value
+if ($bridgeRegister -gt 15 -or $instanceDestinationRegister -gt 15) {
+    throw "Lakpz.c instance-of registers exceed the 4-bit range: source=v$bridgeRegister destination=v$instanceDestinationRegister."
+}
+Add-Report "SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_SOURCE=v$bridgeRegister"
+Add-Report "SPOOF_NATIVE_PLAYER_INSTANCE_OF_DESTINATION=v$instanceDestinationRegister"
+Add-Report 'SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_DEX=VERIFIED'
 Add-Report "SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE_COUNT=$fetchStreamsCallCount"
-Add-Report "SPOOF_FETCH_STREAMS_GENERIC_CRONET_CALLSITE=$($fetchStreamsCallRows[0])"
+Add-Report "SPOOF_FETCH_STREAMS_NATIVE_PLAYER_CALLSITE=$($nativePlayerCallRows[0])"
+Add-Report "SPOOF_FETCH_STREAMS_GENERIC_CRONET_CALLSITE=$($genericCronetCallRows[0])"
 Add-Report 'SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITES=VERIFIED'
 
 # Only the original native Player-prefetch hook may start StreamingDataRequest.
