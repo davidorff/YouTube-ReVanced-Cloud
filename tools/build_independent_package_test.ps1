@@ -1067,6 +1067,32 @@ if (-not $nativePlayerMethodComplete) {
     throw 'Final DEX does not contain a complete Lakpz.c native Player dispatch method.'
 }
 $nativePlayerMethodText = $nativePlayerMethodLines -join [Environment]::NewLine
+
+# Emit only the injected instruction neighborhood around the native Player fetch
+# call. This distinguishes the bridge inserted for this hook from any pre-existing
+# move-object/from16 instructions elsewhere in Lakpz.c.
+$nativePlayerFetchCallLineIndex = -1
+for ($nativeLineIndex = 0; $nativeLineIndex -lt $nativePlayerMethodLines.Count; $nativeLineIndex++) {
+    if ($nativePlayerMethodLines[$nativeLineIndex].Contains($fetchStreamsCallNeedle)) {
+        $nativePlayerFetchCallLineIndex = $nativeLineIndex
+        break
+    }
+}
+if ($nativePlayerFetchCallLineIndex -lt 0) {
+    throw 'Could not locate the native Player fetchStreams instruction inside Lakpz.c.'
+}
+$nativePlayerContextStart = [Math]::Max(0,$nativePlayerFetchCallLineIndex - 12)
+for ($nativeLineIndex = $nativePlayerContextStart; $nativeLineIndex -le $nativePlayerFetchCallLineIndex; $nativeLineIndex++) {
+    $contextLine = $nativePlayerMethodLines[$nativeLineIndex].Trim()
+    if ($contextLine -match '^(move-object/from16|instance-of|if-eqz|invoke-virtual|move-result-object|invoke-static)') {
+        Add-Report "SPOOF_NATIVE_PLAYER_INSTRUCTION_CONTEXT=$contextLine"
+    }
+}
+$nativePlayerInjectionContext = ($nativePlayerMethodLines.GetRange(
+    $nativePlayerContextStart,
+    $nativePlayerFetchCallLineIndex - $nativePlayerContextStart + 1
+)) -join [Environment]::NewLine
+
 if ([regex]::IsMatch($nativePlayerMethodText,'instance-of\s+v\d+,\s*p1,\s*Larof;')) {
     throw 'Unsafe high-parameter-register instance-of instruction remains in Lakpz.c.'
 }
