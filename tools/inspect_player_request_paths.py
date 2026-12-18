@@ -165,19 +165,25 @@ def main() -> int:
 
 
     # Focused call-graph inventory around InnerTube request objects and endpoint construction.
-    target_owners = {"Lakqf;", "Lakqq;", "Lakoo;", "Lakqn;", "Lpek;", "Lakgy;", "Lafhs;"}
+    target_owners = {"Lakqf;", "Lakqq;", "Lakoo;", "Lakqn;", "Lpek;", "Lakgy;", "Lafhs;", "Lapjs;"}
     owner_methods = {owner: [] for owner in target_owners}
     reference_needles = {
         "Lakqf_constructor": "Lakqf;-><init>",
         "Lakqq_uri_builder": "Lakqq;->l()Landroid/net/Uri$Builder;",
-        "Lakoo_headers_map": "Lakoo;->m()Ljava/util/Map;",
-        "Lpek_get_watch_dispatch": "Lpek;->c(Lakqn;Ljava/util/concurrent/Executor;)",
+        "Lakqq_url_string": "Lakqq;->d()Ljava/lang/String;",
+        "Lakqq_headers": "Lakqq;->e()Ljava/util/Map;",
+        "Lakqq_response_body": "Lakqq;->p()[B",
+        "Lakqq_execute": "Lakqq;->a(Lbaqi;)Lcom/google/protobuf/MessageLite;",
+        "Lakoo_query_parameters": "Lakoo;->m()Ljava/util/Map;",
+        "Lakoo_request_future": "Lakoo;->k()Lcom/google/common/util/concurrent/ListenableFuture;",
         "Lakgy_player_request": "Lakgy;->bM(Lapjs;)",
         "Lafhs_cronet_dispatch": "Lafhs;->aN(",
     }
     reference_hits = {name: [] for name in reference_needles}
     key_asig_candidates = []
     endpoint_constructor_candidates = []
+    player_route_constructor_candidates = []
+    special_methods = []
     for row in methods:
         path, owner, declaration, body = row
         block_text = "\n".join(body)
@@ -202,6 +208,18 @@ def main() -> int:
             "Landroid/net/Uri$Builder;->build()Landroid/net/Uri;"
         )) and ("Lakoo;" in block_text or "Lakqf;" in block_text or "youtubei/v1" in block_text):
             endpoint_constructor_candidates.append(row)
+        if "Lakqf;-><init>" in block_text and any(
+            term in literal.lower() for literal in literals for term in ("player", "get_watch", "initplayback")
+        ):
+            player_route_constructor_candidates.append((row, sorted(literals)))
+        if (
+            (owner == "Lakqq;" and any(token in declaration for token in (
+                "m()Ljava/util/Map;", "p()[B", "a(Lbaqi;)"
+            )))
+            or (owner == "Lakgy;" and "bM(Lapjs;)" in declaration)
+            or (owner == "Lakoo;" and "k()Lcom/google/common/util/concurrent/ListenableFuture;" in declaration)
+        ):
+            special_methods.append(row)
 
     print("\n=== FOCUSED INNER TUBE CALL GRAPH SUMMARY ===")
     for owner in sorted(target_owners):
@@ -210,6 +228,8 @@ def main() -> int:
         print(f"REFERENCE_HIT_COUNT[{name}]={len(reference_hits[name])}")
     print(f"KEY_ASIG_METHOD_COUNT={len(key_asig_candidates)}")
     print(f"INNER_TUBE_URI_CONSTRUCTOR_METHOD_COUNT={len(endpoint_constructor_candidates)}")
+    print(f"PLAYER_ROUTE_CONSTRUCTOR_CANDIDATE_COUNT={len(player_route_constructor_candidates)}")
+    print(f"SPECIAL_REQUEST_METHOD_COUNT={len(special_methods)}")
 
     for owner in sorted(target_owners):
         if not owner_methods[owner]:
@@ -229,7 +249,7 @@ def main() -> int:
 
     for name, entries in reference_hits.items():
         print(f"\n=== REFERENCE CALLERS {name} ===")
-        for row, matching_lines in entries[:80]:
+        for row, matching_lines in entries[:100]:
             path, owner, declaration, body = row
             print(f"CALLER={path.relative_to(root)}:{owner}:{declaration}")
             for line_no, line in matching_lines:
@@ -237,6 +257,19 @@ def main() -> int:
                 end_context = min(len(body), line_no + 2)
                 for context_no in range(start_context, end_context + 1):
                     print(f"  BODY[{context_no}]={body[context_no - 1].strip()[:500]}")
+
+    for row in special_methods:
+        emit_method("SPECIAL_INNERTUBE_REQUEST_METHOD", root, row)
+    for row, literals in player_route_constructor_candidates[:100]:
+        path, owner, declaration, body = row
+        print(f"\n=== PLAYER_ROUTE_CONSTRUCTOR ===")
+        print(f"CALLER={path.relative_to(root)}:{owner}:{declaration}")
+        print(f"ROUTE_LITERALS={';'.join(literals)}")
+        for line_no, line in enumerate(body, 1):
+            if "Lakqf;-><init>" in line or any(
+                token in line.lower() for token in ('player', 'get_watch', 'initplayback')
+            ):
+                print(f"  BODY[{line_no}]={line.strip()[:700]}")
 
     for index, (row, sig, literals) in enumerate(key_asig_candidates[:80], 1):
         emit_method(f"KEY_ASIG_URI_CANDIDATE_{index}", root, row)
