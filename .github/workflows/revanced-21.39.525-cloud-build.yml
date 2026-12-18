@@ -18,6 +18,7 @@ on:
       - work/revanced-spoof-initplayback-passthrough-20261218
       - work/revanced-spoof-native-player-inner-tube-prefetch-20261218
       - work/revanced-spoof-prefetch-crash-isolation-20261218
+      # Register-safe native Player prefetch candidate; build on Windows Server 2025.
       - work/revanced-spoof-native-player-prefetch-register-bridge-20261219
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
