@@ -2054,6 +2054,33 @@ $fingerprintsText = Replace-ExactlyOnce $fingerprintsText $oldStringFingerprint 
     $oldStringFingerprint + [Environment]::NewLine + $newBuilderFingerprint
 ) 'YouTube 21.39.525 URI builder fingerprint'
 
+$nativePlayerDispatchFingerprint = @'
+internal val BytecodePatchContext.buildInnerTubePlayerRequestDispatchMethodMatch by gettingFirstMethodDeclaratively {
+    // Dedicated YouTube 21.39.525 InnerTube Player route dispatch.
+    definingClass("Lakpz;")
+    name("c")
+    accessFlags(AccessFlags.FINAL)
+    returnType("Lakpy;")
+    parameterTypes(
+        "Lakqf;",
+        "Lcom/google/protobuf/MessageLite;",
+        "Lapna;",
+        "Laedi;",
+        "Laedh;",
+        "Ljava/util/Set;",
+        "Lakqe;",
+        "Lbaws;",
+        "Z",
+    )
+}
+'@
+if (-not $fingerprintsText.Contains('buildInnerTubePlayerRequestDispatchMethodMatch')) {
+    $fingerprintsText = $fingerprintsText.TrimEnd() + [Environment]::NewLine + [Environment]::NewLine + $nativePlayerDispatchFingerprint + [Environment]::NewLine
+}
+if (-not $fingerprintsText.Contains('definingClass("Lakpz;")') -or
+    -not $fingerprintsText.Contains('buildInnerTubePlayerRequestDispatchMethodMatch')) {
+    throw 'Native Player dispatch fingerprint source verification failed.'
+}
 Write-Utf8NoBom $fingerprintsPath $fingerprintsText
 if (-not $fingerprintsText.Contains('definingClass("Lakqq;")') -or
     -not $fingerprintsText.Contains('name("l")') -or
@@ -2359,6 +2386,84 @@ $newPlayerUriInjection = @'
 if (-not $spoofPatchText.Contains('val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch }.getOrNull()')) {
     $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldPlayerUriInjection $newPlayerUriInjection 'YouTube 21.39.525 URI builder hook'
 }
+
+$registerRangeImport = 'import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.VariableRegisterInstruction'
+if (-not $spoofPatchText.Contains($registerRangeImport)) {
+    $referenceImport = 'import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction'
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $referenceImport ($referenceImport + [Environment]::NewLine + $registerRangeImport) 'RegisterRangeInstruction import for native Player request hook'
+}
+
+$nativePlayerDispatchHook = @'
+        // Prefetch only from the actual native InnerTube Player request.
+        // p1 is a high physical parameter register (v25 in this method).
+        // instance-of uses the 4-bit 22c format, so bridge p1 through a low
+        // scratch register with move-object/from16 before type checking.
+        buildInnerTubePlayerRequestDispatchMethodMatch.apply {
+            val wrapperConstructorIndex = indexOfFirstInstructionOrThrow {
+                opcode == Opcode.INVOKE_DIRECT_RANGE &&
+                    methodReference?.definingClass == "Lakqq;" &&
+                    methodReference?.name == "<init>"
+            }
+            val wrapperConstructor = getInstruction<RegisterRangeInstruction>(wrapperConstructorIndex)
+            val wrapperConstructorRegisters = getInstruction<VariableRegisterInstruction>(wrapperConstructorIndex)
+            if (wrapperConstructorRegisters.getRegisterCount() < 2) {
+                throw IllegalStateException("Lakqq request wrapper constructor register range is invalid.")
+            }
+            val wrapperRegister = wrapperConstructor.getStartRegister()
+            val routeCheckRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister)
+            val urlRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister, routeCheckRegister)
+            if (setOf(wrapperRegister, routeCheckRegister, urlRegister).size != 3) {
+                throw IllegalStateException("Native Player prefetch hook did not obtain three distinct registers.")
+            }
+            if (wrapperRegister > 15 || routeCheckRegister > 15 || urlRegister > 15) {
+                throw IllegalStateException(
+                    "Native Player prefetch needs low registers for invoke-virtual/instance-of/invoke-static: " +
+                        "wrapper=v$wrapperRegister routeCheck=v$routeCheckRegister url=v$urlRegister",
+                )
+            }
+
+            addInstructions(
+                wrapperConstructorIndex + 1,
+                """
+                    move-object/from16 v$urlRegister, p1
+                    instance-of v$routeCheckRegister, v$urlRegister, Larof;
+                    if-eqz v$routeCheckRegister, :spoof_native_player_prefetch_skip
+                    invoke-virtual { v$wrapperRegister }, Lakqq;->d()Ljava/lang/String;
+                    move-result-object v$urlRegister
+                    invoke-virtual { v$wrapperRegister }, Lakqq;->e()Ljava/util/Map;
+                    move-result-object v$routeCheckRegister
+                    invoke-static { v$urlRegister, v$routeCheckRegister }, $EXTENSION_CLASS_DESCRIPTOR->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V
+                    :spoof_native_player_prefetch_skip
+                """,
+            )
+        }
+'@
+$nativePlayerDispatchHookMarker = 'buildInnerTubePlayerRequestDispatchMethodMatch.apply'
+if (-not $spoofPatchText.Contains($nativePlayerDispatchHookMarker)) {
+    $streamingDataRegionMarker = '        // region Replace the streaming data with the replacement streams.'
+    if (-not $spoofPatchText.Contains($streamingDataRegionMarker)) {
+        throw 'Native Player prefetch insertion point is missing from SpoofVideoStreamsPatch.kt.'
+    }
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $streamingDataRegionMarker ($nativePlayerDispatchHook + [Environment]::NewLine + $streamingDataRegionMarker) 'YouTube 21.39.525 native Player request prefetch hook'
+}
+foreach ($required in @(
+    $nativePlayerDispatchHookMarker,
+    'move-object/from16 v$urlRegister, p1',
+    'instance-of v$routeCheckRegister, v$urlRegister, Larof;',
+    'Lakqq;->d()Ljava/lang/String;',
+    'Lakqq;->e()Ljava/util/Map;',
+    'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V'
+)) {
+    if (-not $spoofPatchText.Contains($required)) {
+        throw "Native Player prefetch hook source verification failed: $required"
+    }
+}
+Add-Report "GMSCORE_NATIVE_PLAYER_PREFETCH_HOOK=$relativeSpoofPatch"
+Add-Report "GMSCORE_NATIVE_PLAYER_PREFETCH_HOOK_SHA256=$(Get-Hash $spoofPatchPath)"
+Add-Report 'GMSCORE_NATIVE_PLAYER_PREFETCH_HOOK_SOURCE_VERIFIED=True'
+Add-Report 'GMSCORE_NATIVE_PLAYER_PREFETCH_REGISTER_BRIDGE=move-object/from16-before-instance-of'
+Write-Utf8NoBom $spoofPatchPath $spoofPatchText
 
 $uriBuilderHookCount = ([regex]::Matches($spoofPatchText,[regex]::Escape('val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch }.getOrNull()'))).Count
 if ($uriBuilderHookCount -ne 1 -or
