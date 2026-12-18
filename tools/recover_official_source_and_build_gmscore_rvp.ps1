@@ -2054,31 +2054,6 @@ $fingerprintsText = Replace-ExactlyOnce $fingerprintsText $oldStringFingerprint 
     $oldStringFingerprint + [Environment]::NewLine + $newBuilderFingerprint
 ) 'YouTube 21.39.525 URI builder fingerprint'
 
-$nativePlayerDispatchFingerprint = @'
-internal val BytecodePatchContext.buildInnerTubePlayerRequestDispatchMethodMatch by gettingFirstMethodDeclaratively {
-    // YouTube 21.39.525 dedicated InnerTube Player route dispatch.
-    // This method wraps a Larof (/player) route plus its protobuf request
-    // in Lakqq before the native request is submitted.
-    definingClass("Lakpz;")
-    name("c")
-    accessFlags(AccessFlags.FINAL)
-    returnType("Lakpy;")
-    parameterTypes(
-        "Lakqf;",
-        "Lcom/google/protobuf/MessageLite;",
-        "Lapna;",
-        "Laedi;",
-        "Laedh;",
-        "Ljava/util/Set;",
-        "Lakqe;",
-        "Lbaws;",
-        "Z",
-    )
-}
-'@
-if (-not $fingerprintsText.Contains('buildInnerTubePlayerRequestDispatchMethodMatch')) {
-    $fingerprintsText = $fingerprintsText.TrimEnd() + [Environment]::NewLine + [Environment]::NewLine + $nativePlayerDispatchFingerprint + [Environment]::NewLine
-}
 Write-Utf8NoBom $fingerprintsPath $fingerprintsText
 if (-not $fingerprintsText.Contains('definingClass("Lakqq;")') -or
     -not $fingerprintsText.Contains('name("l")') -or
@@ -2385,73 +2360,6 @@ if (-not $spoofPatchText.Contains('val uriBuilderMethod = runCatching { buildPla
     $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldPlayerUriInjection $newPlayerUriInjection 'YouTube 21.39.525 URI builder hook'
 }
 
-$registerRangeImport = 'import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.VariableRegisterInstruction'
-if (-not $spoofPatchText.Contains($registerRangeImport)) {
-    $referenceImport = 'import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction'
-    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $referenceImport ($referenceImport + [Environment]::NewLine + $registerRangeImport) 'RegisterRangeInstruction import for native Player request hook'
-}
-
-$nativePlayerDispatchHook = @'
-        // region Prefetch streams from the native InnerTube Player request.
-        // In YouTube 21.39.525, a dedicated Larof route is wrapped into Lakqq
-        // by Lakpz.c(). At this point the finalized URL and original headers
-        // are both available. Preserve them instead of creating an empty-header
-        // fallback request.
-        buildInnerTubePlayerRequestDispatchMethodMatch.apply {
-            val wrapperConstructorIndex = indexOfFirstInstructionOrThrow {
-                opcode == Opcode.INVOKE_DIRECT_RANGE &&
-                    methodReference?.definingClass == "Lakqq;" &&
-                    methodReference?.name == "<init>"
-            }
-            val wrapperConstructor = getInstruction<RegisterRangeInstruction>(wrapperConstructorIndex)
-            val wrapperConstructorRegisters = getInstruction<VariableRegisterInstruction>(wrapperConstructorIndex)
-            if (wrapperConstructorRegisters.getRegisterCount() < 2) {
-                throw IllegalStateException("Lakqq request wrapper constructor register range is invalid.")
-            }
-            val wrapperRegister = wrapperConstructor.getStartRegister()
-            val routeCheckRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister)
-            val urlRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister, routeCheckRegister)
-            if (setOf(wrapperRegister, routeCheckRegister, urlRegister).size != 3) {
-                throw IllegalStateException("Native Player prefetch hook did not obtain three distinct registers.")
-            }
-
-            addInstructions(
-                wrapperConstructorIndex + 1,
-                """
-                    instance-of v$routeCheckRegister, p1, Larof;
-                    if-eqz v$routeCheckRegister, :spoof_native_player_prefetch_skip
-                    invoke-virtual { v$wrapperRegister }, Lakqq;->d()Ljava/lang/String;
-                    move-result-object v$urlRegister
-                    invoke-virtual { v$wrapperRegister }, Lakqq;->e()Ljava/util/Map;
-                    move-result-object v$routeCheckRegister
-                    invoke-static { v$urlRegister, v$routeCheckRegister }, $EXTENSION_CLASS_DESCRIPTOR->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V
-                    :spoof_native_player_prefetch_skip
-                """,
-            )
-        }
-        // endregion
-'@
-$nativePlayerDispatchHookMarker = 'buildInnerTubePlayerRequestDispatchMethodMatch.apply'
-if (-not $spoofPatchText.Contains($nativePlayerDispatchHookMarker)) {
-    $streamingDataRegionMarker = '        // region Replace the streaming data with the replacement streams.'
-    if (-not $spoofPatchText.Contains($streamingDataRegionMarker)) {
-        throw 'Native Player prefetch insertion point is missing from SpoofVideoStreamsPatch.kt.'
-    }
-    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $streamingDataRegionMarker ($nativePlayerDispatchHook + [Environment]::NewLine + $streamingDataRegionMarker) 'YouTube 21.39.525 native Player request prefetch hook'
-}
-if (-not $spoofPatchText.Contains($nativePlayerDispatchHookMarker) -or
-    -not $spoofPatchText.Contains('instance-of v$routeCheckRegister, p1, Larof;') -or
-    -not $spoofPatchText.Contains('Lakqq;->d()Ljava/lang/String;') -or
-    -not $spoofPatchText.Contains('Lakqq;->e()Ljava/util/Map;') -or
-    -not $spoofPatchText.Contains('fetchStreams(Ljava/lang/String;Ljava/util/Map;)V')) {
-    throw 'Native Player prefetch hook did not pass source verification.'
-}
-Add-Report "GMSCORE_NATIVE_PLAYER_PREFETCH_HOOK=$relativeSpoofPatch"
-Add-Report "GMSCORE_NATIVE_PLAYER_PREFETCH_HOOK_SHA256=$(Get-Hash $spoofPatchPath)"
-Add-Report 'GMSCORE_NATIVE_PLAYER_PREFETCH_HOOK_SOURCE_VERIFIED=True'
-
-Write-Utf8NoBom $spoofPatchPath $spoofPatchText
 $uriBuilderHookCount = ([regex]::Matches($spoofPatchText,[regex]::Escape('val uriBuilderMethod = runCatching { buildPlayerRequestURIBuilderMethodMatch }.getOrNull()'))).Count
 if ($uriBuilderHookCount -ne 1 -or
     $spoofPatchText -notmatch 'blockGetWatchRequest\(Landroid/net/Uri;\)Landroid/net/Uri;' -or
