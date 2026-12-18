@@ -1160,7 +1160,6 @@ Add-Report 'SPOOF_PLAYER_PLAYABILITY_STATUS_FIELD_MASK=ENABLED'
 $relativeSharedSpoofExtension = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java'
 $sharedSpoofExtensionPath = Join-Path $PortRoot $relativeSharedSpoofExtension
 $sharedSpoofExtensionText = [IO.File]::ReadAllText($sharedSpoofExtensionPath)
-$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText 'import java.util.List;' ('import java.util.Collections;' + [Environment]::NewLine + 'import java.util.List;') 'Import no-auth fallback request map support'
 $oldRequestRegistrationWaitConstant = 'private static final boolean SPOOF_STREAMING_DATA = BaseSettings.SPOOF_VIDEO_STREAMS.get();'
 $newRequestRegistrationWaitConstant = $oldRequestRegistrationWaitConstant + [Environment]::NewLine + '    private static final long MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 1_000L;'
 $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldRequestRegistrationWaitConstant $newRequestRegistrationWaitConstant 'Add bounded stream request registration wait'
@@ -1175,21 +1174,21 @@ $oldInitPlaybackRewrite = @'
                     return INTERNET_CONNECTION_CHECK_URI_STRING;
                 }
 '@
-$newInitPlaybackPassthrough = @'
+$newInitPlaybackFallback = @'
                 if (path != null && path.contains("initplayback")) {
-                    Logger.printInfo(() -> "Spoof stream initplayback route: native URL preserved");
-                    return originalUrlString;
+                    Logger.printInfo(() -> "Spoof stream initplayback route: fallback chain requested");
+                    return INTERNET_CONNECTION_CHECK_URI_STRING;
                 }
 '@
-$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldInitPlaybackRewrite $newInitPlaybackPassthrough 'Preserve native initplayback URL for 21.39.525'
-if (-not $sharedSpoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved') -or
-    -not $sharedSpoofExtensionText.Contains('return originalUrlString;')) {
-    throw 'Native initplayback URL preservation source verification failed.'
+$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldInitPlaybackRewrite $newInitPlaybackFallback 'Restore initplayback to get_watch/player fallback chain'
+if (-not $sharedSpoofExtensionText.Contains('Spoof stream initplayback route: fallback chain requested') -or
+    -not $sharedSpoofExtensionText.Contains('return INTERNET_CONNECTION_CHECK_URI_STRING;')) {
+    throw 'Spoof initplayback fallback route source verification failed.'
 }
 Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 if (-not $sharedSpoofExtensionText.Contains($newSharedSpoofDefault)) { throw 'Shared Spoof preferred-client default verification failed.' }
 Add-Report 'SPOOF_SHARED_PREFERRED_CLIENT_DEFAULT=VISIONOS_1_06'
-Add-Report 'SPOOF_INITPLAYBACK_NATIVE_ROUTE=PRESERVED'
+Add-Report 'SPOOF_INITPLAYBACK_ROUTE=BLOCKED_TO_TRIGGER_GET_WATCH_PLAYER_FALLBACK'
 
 # Instrument cache lookup, asynchronous completion and returned replacement bytes.
 if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
@@ -1215,21 +1214,8 @@ if (-not $sharedSpoofExtensionText.Contains('Spoof stream cache: miss')) {
                 if (request == null) {
                     Logger.printInfo(() -> "Spoof stream cache: miss requestWaitMs=" + requestLookupWaitMs
                             + " mainThread=" + requestLookupOnMainThread);
-                    if (!requestLookupOnMainThread) {
-                        Logger.printInfo(() -> "Spoof stream cache: fallback prefetch queued");
-                        StreamingDataRequest.fetchRequest(videoId, Collections.emptyMap());
-                        StreamingDataRequest fallbackRequest = StreamingDataRequest.getRequestForVideoId(videoId);
-                        if (fallbackRequest != null) {
-                            Logger.printInfo(() -> "Spoof stream cache: fallback request waiting");
-                            final byte[] fallbackStream = fallbackRequest.getStream();
-                            if (fallbackStream != null) {
-                                Logger.printInfo(() -> "Spoof stream cache: fallback result bytes=" + fallbackStream.length);
-                                return fallbackStream;
-                            }
-                            Logger.printInfo(() -> "Spoof stream cache: fallback returned no usable response");
-                        }
-                        return null;
-                    }
+                    Logger.printInfo(() -> "Spoof stream cache: unauthenticated fallback skipped (original Player request headers unavailable)");
+                    return null;
                 } else {
                     final boolean completedBeforeWait = request.fetchCompleted();
                     Logger.printInfo(() -> "Spoof stream cache: hit futureCompletedBeforeWait=" + completedBeforeWait
@@ -1293,7 +1279,7 @@ $sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
     'Logger.printInfo(() -> "Spoof stream replacement lookup failure: exception=" + ex.getClass().getSimpleName());')
 $sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
     'Logger.printException(() -> "Ignoring request with no id: " + url);',
-    'Logger.printInfo(() -> "Spoof stream prefetch skipped: missing video identifier");')
+    'Logger.printInfo(() -> "Spoof stream prefetch skipped: Player path has no id query parameter");')
 $sharedSpoofExtensionText = $sharedSpoofExtensionText.Replace(
     'Logger.printException(() -> "buildRequest failure", ex);',
     'Logger.printInfo(() -> "Spoof stream request-hook failure: exception=" + ex.getClass().getSimpleName());')
@@ -1321,6 +1307,15 @@ $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
     public static void fetchStreams(String url, Map<String, String> requestHeaders) {
         Logger.printInfo(() -> "Spoof stream fetch hook: entered");
 '@ 'Instrument Spoof fetchStreams hook entry'
+$sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
+                String path = uri.getPath();
+'@ @'
+                String path = uri.getPath();
+                Logger.printInfo(() -> "Spoof stream fetch hook: request_path=" + (path == null ? "<null>" : path)
+                        + " id_query_present=" + (uri.getQueryParameter("id") != null)
+                        + " authorization_header_present=" + (requestHeaders != null && requestHeaders.get("Authorization") != null)
+                        + " visitor_header_present=" + (requestHeaders != null && requestHeaders.get("X-Goog-Visitor-Id") != null));
+'@ 'Log sanitized Spoof request path and header-presence metadata'
 $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
                 if (path == null || !path.contains("player")) {
                     return;
@@ -1352,23 +1347,21 @@ $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
 '@ 'Log valid Spoof player request before cache registration'
 Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 
-foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true','Spoof stream prefetch skipped: missing video identifier','Spoof stream request-hook failure: exception=','Spoof stream cache: miss','Spoof stream cache: fallback prefetch queued','Spoof stream cache: fallback request waiting','Spoof stream cache: fallback result bytes=','Spoof stream cache: fallback returned no usable response','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
+foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true','Spoof stream prefetch skipped: Player path has no id query parameter','Spoof stream request-hook failure: exception=','Spoof stream cache: miss','Spoof stream cache: unauthenticated fallback skipped (original Player request headers unavailable)','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
     if (-not $sharedSpoofExtensionText.Contains($marker)) { throw "Missing cache/hook diagnostic marker: $marker" }
 }
 Add-Report 'SPOOF_STREAM_CACHE_HOOK_SOURCE_CHECK=PASS'
 Add-Report 'SPOOF_STREAM_CACHE_WAIT_DIAGNOSTICS=VERIFIED'
 Add-Report 'SPOOF_STREAM_PREFETCH_HOOK_DIAGNOSTICS=VERIFIED'
 if (-not $sharedSpoofExtensionText.Contains('MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 1_000L') -or
-    -not $sharedSpoofExtensionText.Contains('Collections.emptyMap()') -or
-    -not $sharedSpoofExtensionText.Contains('Spoof stream cache: fallback prefetch queued') -or
-    -not $sharedSpoofExtensionText.Contains('Spoof stream cache: fallback request waiting') -or
-    -not $sharedSpoofExtensionText.Contains('Spoof stream cache: fallback result bytes=') -or
-    -not $sharedSpoofExtensionText.Contains('StreamingDataRequest fallbackRequest = StreamingDataRequest.getRequestForVideoId(videoId);') -or
+    -not $sharedSpoofExtensionText.Contains('Spoof stream cache: unauthenticated fallback skipped (original Player request headers unavailable)') -or
+    $sharedSpoofExtensionText.Contains('Collections.emptyMap()') -or
+    $sharedSpoofExtensionText.Contains('StreamingDataRequest.fetchRequest(videoId, Collections.emptyMap())') -or
     -not $sharedSpoofExtensionText.Contains('mainThread=" + requestLookupOnMainThread')) {
-    throw 'Bounded cache-miss registration wait source verification failed.'
+    throw 'Spoof cache-miss safe-skip source verification failed.'
 }
 Add-Report 'SPOOF_CACHE_MISS_REGISTRATION_WAIT=1000_MS_BACKGROUND_THREADS_ONLY'
-Add-Report 'SPOOF_CACHE_MISS_FALLBACK_PREFETCH=ASYNC_NOAUTH_BACKGROUND_ONLY'
+Add-Report 'SPOOF_CACHE_MISS_SYNTHETIC_NOAUTH_PREFETCH=DISABLED'
 Add-Report 'SPOOF_CACHE_MISS_MAIN_THREAD_NEVER_BLOCKED=True'
 Add-Report 'SPOOF_CACHE_MISS_REGISTRY_RECHECK=VERIFIED'
 
@@ -2955,7 +2948,7 @@ if ($ValidateOnly) {
         -not $validatedStreamingDataRequestText.Contains('stage=protobuf_parse')) {
         throw 'ValidateOnly: profile diagnostics, categorized transport failures, or complete audio/video validation are missing.'
     }
-    foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: fallback prefetch queued','Spoof stream cache: fallback request waiting','Spoof stream cache: fallback result bytes=','Spoof stream cache: fallback returned no usable response','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
+    foreach ($marker in @('Spoof stream cache: miss','Spoof stream cache: unauthenticated fallback skipped (original Player request headers unavailable)','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
         if (-not $validatedSharedSpoofExtensionText.Contains($marker)) {
             throw "ValidateOnly: spoof stream cache/hook diagnostic missing: $marker"
         }
