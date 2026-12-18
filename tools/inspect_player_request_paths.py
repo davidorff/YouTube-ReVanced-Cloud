@@ -165,7 +165,7 @@ def main() -> int:
 
 
     # Focused call-graph inventory around InnerTube request objects and endpoint construction.
-    target_owners = {"Lakqf;", "Lakqq;", "Lakoo;", "Lakqn;", "Lakrc;", "Lakon;", "Lbaqi;", "Lpek;", "Lakgy;", "Lafhs;", "Lapjs;"}
+    target_owners = {"Lakqf;", "Lakqq;", "Lakoo;", "Lakqn;", "Lakrc;", "Lakon;", "Lbaqi;", "Larof;", "Lpek;", "Lakgy;", "Lafhs;", "Lapjs;"}
     owner_methods = {owner: [] for owner in target_owners}
     reference_needles = {
         "Lakqf_constructor": "Lakqf;-><init>",
@@ -176,6 +176,9 @@ def main() -> int:
         "Lakqq_execute": "Lakqq;->a(Lbaqi;)Lcom/google/protobuf/MessageLite;",
         "Lakpz_factory": "Lakpz;->c(Lakqf;Lcom/google/protobuf/MessageLite;",
         "Lakrc_constructor": "Lakrc;-><init>(Larvf;Lapjs;Ljava/lang/String;Lbaqi;Z)V",
+        "Larof_player_constructor": "Larof;-><init>(Larvf;Lapjs;ZLffq;Ljava/util/Set;Lbsja;Larjm;)V",
+        "Larof_request_body": "Larof;->a()Lbaqi;",
+        "Larof_route_methods": "Larof;->",
         "Lakrc_body_builder": "Lakrc;->a()Lbaqi;",
         "Lakon_player_request": "Lakon;->a()Lakpy;",
         "Lakqq_constructor": "Lakqq;-><init>(",
@@ -241,6 +244,8 @@ def main() -> int:
             or (owner == "Larof;" and "a()Lbaqi;" in declaration)
             or (owner == "Lbaqi;" and "getVideoId()Ljava/lang/String;" in declaration)
             or (owner == "Lakrc;" and any(token in declaration for token in ("constructor <init>", "a()Lbaqi;")))
+            or (owner == "Larof;" and any(token in declaration for token in ("constructor <init>", "a()Lbaqi;")))
+            or (owner == "Larof;" and any(token in declaration for token in ("V()Laeww;", "X()L")))
             or (owner == "Lakon;" and "a()Lakpy;" in declaration)
             or (owner == "Lbaqi;" and "build()Lcom/google/protobuf/MessageLite;" in declaration)
         ):
