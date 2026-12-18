@@ -16,6 +16,7 @@ on:
       - work/revanced-spoof-cache-miss-fallback-prefetch-20261217
       - work/revanced-spoof-playback-adblock-20261217
       - work/revanced-spoof-initplayback-passthrough-20261218
+      - work/revanced-spoof-native-player-inner-tube-prefetch-20261218
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
