@@ -273,6 +273,137 @@ try {
     }
     Write-Log "HIDE_ADS_TARGET_PORT_SOURCE_HASH=$hideAdsPatchPortHash"
 
+    # Repair the upstream fullscreen-ad hook for YouTube 21.39.525.
+    # The original p1 byte[] parameter is reassigned to Optional before the
+    # delayed dialog hook. Preserve the byte[] in a dedicated local first.
+    $hideAdsPatchPath = Join-Path $PortRoot $RelativeHideAdsPatch
+    $hideAdsPatchText = [IO.File]::ReadAllText($hideAdsPatchPath)
+    $oldFullscreenAdHook = @'
+        lithoDialogBuilderMethodMatch.let {
+            it.method.apply {
+                // Find the class name of the custom dialog
+                val dialogClass = getInstruction(it[0]).methodReference!!.definingClass
+
+                // The dialog can be closed after dialog.show(),
+                // and it is better to close the dialog after the layout of the dialog has changed
+                val insertIndex = indexOfFirstInstructionReversedOrThrow {
+                    opcode == Opcode.IPUT_OBJECT && fieldReference?.type == dialogClass
+                }
+                val insertRegister =
+                    getInstruction<TwoRegisterInstruction>(insertIndex).registerA
+                val freeRegister = findFreeRegister(insertIndex, insertRegister)
+
+                addInstructionsAtControlFlowLabel(
+                    insertIndex,
+                    """
+                        move-object/from16 v$freeRegister, p1
+                        invoke-static { v$insertRegister, v$freeRegister }, \${EXTENSION_CLASS_DESCRIPTOR}->closeFullscreenAd(Ljava/lang/Object;[B)V
+                    """
+                )
+            }
+        }
+'@
+    $newFullscreenAdHook = @'
+        lithoDialogBuilderMethodMatch.let {
+            val originalMethod = it.method
+            check(
+                originalMethod.parameterTypes.size == 2 &&
+                    originalMethod.parameterTypes.first() == "[B" &&
+                    originalMethod.parameterTypes[1].startsWith("L")
+            ) { "Fullscreen ad hook target no longer has byte[] and dialog-object parameters." }
+
+            val parameterCopyInstructionCount = originalMethod.numberOfParameterRegistersLogical
+            val parameterRegisterCount = originalMethod.numberOfParameterRegisters
+            check(parameterCopyInstructionCount == 3 && parameterRegisterCount == 3) {
+                "Fullscreen ad hook target parameter register layout changed."
+            }
+
+            val originalRegisterCount = originalMethod.implementation!!.registerCount
+            val preservedBufferRegister = originalRegisterCount
+            check(preservedBufferRegister <= 255) {
+                "Fullscreen ad preserved-buffer register exceeds move-object/from16 destination range."
+            }
+
+            // Resolve the dialog class before cloning changes the instruction indexes.
+            val dialogClass = originalMethod.getInstruction(it[0]).methodReference!!.definingClass
+
+            // Add the parameter-copy locals plus one dedicated local for the original byte[].
+            val clonedMethod = originalMethod.cloneMutable(
+                additionalRegisters = parameterRegisterCount + 1
+            )
+            check(
+                clonedMethod.implementation!!.registerCount ==
+                    originalRegisterCount + parameterRegisterCount + 1
+            ) { "Fullscreen ad hook clone register count is inconsistent." }
+
+            clonedMethod.classDef.methods.apply {
+                check(remove(originalMethod)) { "Could not replace original fullscreen-ad hook method." }
+                add(clonedMethod)
+            }
+
+            // cloneMutable copies this/p1/p2 into the former parameter slots first.
+            // Capture the original byte[] before the body can reuse p1 as Optional.
+            clonedMethod.addInstructions(
+                parameterCopyInstructionCount,
+                "move-object/from16 v$preservedBufferRegister, p1"
+            )
+
+            clonedMethod.apply {
+                // Keep the original timing: close the dialog after its field is set.
+                val insertIndex = indexOfFirstInstructionReversedOrThrow {
+                    opcode == Opcode.IPUT_OBJECT && fieldReference?.type == dialogClass
+                }
+                val insertRegister =
+                    getInstruction<TwoRegisterInstruction>(insertIndex).registerA
+                val freeRegister = findFreeRegister(
+                    insertIndex,
+                    insertRegister,
+                    preservedBufferRegister
+                )
+                check(insertRegister < 16 && freeRegister < 16) {
+                    "Fullscreen ad hook arguments do not fit the invoke-static register format."
+                }
+
+                addInstructionsAtControlFlowLabel(
+                    insertIndex,
+                    """
+                        move-object/from16 v$freeRegister, v$preservedBufferRegister
+                        invoke-static { v$insertRegister, v$freeRegister }, \${EXTENSION_CLASS_DESCRIPTOR}->closeFullscreenAd(Ljava/lang/Object;[B)V
+                    """
+                )
+            }
+        }
+'@
+
+    foreach ($requiredImport in @(
+        'import app.revanced.patcher.classDef',
+        'import app.revanced.patcher.extensions.addInstructions',
+        'import app.revanced.util.cloneMutable',
+        'import app.revanced.util.numberOfParameterRegisters',
+        'import app.revanced.util.numberOfParameterRegistersLogical'
+    )) {
+        if (-not $hideAdsPatchText.Contains($requiredImport)) {
+            $importAnchor = 'import app.revanced.patcher.extensions.addInstructionsWithLabels'
+            if (-not $hideAdsPatchText.Contains($importAnchor)) {
+                throw "Cannot add safe fullscreen-ad register imports; anchor missing: $importAnchor"
+            }
+            $hideAdsPatchText = $hideAdsPatchText.Replace(
+                $importAnchor,
+                $importAnchor + [Environment]::NewLine + $requiredImport
+            )
+        }
+    }
+
+    $hideAdsPatchText = Apply-ExactOnce $hideAdsPatchText $oldFullscreenAdHook $newFullscreenAdHook 'Preserve fullscreen ad byte[] register until closeFullscreenAd'
+    if (-not $hideAdsPatchText.Contains('move-object/from16 v$preservedBufferRegister, p1') -or
+        -not $hideAdsPatchText.Contains('move-object/from16 v$freeRegister, v$preservedBufferRegister') -or
+        $hideAdsPatchText.Contains('move-object/from16 v$freeRegister, p1')) {
+        throw 'Fullscreen ad hook does not use the dedicated preserved byte[] register.'
+    }
+    Write-Utf8NoBom $hideAdsPatchPath $hideAdsPatchText
+    Write-Log "HIDE_ADS_FULLSCREEN_SAFE_SOURCE_SHA256=$(Get-Hash $hideAdsPatchPath)"
+    Write-Log 'HIDE_ADS_FULLSCREEN_BYTE_ARRAY_REGISTER_PRESERVED=True'
+
     $expectedAdPortHashes = @{
         $RelativeHideAdsFingerprints = '0d60af3d4369c835d264c7f2a3a4a3a5044a16414dbe543adba8dda285a07743'
         $RelativePlayerControlsFingerprints = 'e4e5a5d3c6af11103c437092a27b06031361ad472cd97e6514db7984d4778966'
