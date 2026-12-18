@@ -33,13 +33,13 @@
     "feature_scope_note": "Run #178 removed the synthetic empty-header retry, but restored the initplayback rewrite to the connectivity-check URI. The user reports immediate infinite loading after installing it. The new device log captures only an account/get_setting hook call (with Authorization and Visitor present), not a Player endpoint call. Source review identifies initplayback URI rewriting as a plausible regression because the earlier startup-improved build preserved the native URL. Next candidate tests native initplayback URL passthrough, retains the no-auth synthetic retry removal and adds a safe get_watch interception marker. This is a targeted hypothesis test, not a confirmed playback fix."
   },
   "update_version_policy": {
-    "current_highest_daily_use_version_code": "1561299960",
-    "minimum_next_update_version_code": "1561299961",
+    "current_highest_daily_use_version_code": "1561299961",
+    "minimum_next_update_version_code": "1561299962",
     "minimum_installed_version_code_for_builder": "1561299959",
-    "previous_full_feature_update_version_code": "1561299960",
+    "previous_full_feature_update_version_code": "1561299961",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299960"
+    "current_highest_built_candidate_version_code": "1561299961"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
@@ -825,7 +825,28 @@
       "package/signing/user data": "unchanged; in-place update only",
       "CI": "static/source/DEX/package validation is necessary but not proof of real-device playback"
     },
-    "status": "source candidate prepared; CI and real-device verification pending"
+    "status": "source candidate prepared; CI and real-device verification pending",
+    "latest_device_observation": {
+      "date": "2026-12-19",
+      "candidate": "Run #188 / versionCode 1561299961",
+      "spoof_video_streams": "ON",
+      "playback": "Starts after 2-3 seconds; around 10 seconds playback stalls into infinite loading.",
+      "log_evidence": {
+        "file": "log12.txt",
+        "line_count": 2902,
+        "cache_miss_count": 12,
+        "unauthenticated_fallback_skipped_count": 12,
+        "replacement_hook_reached_count": 11,
+        "replacement_applied_count": 0,
+        "native_player_endpoint_hook_observed": false,
+        "fatal_exception_marker_count": 0
+      },
+      "gmscore": {
+        "installed_version": "0.3.13.3.250932-user",
+        "known_good_pairing": "YouTube ReVanced 21.10.496 / versionCode 1561059358",
+        "implication": "GmsCore itself is not established as the cause; keep installed GmsCore unchanged during this investigation."
+      }
+    }
   },
   "last_build_attempt": {
     "run_number": 131,
@@ -852,9 +873,9 @@
     "device_playback_result": "user_confirmed_initial_playback_then_stall; starts after ~5 seconds, infinite loading after ~10 seconds; latest log shows no Spoof player endpoint registration and no successful replacement."
   },
   "work_in_progress": {
-    "branch": "work/revanced-spoof-initplayback-passthrough-20261218",
-    "base_commit": "8f1acff1b483c51ae96825e74895d9772e3faf77",
-    "purpose": "Test the Run #178 immediate playback-loading regression on YouTube 21.39.525 by preserving the native initplayback URL while retaining the safe authenticated-only Spoof cache-miss behavior. Spoof must remain enabled and all user data, signing identity, GmsCore, vertical swipe and accepted patches remain intact.",
+    "branch": "work/revanced-spoof-native-player-prefetch-register-bridge-20261219",
+    "base_commit": "f30818f819dfd11ae62a6fd301a2a897b892a4c1",
+    "purpose": "Restore native YouTube 21.39.525 InnerTube Player prefetch only after correcting Run #185's invalid 4-bit instance-of source register. The original p1 parameter is bridged with move-object/from16 into a low scratch register; preserve original URL and Authorization/Visitor headers, keep synthetic empty-header retry disabled, and retain all user-required features.",
     "source_files_to_change": [
       "tools/recover_official_source_and_build_gmscore_rvp.ps1",
       "tools/build_independent_package_test.ps1",
@@ -862,16 +883,16 @@
       ".github/workflows/revanced-21.39.525-cloud-build.yml"
     ],
     "required_next_steps": [
-      "Run the build only on a standard GitHub-hosted Windows Server 2025 runner; do not use local PowerShell or a self-hosted runner.",
-      "Preserve the original native googlevideo initplayback URL instead of replacing it with the internet connectivity-check URI.",
-      "Keep get_watch interception for the Player fallback and add a sanitized runtime marker when this interception occurs.",
-      "Keep synthetic empty-header retries disabled; register Spoof prefetch only from the actual native Player request and preserve its original headers.",
-      "Verify native initplayback passthrough and get_watch markers in restored source, generated RVP and final DEX.",
-      "Build a same-package, same-signer in-place update with versionCode 1561299960 or higher; verify APK metadata, signing continuity, existing core features, settings resources and SHA-256.",
-      "Create a Draft Release only after all CI checks pass; retain one-day Actions artifact cleanup and remove superseded oversized artifacts.",
-      "Ask the user to install in place and test ordinary video playback for at least 20 seconds with Spoof enabled; CI cannot certify real-device playback.",
-      "Keep all existing client profiles and SABR settings unchanged; do not add Android Reel, new SABR profiles or any Spoof-disable workaround.",
-      "Do not change media URLs, DASH manifests or segment requests, and do not uninstall the app or clear user data."
+      "Use only GitHub-hosted Windows Server 2025; no local build or self-hosted runner.",
+      "Restore the native Lakpz.c Player prefetch hook with a move-object/from16 bridge from p1 to a low register before instance-of.",
+      "Fail closed unless wrapper, route-check, and URL scratch registers fit the 4-bit encoding range used by the generated invoke/instance-of instructions.",
+      "Verify the final DEX contains exactly two fetchStreams callsites: native Lakpz.c and generic Cronet Lafhs.aN.",
+      "Verify final DEX has move-object/from16 vN,p1 followed by instance-of vM,vN,Larof with both N and M between 0 and 15.",
+      "Require no Invalid register warning and exactly one native fetchRequest callsite; preserve original request headers and do not add unauthenticated retries.",
+      "Build versionCode 1561299962 or newer; verify package identity, same signing certificate, SHA-256, GmsCore metadata, core features, DEX and resources.",
+      "Publish one Draft Release only after all CI checks pass; keep artifact retention at one day.",
+      "User must install in place without uninstall or data clear and test ordinary video playback with Spoof Video Streams ON for at least 20 seconds.",
+      "Do not change GmsCore version, add Android Reel fallback, add SABR profiles, or disable Spoof Video Streams."
     ],
     "ad_patch_scope": [
       "Hide ads",
