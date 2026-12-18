@@ -24,7 +24,7 @@ jobs:
       - name: Checkout read-only Player/Cronet DEX scanner
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: \${{ github.ref_name }}
+          ref: ${{ github.ref_name }}
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -45,7 +45,7 @@ jobs:
       - name: Download and verify pinned stock YouTube APK
         shell: pwsh
         env:
-          GH_TOKEN: \${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
         run: |
           $ErrorActionPreference = "Stop"
           $assetApi = "https://api.github.com/repos/davidorff/youtube-apk-compare/releases/assets/781462510"
