@@ -30,7 +30,7 @@ $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
 $MinimumInstalledVersionCode = '1561299958'
 $DiagnosticComplianceVersionCode = '1561299935'
-$PreviousFullFeatureUpdateVersionCode = '1561299958'
+$PreviousFullFeatureUpdateVersionCode = '1561299959'
 $DiagnosticNoSpoofVersionCode = '1561299946'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
@@ -42,7 +42,7 @@ if (-not (Test-Path -LiteralPath $FeatureProfilePath -PathType Leaf)) { throw "R
 try { $FeatureProfile = Get-Content -LiteralPath $FeatureProfilePath -Raw | ConvertFrom-Json -ErrorAction Stop } catch { throw "Could not parse reusable feature profile: $($_.Exception.Message)" }
 if ($FeatureProfile.schema_version -ne 1 -or $FeatureProfile.target.youtube_version -ne $ExpectedVersionName -or $FeatureProfile.target.stock_version_code -ne $ExpectedVersionCode -or $FeatureProfile.target.stock_apk_sha256 -ne $StockHash -or $FeatureProfile.target.revanced_package -ne $ExpectedPackage) { throw 'Reusable feature profile does not match the pinned YouTube 21.39.525 target identity.' }
 $excludedProbeSelectors = @('Remove background playback restrictions','Loop video','Bypass URL redirects')
-if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299959') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
+if ($FeatureProfile.update_version_policy.minimum_installed_version_code_for_builder -ne $MinimumInstalledVersionCode -or $FeatureProfile.update_version_policy.previous_full_feature_update_version_code -ne $PreviousFullFeatureUpdateVersionCode -or $FeatureProfile.update_version_policy.minimum_next_update_version_code -ne '1561299960') { throw 'Reusable feature profile and builder update-version policy are inconsistent.' }
 $optionalPatchCandidates = @($FeatureProfile.isolated_probe_groups | ForEach-Object { [string]$_.selector })
 $allowedProbeSelectors = @('Playback speed','Video quality','Seekbar','Theme','Announcements','Pause on audio interrupt','Enable debugging','Spoof device dimensions','Check watch history domain name resolution','Open links externally','Sanitize sharing links','Hide ads','Video ads')
 if ($optionalPatchCandidates.Count -ne 13 -or @($optionalPatchCandidates | Where-Object { $_ -notin $allowedProbeSelectors }).Count -ne 0 -or @($optionalPatchCandidates | Select-Object -Unique).Count -ne 13) { throw 'Feature profile must declare exactly thirteen isolated probes: four existing video groups, seven miscellaneous groups and two app-level ad-blocking patches.' }
@@ -492,7 +492,7 @@ Add-Report "NEW_FEATURE_GROUP_PROBE_GATE=PASS"
 $VersionFloor = [int][Math]::Max([int]$MinimumInstalledVersionCode, [int]$DiagnosticComplianceVersionCode)
 $VersionFloor = [int][Math]::Max($VersionFloor, [int]$PreviousFullFeatureUpdateVersionCode)
 $UpdateVersionCode = ($VersionFloor + 1).ToString()
-if ([int]$UpdateVersionCode -lt 1561299959 -or
+if ([int]$UpdateVersionCode -lt 1561299960 -or
     [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or
     [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode -or
     [int]$UpdateVersionCode -le [int]$DiagnosticComplianceVersionCode -or
@@ -502,7 +502,7 @@ if ([int]$UpdateVersionCode -lt 1561299959 -or
 Add-Report "PREVIOUS_FULL_FEATURE_UPDATE_VERSION_CODE=$PreviousFullFeatureUpdateVersionCode"
 Add-Report "NEXT_UPDATE_VERSION_CODE=$UpdateVersionCode"
 Add-Report "UPDATE_CANDIDATE_VERSION_CODE=$UpdateVersionCode"
-Add-Report 'UPDATE_CANDIDATE_VERSION_CODE_MUST_BE_AT_LEAST_1561299959=PASS'
+Add-Report 'UPDATE_CANDIDATE_VERSION_CODE_MUST_BE_AT_LEAST_1561299960=PASS'
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-$UpdateVersionCode-$stamp.apk"
 if (Test-Path -LiteralPath $updateApk) { throw "Update output already exists; refusing to overwrite: $updateApk" }
 $updateArgs = @(
@@ -972,7 +972,8 @@ $requiredSpoofDiagnosticMarkers = @(
     'Spoof stream fetch hook: skipped endpoint=non_player',
     'Spoof stream fetch hook: skipped endpoint=excluded_player_subroute',
     'Spoof stream fetch hook: player_endpoint=true video_id_present=true',
-    'Spoof stream initplayback route: fallback chain requested',
+    'Spoof stream initplayback route: native URL preserved',
+    'Spoof stream get_watch route: intercepted for Player fallback',
     'Spoof stream prefetch skipped: Player path has no id query parameter',
     'Spoof stream request-hook failure: exception=',
     'attemptedClients=',
