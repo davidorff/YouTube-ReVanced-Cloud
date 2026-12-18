@@ -22,24 +22,24 @@
   },
   "current_baseline": {
     "branch": "work/revanced-spoof-playback-adblock-20261217",
-    "head": "c3aa8eda254d06dc06c5c808fd3c57a92c0569e5",
-    "actions_run_number": 172,
-    "actions_run_id": "50219789917",
-    "apk_version_code": "1561299958",
-    "apk_sha256": "6a4e704ca16e30c4c767a62181d18bac97a8d4098ed7ee9aa97d79804a64a494",
-    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-17806512ca9f45a48c73",
+    "head": "8f1acff1b483c51ae96825e74895d9772e3faf77",
+    "actions_run_number": 178,
+    "actions_run_id": "50229590243",
+    "apk_version_code": "1561299959",
+    "apk_sha256": "4a0f6d96a706ed87dc0b6a1eab9c5711dfd66d7b140bc5a911f06256be385a46",
+    "release_url": "https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/tag/untagged-28ddc3d77c7fbbc1b9e9",
     "build_result": "success",
-    "device_playback_result": "user_confirmed_2026-12-18: Ordinary-video playback now starts in approximately 2-3 seconds, but around 10 seconds later it still enters infinite loading. The supplied log shows a Spoof streaming-data cache miss followed by a synthetic empty-header fallback. The fallback requests have authorizationAvailable=false, authorizationSent=false and visitorIdAvailable=false; VISIONOS is UNPLAYABLE and Android VR clients return LOGIN_REQUIRED with the server reason asking the user to sign in and confirm they are not a bot. Creator clients are skipped because no Authorization header is available. The log does not contain actual media-segment or decoder failure telemetry, so the precise 10-second stall mechanism remains unproven.",
-    "feature_scope_note": "Run #19 improved ordinary-video startup to approximately 2-3 seconds but did not resolve the approximately 10-second infinite-loading failure. The latest log proves that the cache-miss synthetic retry used Collections.emptyMap(), discarded original request context and was rejected by YouTube's bot-check playability response. The next candidate removes that synthetic no-auth retry and restores the Spoof initplayback -> get_watch -> player fallback route so the existing native request path can register the Player request and preserve original headers. This is a targeted experiment, not a confirmed playback fix."
+    "device_playback_result": "user_confirmed_2026-12-18: Run #178 versionCode 1561299959 now enters endless loading from the first playback attempt, instead of the earlier 2-3 second startup. New exported log log9.txt shows the Spoof fetch hook was invoked only for /youtubei/v1/account/get_setting with Authorization and Visitor header-presence booleans true, then skipped it as non_player. The log contains no captured /youtubei/v1/player request, no cache lookup/replacement event and no Cronet media-loader/decoder evidence.",
+    "feature_scope_note": "Run #178 removed the synthetic empty-header retry, but restored the initplayback rewrite to the connectivity-check URI. The user reports immediate infinite loading after installing it. The new device log captures only an account/get_setting hook call (with Authorization and Visitor present), not a Player endpoint call. Source review identifies initplayback URI rewriting as a plausible regression because the earlier startup-improved build preserved the native URL. Next candidate tests native initplayback URL passthrough, retains the no-auth synthetic retry removal and adds a safe get_watch interception marker. This is a targeted hypothesis test, not a confirmed playback fix."
   },
   "update_version_policy": {
-    "current_highest_daily_use_version_code": "1561299958",
-    "minimum_next_update_version_code": "1561299959",
-    "minimum_installed_version_code_for_builder": "1561299958",
-    "previous_full_feature_update_version_code": "1561299958",
+    "current_highest_daily_use_version_code": "1561299959",
+    "minimum_next_update_version_code": "1561299960",
+    "minimum_installed_version_code_for_builder": "1561299959",
+    "previous_full_feature_update_version_code": "1561299959",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299958"
+    "current_highest_built_candidate_version_code": "1561299959"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
@@ -852,9 +852,9 @@
     "device_playback_result": "user_confirmed_initial_playback_then_stall; starts after ~5 seconds, infinite loading after ~10 seconds; latest log shows no Spoof player endpoint registration and no successful replacement."
   },
   "work_in_progress": {
-    "branch": "work/revanced-spoof-playback-adblock-20261217",
-    "base_commit": "6a9ebf32547d58e340925f41c916a9da4bec1a7c",
-    "purpose": "Build ad blocking and ordinary-video Spoof stream recovery together on YouTube 21.39.525 without disabling Spoof or disturbing media URLs.",
+    "branch": "work/revanced-spoof-initplayback-passthrough-20261218",
+    "base_commit": "8f1acff1b483c51ae96825e74895d9772e3faf77",
+    "purpose": "Test the Run #178 immediate playback-loading regression on YouTube 21.39.525 by preserving the native initplayback URL while retaining the safe authenticated-only Spoof cache-miss behavior. Spoof must remain enabled and all user data, signing identity, GmsCore, vertical swipe and accepted patches remain intact.",
     "source_files_to_change": [
       "tools/recover_official_source_and_build_gmscore_rvp.ps1",
       "tools/build_independent_package_test.ps1",
@@ -862,13 +862,16 @@
       ".github/workflows/revanced-21.39.525-cloud-build.yml"
     ],
     "required_next_steps": [
-      "Run on GitHub-hosted Windows 2025 only.",
-      "Independently probe Hide ads and Video ads against the exact pinned YouTube 21.39.525 APK; a temporary version allowlist is probe-only, not compatibility proof.",
-      "Require both ad patch probes, final DEX hooks, preference-resource keys, package identity and signing continuity before release.",
-      "Preserve Spoof Video Streams, native initplayback pass-through, all existing client profiles, GmsCore support and accepted features.",
-      "Verify ordinary videos beyond the known approximately 10-second stall with Spoof enabled; inspect fallback prefetch, Future result, replacement and actual media-load telemetry.",
-      "Keep media URLs, DASH manifests and media segment requests outside ad filtering.",
-      "Install in place only. Never uninstall, clear app data or reset user settings."
+      "Run the build only on a standard GitHub-hosted Windows Server 2025 runner; do not use local PowerShell or a self-hosted runner.",
+      "Preserve the original native googlevideo initplayback URL instead of replacing it with the internet connectivity-check URI.",
+      "Keep get_watch interception for the Player fallback and add a sanitized runtime marker when this interception occurs.",
+      "Keep synthetic empty-header retries disabled; register Spoof prefetch only from the actual native Player request and preserve its original headers.",
+      "Verify native initplayback passthrough and get_watch markers in restored source, generated RVP and final DEX.",
+      "Build a same-package, same-signer in-place update with versionCode 1561299960 or higher; verify APK metadata, signing continuity, existing core features, settings resources and SHA-256.",
+      "Create a Draft Release only after all CI checks pass; retain one-day Actions artifact cleanup and remove superseded oversized artifacts.",
+      "Ask the user to install in place and test ordinary video playback for at least 20 seconds with Spoof enabled; CI cannot certify real-device playback.",
+      "Keep all existing client profiles and SABR settings unchanged; do not add Android Reel, new SABR profiles or any Spoof-disable workaround.",
+      "Do not change media URLs, DASH manifests or segment requests, and do not uninstall the app or clear user data."
     ],
     "ad_patch_scope": [
       "Hide ads",
@@ -901,7 +904,7 @@
     "note": "The catalog was generated before the Enable debugging instance-method port was added. Refresh the RVP catalog after the next successful source build."
   },
   "spoof_diagnostics": {
-    "status": "RUN19_STARTUP_IMPROVED_TO_2-3_SECONDS_BUT_10S_STALL_PERSISTS; EMPTY_HEADER_FALLBACK_REJECTED; PLAYER_FALLBACK_CHAIN_CANDIDATE",
+    "status": "RUN178_IMMEDIATE_LOADING_REGRESSION; LOG9_ONLY_ACCOUNT_GET_SETTING_HOOK_OBSERVED; NATIVE_INITPLAYBACK_PASSTHROUGH_TEST",
     "current_spoof_enabled": true,
     "client_list_or_profile_changes_in_this_work_branch": false,
     "new_sabr_profiles_added": 0,
@@ -939,9 +942,9 @@
       "replacement hook entry call site",
       "successful Protobuf StreamingData field assignment call site"
     ],
-    "apk_static_verification": "Run #19 passed build/signing/DEX verification. The 2026-12-18 device log shows the cache-miss retry used no Authorization or Visitor headers, all usable Spoof clients were rejected as UNPLAYABLE/LOGIN_REQUIRED by the bot-check response, and no Spoof replacement bytes were returned. The next candidate restores the initplayback -> get_watch -> player fallback route and removes the synthetic empty-header retry. Device playback remains unverified.",
+    "apk_static_verification": "Run #178 completed static build, package identity, versionCode 1561299959, signing continuity, DEX and settings-resource checks. The user then confirmed immediate infinite loading on first playback. New log9.txt records the Spoof fetch hook on /youtubei/v1/account/get_setting with Authorization/Visitor presence true and the non_player skip, but no captured Player endpoint/cache/replacement or media loader/decoder diagnostics. The route change in Run #178 rewrote native initplayback to the connectivity-check URI. The next build tests native URL passthrough while preserving no-auth synthetic retry removal. Device playback remains unverified.",
     "media_loading_gap": "Actual Cronet/ExoPlayer media network request and decoder start are not yet instrumented; if Protobuf assignment succeeds but playback still fails, inspect the media-loading stage next.",
-    "runtime_evidence": "Run #19 device log (2026-12-18): user reports ordinary-video startup in about 2-3 seconds followed by infinite loading around 10 seconds later. On a Spoof cache miss the app queued a StreamingDataRequest with Collections.emptyMap(). Request diagnostics show authorizationAvailable=false, authorizationSent=false, visitorIdAvailable=false and apiFormatAvailable=false. VISIONOS returned UNPLAYABLE with the sign-in/bot-check reason; Android VR clients returned LOGIN_REQUIRED with the same reason; creator clients were skipped without Authorization. The fallback returned no usable response. This log contains no media-segment, Cronet media-loader or decoder failure telemetry, so the 10-second stall's final transport/decoder stage is not identified.",
+    "runtime_evidence": "Run #178 device log supplied 2026-12-18 (log9.txt): only explicit Spoof hook call was /youtubei/v1/account/get_setting with id_query_present=false, authorization_header_present=true and visitor_header_present=true, then skipped endpoint=non_player. No /youtubei/v1/player hook, cache hit/miss, queued prefetch, replacement marker, media-segment, Cronet media-loader or decoder failure is present in the exported log. A separate vertical-swipe ACTION_DOWN log reports NextGenWatchLayout shown=false/visibility=8 and player view shown=false at that moment; whether this is causally related to the playback-start failure is unproven. The user reports immediate infinite loading from the first playback attempt. Comparing source shows Run #178 changed blockInitPlaybackRequest to return INTERNET_CONNECTION_CHECK_URI_STRING, whereas the earlier startup-improved variant preserved originalUrlString. This makes the initplayback rewrite a plausible regression, not a proven root cause.",
     "cache_miss_recovery": {
       "max_registration_wait_ms": 1000,
       "polling_interval_ms": 25,
@@ -960,17 +963,17 @@
         "replacement reached/applied"
       ]
     },
-    "prefetch_hook_runtime_instrumentation": "The fetchStreams hook now records the sanitized request path plus presence booleans for Authorization and X-Goog-Visitor-Id, without recording the URL query, video ID, header values, tokens or cookies. Only the original native Player-prefetch hook may call StreamingDataRequest.fetchRequest. Cache miss waits for original registration for up to 1 second off the main thread; it does not issue a synthetic empty-header retry.",
+    "prefetch_hook_runtime_instrumentation": "The fetchStreams hook records sanitized request path and header-presence booleans only. Run #178 log shows only account/get_setting was captured; no Player endpoint invocation was recorded. The next candidate preserves native initplayback URL, logs get_watch interception at info level, and continues to register StreamingDataRequest only from the intercepted native Player request. On cache miss, it waits up to 1 second off the main thread; it never synthesizes an empty-header request.",
     "side_effects_preference_issue": "Run #123 log emitted 'Unknown client: VISIONOS_1_06' twice because SpoofVideoStreamsSideEffectsPreference switch was not extended for versioned visionOS profiles. Next candidate adds VISIONOS_1_02, VISIONOS_1_03, VISIONOS_1_06 and VISIONOS_1_06_AV1 cases. This is a settings explanation/UI defect; not yet established as the playback failure cause."
   },
   "latest_device_test": {
     "date": "2026-12-18",
-    "build": "Run #19 / GitHub Actions run 172 / versionCode 1561299958",
-    "log_url": "https://1drv.ms/t/c/feed0713c8b3185b/IQAWYSH8hHOQTZiFWhknFnxKAUWZvo1nZBg9sfHm1VYctVI?e=ywgVX3",
-    "user_report": "Ordinary-video startup improved to approximately 2-3 seconds, but infinite loading still begins around 10 seconds later.",
-    "cache_miss_fallback_result": "Synthetic empty-header request was rejected: VISIONOS UNPLAYABLE and Android VR LOGIN_REQUIRED with the sign-in/bot-check reason. Authorization and Visitor headers were unavailable and no Spoof response bytes were returned.",
+    "build": "Run #178 / GitHub Actions run 50229590243 / versionCode 1561299959",
+    "log_url": "https://1drv.ms/t/c/feed0713c8b3185b/IQAzcTAe1-XdRYOSdYzSw0ehASTP7lvh2__ihHGJS5jcA0I?e=HzPHz1",
+    "user_report": "The user reports that after installing Run #178, ordinary video playback immediately remains in infinite loading from the first attempt; unlike Run #19, it does not start for 2-3 seconds first.",
+    "cache_miss_fallback_result": "Not reached or not captured. The only explicit Spoof hook call in log9.txt is /youtubei/v1/account/get_setting, with Authorization and Visitor header-presence booleans true, followed by skipped endpoint=non_player.",
     "media_segment_or_decoder_evidence": "not present in uploaded log",
-    "finding": "The cache-miss retry cannot provide a usable response because it deliberately uses an empty header map. The exact media-loader/decoder cause of the 10-second stall remains unverified. Next candidate restores the existing Spoof initplayback/get_watch/player fallback chain and removes the synthetic no-auth retry."
+    "finding": "The new log contains no captured Player endpoint request or Spoof cache/replacement activity. Run #178 changed initplayback handling to return the internet connectivity-check URI instead of the original URL. This is a plausible regression to test because the prior startup-improved configuration preserved native initplayback URLs. Next candidate restores native initplayback URL passthrough, retains removal of the synthetic no-auth retry and adds safe get_watch interception telemetry. Device fix is unconfirmed."
   },
   "ad_blocking_recovery_policy": {
     "objective": "Integrate app-level advertisement suppression while fixing ordinary video playback with Spoof Video Streams enabled on YouTube 21.39.525.",
