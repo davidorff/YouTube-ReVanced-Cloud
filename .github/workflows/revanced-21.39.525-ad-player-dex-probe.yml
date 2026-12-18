@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: youtube-21-39-525-ad-player-dex-probe
@@ -83,6 +83,72 @@ jobs:
           Write-Host "STOCK_APK_DECODE=PASS"
           Write-Host "DECODED_RESOURCE_PUBLIC_XML=$((Test-Path -LiteralPath (Join-Path $decoded 'res/values/public.xml')))"
 
+      - name: Download and verify existing #166 Draft Release APK
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $assetId = 896452273
+          $assetApi = "https://api.github.com/repos/davidorff/YouTube-ReVanced-Cloud/releases/assets/$assetId"
+          $metadataHeaders = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $metadata = Invoke-RestMethod -Uri $assetApi -Headers $metadataHeaders -Method Get
+          $expectedHash = "50dec157f39d0b393c428825a546c91f6eab12a74b6ca2e8efe8b8eb6a3cb7bf"
+          if ($metadata.id -ne $assetId -or $metadata.state -ne "uploaded" -or
+              $metadata.size -ne 213076822 -or $metadata.digest -ne "sha256:$expectedHash") {
+            throw "Existing #166 Release asset metadata does not match the pinned APK."
+          }
+          $downloadHeaders = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/octet-stream"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $apk = Join-Path $env:RUNNER_TEMP "revanced-run166-existing-release.apk"
+          Invoke-WebRequest -Uri $assetApi -Headers $downloadHeaders -OutFile $apk
+          $actualHash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualHash -ne $expectedHash -or (Get-Item -LiteralPath $apk).Length -ne 213076822) {
+            throw "Downloaded #166 APK SHA-256 or byte size mismatch: $actualHash"
+          }
+          "EXISTING_RUN166_APK_SHA256=$actualHash"
+          "EXISTING_RUN166_APK_DOWNLOAD=PASS"
+
+      - name: Decode existing #166 APK DEX without resource rebuild
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $apktool = Join-Path $env:RUNNER_TEMP "apktool_2.11.1.jar"
+          $apk = Join-Path $env:RUNNER_TEMP "revanced-run166-existing-release.apk"
+          $decoded = Join-Path $env:RUNNER_TEMP "revanced-run166-decoded"
+          if (-not (Test-Path -LiteralPath $apktool -PathType Leaf)) { throw "Pinned Apktool JAR missing." }
+          & java -jar $apktool d -f -r $apk -o $decoded
+          if ($LASTEXITCODE -ne 0) { throw "Apktool #166 DEX decode failed." }
+          $targetClass = Get-ChildItem -LiteralPath $decoded -Directory -Filter "smali*" |
+            ForEach-Object { Join-Path $_.FullName "atdz.smali" } |
+            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+            Select-Object -First 1
+          if (-not $targetClass) { throw "Decoded #166 APK does not contain atdz.smali." }
+          "RUN166_ATDZ_CLASS_PATH=$targetClass"
+          "RUN166_DEX_DECODE=PASS"
+
+      - name: Inspect #166 startup VerifyError method
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $decoded = Join-Path $env:RUNNER_TEMP "revanced-run166-decoded"
+          $report = Join-Path $env:GITHUB_WORKSPACE "run166-startup-dex-inspection.txt"
+          python tools/inspect_ad_player_dex.py $decoded --output $report
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $report -PathType Leaf)) {
+            throw "#166 startup DEX inspection failed."
+          }
+          if ((Get-Item -LiteralPath $report).Length -lt 100) { throw "#166 DEX report is unexpectedly small." }
+          "## Existing #166 startup VerifyError DEX inspection" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Get-Content -LiteralPath $report | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "RUN166_STARTUP_DEX_REPORT=PASS"
+
       - name: Inspect Hide ads and PlayerControls fingerprint candidates
         shell: pwsh
         run: |
@@ -102,6 +168,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: youtube-21.39.525-ad-player-dex-inspection
-          path: ad-player-dex-inspection.txt
+          path: |
+            ad-player-dex-inspection.txt
+            run166-startup-dex-inspection.txt
           if-no-files-found: error
           retention-days: 1
