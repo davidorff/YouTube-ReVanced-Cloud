@@ -125,9 +125,7 @@ jobs:
           Write-Host '=== ALL METHOD LABELS ==='
           for ($i=$start+1; $i -lt $end; $i++) {
             $t = $lines[$i].Trim()
-            if ($t -match '^:[A-Za-z0-9_.$-]+
-          for ($i=$start; $i -lt [Math]::Min($end,$start+80); $i++) { Write-Host ('SMALI[{0}] {1}' -f ($i+1),$lines[$i]) }
-) {
+            if ($t.StartsWith(':')) {
               Write-Host ('LABEL SMALI[{0}] {1}' -f ($i+1),$t)
             }
           }
