@@ -2413,9 +2413,10 @@ $nativePlayerDispatchHook = @'
             val wrapperRegister = wrapperConstructor.getStartRegister()
             val routeCheckRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister)
             val urlRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister, routeCheckRegister)
-            // Keep the branch's integer instance-of result separate from the
-            // Map returned by Lakqq.e(). Reusing one register across the branch
-            // creates an ART verifier type conflict at the merge point.
+            // Keep route-check, URL and headers in separate registers.
+            // The skip target must be a unique forward label within this injected
+            // block; reusing an upstream label can branch back into the method
+            // prologue with v2 holding an integer instead of its LaoZc object.
             val headersRegister = findFreeRegister(
                 wrapperConstructorIndex + 1,
                 wrapperRegister,
@@ -2437,13 +2438,13 @@ $nativePlayerDispatchHook = @'
                 """
                     move-object/from16 v$urlRegister, p1
                     instance-of v$routeCheckRegister, v$urlRegister, Larof;
-                    if-eqz v$routeCheckRegister, :spoof_native_player_prefetch_skip
+                    if-eqz v$routeCheckRegister, :revanced_native_player_prefetch_skip_20261219
                     invoke-virtual { v$wrapperRegister }, Lakqq;->d()Ljava/lang/String;
                     move-result-object v$urlRegister
                     invoke-virtual { v$wrapperRegister }, Lakqq;->e()Ljava/util/Map;
                     move-result-object v$headersRegister
                     invoke-static { v$urlRegister, v$headersRegister }, $EXTENSION_CLASS_DESCRIPTOR->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V
-                    :spoof_native_player_prefetch_skip
+                    :revanced_native_player_prefetch_skip_20261219
                 """,
             )
         }
@@ -2464,6 +2465,8 @@ foreach ($required in @(
     'Lakqq;->e()Ljava/util/Map;',
     'val headersRegister = findFreeRegister',
     'move-result-object v$headersRegister',
+    'if-eqz v$routeCheckRegister, :revanced_native_player_prefetch_skip_20261219',
+    ':revanced_native_player_prefetch_skip_20261219',
     'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V'
 )) {
     if (-not $spoofPatchText.Contains($required)) {
