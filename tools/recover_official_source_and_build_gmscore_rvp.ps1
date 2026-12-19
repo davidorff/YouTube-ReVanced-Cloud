@@ -2413,13 +2413,22 @@ $nativePlayerDispatchHook = @'
             val wrapperRegister = wrapperConstructor.getStartRegister()
             val routeCheckRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister)
             val urlRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister, routeCheckRegister)
-            if (setOf(wrapperRegister, routeCheckRegister, urlRegister).size != 3) {
-                throw IllegalStateException("Native Player prefetch hook did not obtain three distinct registers.")
+            // Keep the branch's integer instance-of result separate from the
+            // Map returned by Lakqq.e(). Reusing one register across the branch
+            // creates an ART verifier type conflict at the merge point.
+            val headersRegister = findFreeRegister(
+                wrapperConstructorIndex + 1,
+                wrapperRegister,
+                routeCheckRegister,
+                urlRegister,
+            )
+            if (setOf(wrapperRegister, routeCheckRegister, urlRegister, headersRegister).size != 4) {
+                throw IllegalStateException("Native Player prefetch hook did not obtain four distinct registers.")
             }
-            if (wrapperRegister > 15 || routeCheckRegister > 15 || urlRegister > 15) {
+            if (wrapperRegister > 15 || routeCheckRegister > 15 || urlRegister > 15 || headersRegister > 15) {
                 throw IllegalStateException(
                     "Native Player prefetch needs low registers for invoke-virtual/instance-of/invoke-static: " +
-                        "wrapper=v$wrapperRegister routeCheck=v$routeCheckRegister url=v$urlRegister",
+                        "wrapper=v$wrapperRegister routeCheck=v$routeCheckRegister url=v$urlRegister headers=v$headersRegister",
                 )
             }
 
@@ -2432,8 +2441,8 @@ $nativePlayerDispatchHook = @'
                     invoke-virtual { v$wrapperRegister }, Lakqq;->d()Ljava/lang/String;
                     move-result-object v$urlRegister
                     invoke-virtual { v$wrapperRegister }, Lakqq;->e()Ljava/util/Map;
-                    move-result-object v$routeCheckRegister
-                    invoke-static { v$urlRegister, v$routeCheckRegister }, $EXTENSION_CLASS_DESCRIPTOR->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V
+                    move-result-object v$headersRegister
+                    invoke-static { v$urlRegister, v$headersRegister }, $EXTENSION_CLASS_DESCRIPTOR->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V
                     :spoof_native_player_prefetch_skip
                 """,
             )
@@ -2453,6 +2462,8 @@ foreach ($required in @(
     'instance-of v$routeCheckRegister, v$urlRegister, Larof;',
     'Lakqq;->d()Ljava/lang/String;',
     'Lakqq;->e()Ljava/util/Map;',
+    'val headersRegister = findFreeRegister',
+    'move-result-object v$headersRegister',
     'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V'
 )) {
     if (-not $spoofPatchText.Contains($required)) {
