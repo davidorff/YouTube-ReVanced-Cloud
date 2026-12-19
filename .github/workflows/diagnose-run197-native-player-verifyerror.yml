@@ -1,0 +1,107 @@
+name: Diagnose Run 197 native Player VerifyError
+
+on:
+  push:
+    branches:
+      - work/revanced-run197-verifyerror-offset-diagnostic-20261219
+    paths:
+      - .github/workflows/diagnose-run197-native-player-verifyerror.yml
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-run197-apk:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@ddc99a6e2e8f4d59d2a4e9a8183f6c1ef7a1cfe9
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download and decode the exact Run 197 APK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $apkUri = 'https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/download/untagged-ad27bc02ac284190e4ec/YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-1561299962-20261219-064617.apk'
+          $root = Join-Path $env:RUNNER_TEMP 'run197-verifyerror'
+          $apk = Join-Path $root 'run197.apk'
+          $tool = Join-Path $root 'apktool.jar'
+          $decoded = Join-Path $root 'decoded'
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          Invoke-WebRequest -Uri $apkUri -OutFile $apk
+          $actualHash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expectedHash = '27dacf113c65529ec9f689d6bdac1368d05204365af30482705cc2f912edf829'
+          if ($actualHash -ne $expectedHash) { throw "Run 197 APK SHA-256 mismatch: $actualHash" }
+          Invoke-WebRequest -Uri 'https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar' -OutFile $tool
+          & java -jar $tool d -f -r -o $decoded $apk
+          if ($LASTEXITCODE -ne 0) { throw "Apktool decode failed: $LASTEXITCODE" }
+
+          $smali = Get-ChildItem -LiteralPath $decoded -Recurse -Filter 'akpz.smali' | Select-Object -First 1
+          if (-not $smali) { throw 'Run 197 APK does not contain akpz.smali.' }
+          $lines = [IO.File]::ReadAllLines($smali.FullName)
+          $start = -1
+          for ($i=0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^\s*\.method\s+final\s+c\(Lakqf;Lcom/google/protobuf/MessageLite;Lapna;Laedi;Laedh;Ljava/util/Set;Lakqe;Lbaws;Z\)Lakpy;') {
+              $start = $i
+              break
+            }
+          }
+          if ($start -lt 0) { throw 'Exact Lakpz.c method was not found in Run 197 APK.' }
+          $end = $start + 1
+          while ($end -lt $lines.Count -and $lines[$end].Trim() -ne '.end method') { $end++ }
+          if ($end -ge $lines.Count) { throw 'Native Player method terminator is missing.' }
+          Write-Host "APK_SHA256=$actualHash"
+          Write-Host "SMALI_FILE=$($smali.FullName)"
+          Write-Host "METHOD_HEADER=$($lines[$start].Trim())"
+          for ($i=$start+1; $i -lt $end; $i++) {
+            if ($lines[$i] -match '^\s*\.(locals|registers)\s+') {
+              Write-Host "REGISTER_DECLARATION=$($lines[$i].Trim())"
+            }
+          }
+
+          $instructions = [System.Collections.Generic.List[object]]::new()
+          $offset = 0
+          for ($i=$start+1; $i -lt $end; $i++) {
+            $trim = $lines[$i].Trim()
+            if (-not $trim -or $trim.StartsWith('#') -or $trim.StartsWith('.') -or $trim.StartsWith(':')) { continue }
+            if ($trim -notmatch '^(?<op>[a-z][a-z0-9/-]*)\s*(?<args>.*)$') { continue }
+            $op = $Matches.op
+            $size = 1
+            if ($op -match '^move(-wide|-object)?/from16$' -or
+                $op -match '^(const/16|const-wide/16|const/high16|const-wide/high16|const-string|const-class|check-cast|new-instance|instance-of|array-length|new-array|filled-new-array/range|if-(eq|ne|lt|ge|gt|le)(z)?|iget.*|iput.*|sget.*|sput.*|aget.*|aput.*|cmp[a-z-]*|.*\/lit8|.*\/lit16)$') {
+              $size = 2
+            }
+            if ($op -match '^move(-wide|-object)?/16$' -or
+                $op -match '^(const|const-wide/32|const-string/jumbo|goto/32|fill-array-data|packed-switch|sparse-switch)$' -or
+                $op -match '^invoke-(virtual|super|direct|static|interface|custom)(/range)?$' -or
+                $op -match '^filled-new-array$') {
+              $size = 3
+            }
+            if ($op -match '^invoke-(polymorphic|polymorphic/range)$') { $size = 4 }
+            if ($op -match '^const-wide$') { $size = 5 }
+            if ($op -eq 'goto/16') { $size = 2 }
+            if ($op -match '^(move|move-wide|move-object|move-result|move-result-wide|move-result-object|move-exception|return|return-wide|return-object|return-void|const/4|monitor-enter|monitor-exit|throw|goto|neg-|not-|int-to-|long-to-|float-to-|double-to-|add-.*\/2addr|sub-.*\/2addr|mul-.*\/2addr|div-.*\/2addr|rem-.*\/2addr|and-.*\/2addr|or-.*\/2addr|xor-.*\/2addr|shl-.*\/2addr|shr-.*\/2addr|ushr-.*\/2addr)$') { $size = 1 }
+            $instructions.Add([PSCustomObject]@{ Offset=$offset; Size=$size; Op=$op; Text=$trim; Line=$i+1 })
+            $offset += $size
+          }
+
+          Write-Host '=== FIRST 48 DECODED INSTRUCTIONS WITH DEX CODE-UNIT OFFSETS ==='
+          foreach ($ins in ($instructions | Select-Object -First 48)) {
+            Write-Host ('PC=0x{0:X4} SIZE={1} LINE={2} {3}' -f $ins.Offset,$ins.Size,$ins.Line,$ins.Text)
+          }
+          Write-Host '=== INSTRUCTIONS COVERING OR NEAR REPORTED PC 0x17 (CODE UNITS) ==='
+          foreach ($ins in $instructions | Where-Object { $ins.Offset -le 0x17 -and ($ins.Offset + $ins.Size) -gt 0x0F -or $ins.Offset -ge 0x17 -and $ins.Offset -le 0x20 }) {
+            Write-Host ('PC=0x{0:X4} SIZE={1} LINE={2} {3}' -f $ins.Offset,$ins.Size,$ins.Line,$ins.Text)
+          }
+          $cover = $instructions | Where-Object { $ins.Offset -le 0x17 -and ($ins.Offset + $ins.Size) -gt 0x17 } | Select-Object -First 1
+          if ($cover) {
+            Write-Host "REPORTED_PC_0x17_INSTRUCTION=$($cover.Text)"
+            Write-Host "REPORTED_PC_0x17_SMALI_LINE=$($cover.Line)"
+          } else {
+            Write-Host 'REPORTED_PC_0x17_NOT_ON_INSTRUCTION_BOUNDARY'
+          }
+          Write-Host '=== ORIGINAL METHOD FIRST 80 SOURCE LINES ==='
+          for ($i=$start; $i -lt [Math]::Min($end,$start+80); $i++) { Write-Host ('SMALI[{0}] {1}' -f ($i+1),$lines[$i]) }
