@@ -1226,7 +1226,15 @@ $skipLabel = $nativePrefetchSequenceMatch.Groups['skipDefinition'].Value
 if ($branchLabel -ne $skipLabel) {
     throw "Native Player route-skip branch points to the wrong label: target=$branchLabel definition=$skipLabel."
 }
-$branchLabelDefinitionCount = [regex]::Matches($nativePlayerMethodText,'(?m)^\s*' + [regex]::Escape($branchLabel) + '\s*
+$branchLabelDefinitionCount = [regex]::Matches(
+    $nativePlayerMethodText,
+    '(?m)^\s*' + [regex]::Escape($branchLabel) + '\s*$'
+).Count
+if ($branchLabelDefinitionCount -ne 1) {
+    throw "Native Player route-skip label must have exactly one definition in Lakpz.c: $branchLabel (count=$branchLabelDefinitionCount)."
+}
+Add-Report "SPOOF_NATIVE_PLAYER_SKIP_BRANCH_TARGET=$branchLabel"
+Add-Report 'SPOOF_NATIVE_PLAYER_SKIP_BRANCH_FORWARD_TARGET=VERIFIED'
 $nativeRouteCheckRegister = [int]$nativePrefetchSequenceMatch.Groups['routeCheck'].Value
 $nativeUrlRegister = [int]$nativePrefetchSequenceMatch.Groups['url'].Value
 $nativeHeadersRegister = [int]$nativePrefetchSequenceMatch.Groups['headers'].Value
