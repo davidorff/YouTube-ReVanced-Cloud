@@ -1211,6 +1211,26 @@ if (-not [regex]::IsMatch($nativePlayerMethodText,$branchPattern)) {
     throw "Lakpz.c instance-of result v$instanceDestinationRegister is not used by the route-skip branch."
 }
 Add-Report "SPOOF_NATIVE_PLAYER_INSTANCE_OF_DESTINATION=v$instanceDestinationRegister"
+
+# ART merges register types at the route-skip branch. The instance-of result
+# must remain an integer and must never be reused for the response header Map.
+$nativePrefetchSequencePattern = '(?ms)move-object/from16\s+v(?<bridge>\d+),\s*p1\s*instance-of\s+v(?<routeCheck>\d+),\s*v\k<bridge>,\s*Larof;\s*if-eqz\s+v\k<routeCheck>,\s*:[^\s]+\s*invoke-virtual\s+\{\s*v(?<wrapper>\d+)\s*\},\s*Lakqq;->d\(\)Ljava/lang/String;\s*move-result-object\s+v(?<url>\d+)\s*invoke-virtual\s+\{\s*v\k<wrapper>\s*\},\s*Lakqq;->e\(\)Ljava/util/Map;\s*move-result-object\s+v(?<headers>\d+)\s*invoke-static\s+\{\s*v\k<url>\s*,\s*v\k<headers>\s*\},\s*Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->fetchStreams\(Ljava/lang/String;Ljava/util/Map;\)V'
+$nativePrefetchSequenceMatch = [regex]::Match($nativePlayerMethodText,$nativePrefetchSequencePattern)
+if (-not $nativePrefetchSequenceMatch.Success) {
+    throw 'Native Player prefetch sequence does not preserve distinct route-check, URL and headers register roles.'
+}
+$nativeRouteCheckRegister = [int]$nativePrefetchSequenceMatch.Groups['routeCheck'].Value
+$nativeUrlRegister = [int]$nativePrefetchSequenceMatch.Groups['url'].Value
+$nativeHeadersRegister = [int]$nativePrefetchSequenceMatch.Groups['headers'].Value
+if ($nativeRouteCheckRegister -eq $nativeHeadersRegister -or
+    $nativeRouteCheckRegister -eq $nativeUrlRegister -or
+    $nativeHeadersRegister -eq $nativeUrlRegister) {
+    throw "Native Player prefetch register type conflict: routeCheck=v$nativeRouteCheckRegister url=v$nativeUrlRegister headers=v$nativeHeadersRegister."
+}
+Add-Report "SPOOF_NATIVE_PLAYER_ROUTE_CHECK_REGISTER=v$nativeRouteCheckRegister"
+Add-Report "SPOOF_NATIVE_PLAYER_URL_REGISTER=v$nativeUrlRegister"
+Add-Report "SPOOF_NATIVE_PLAYER_HEADERS_REGISTER=v$nativeHeadersRegister"
+Add-Report 'SPOOF_NATIVE_PLAYER_REGISTER_TYPE_SEPARATION=VERIFIED'
 Add-Report 'SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_DEX=VERIFIED'
 Add-Report "SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE_COUNT=$fetchStreamsCallCount"
 Add-Report "SPOOF_FETCH_STREAMS_NATIVE_PLAYER_CALLSITE=$($nativePlayerCallRows[0])"
