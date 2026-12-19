@@ -8,7 +8,7 @@ on:
       - .github/workflows/diagnose-run197-native-player-verifyerror.yml
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   inspect-run197-apk:
