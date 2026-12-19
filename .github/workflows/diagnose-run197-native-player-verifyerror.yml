@@ -24,6 +24,8 @@ jobs:
 
       - name: Download and decode the exact Run 197 APK
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           $apkUri = 'https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/download/untagged-ad27bc02ac284190e4ec/YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-UPDATE-1561299962-20261219-064617.apk'
@@ -32,7 +34,8 @@ jobs:
           $tool = Join-Path $root 'apktool.jar'
           $decoded = Join-Path $root 'decoded'
           New-Item -ItemType Directory -Force -Path $root | Out-Null
-          Invoke-WebRequest -Uri $apkUri -OutFile $apk
+          $headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/octet-stream'; 'X-GitHub-Api-Version' = '2022-11-28' }
+          Invoke-WebRequest -Uri 'https://api.github.com/repos/davidorff/YouTube-ReVanced-Cloud/releases/assets/904825461' -Headers $headers -OutFile $apk
           $actualHash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
           $expectedHash = '27dacf113c65529ec9f689d6bdac1368d05204365af30482705cc2f912edf829'
           if ($actualHash -ne $expectedHash) { throw "Run 197 APK SHA-256 mismatch: $actualHash" }
@@ -94,10 +97,10 @@ jobs:
             Write-Host ('PC=0x{0:X4} SIZE={1} LINE={2} {3}' -f $ins.Offset,$ins.Size,$ins.Line,$ins.Text)
           }
           Write-Host '=== INSTRUCTIONS COVERING OR NEAR REPORTED PC 0x17 (CODE UNITS) ==='
-          foreach ($ins in $instructions | Where-Object { $ins.Offset -le 0x17 -and ($ins.Offset + $ins.Size) -gt 0x0F -or $ins.Offset -ge 0x17 -and $ins.Offset -le 0x20 }) {
+          foreach ($ins in $instructions | Where-Object { $_.Offset -le 0x17 -and ($_.Offset + $_.Size) -gt 0x0F -or $_.Offset -ge 0x17 -and $_.Offset -le 0x20 }) {
             Write-Host ('PC=0x{0:X4} SIZE={1} LINE={2} {3}' -f $ins.Offset,$ins.Size,$ins.Line,$ins.Text)
           }
-          $cover = $instructions | Where-Object { $ins.Offset -le 0x17 -and ($ins.Offset + $ins.Size) -gt 0x17 } | Select-Object -First 1
+          $cover = $instructions | Where-Object { $_.Offset -le 0x17 -and ($_.Offset + $_.Size) -gt 0x17 } | Select-Object -First 1
           if ($cover) {
             Write-Host "REPORTED_PC_0x17_INSTRUCTION=$($cover.Text)"
             Write-Host "REPORTED_PC_0x17_SMALI_LINE=$($cover.Line)"
