@@ -1349,9 +1349,39 @@ $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText @'
                 Logger.printInfo(() -> "Spoof stream fetch hook: player_endpoint=true video_id_present=true");
                 StreamingDataRequest.fetchRequest(id, requestHeaders);
 '@ 'Log valid Spoof player request before cache registration'
+$oldMediaUriValidationAnchor = @'
+            try {
+                final int methodPost = 2;
+                if (method == methodPost) {
+                    String path = uri.getPath();
+'@
+$newMediaUriValidationAnchor = @'
+            try {
+                String mediaScheme = uri == null ? null : uri.getScheme();
+                String mediaHost = uri == null ? null : uri.getHost();
+                String mediaPath = uri == null ? null : uri.getPath();
+                boolean validMediaUri = mediaScheme != null
+                        && (mediaScheme.equalsIgnoreCase("https") || mediaScheme.equalsIgnoreCase("http"))
+                        && mediaHost != null && !mediaHost.isEmpty();
+                boolean playbackPath = mediaPath != null && mediaPath.contains("videoplayback");
+                if (playbackPath || !validMediaUri) {
+                    Logger.printInfo(() -> "Spoof media URI validation: valid=" + validMediaUri
+                            + " scheme=" + (mediaScheme == null ? "<missing>" : mediaScheme)
+                            + " hostPresent=" + (mediaHost != null && !mediaHost.isEmpty())
+                            + " playbackPath=" + playbackPath
+                            + " method=" + method
+                            + " postBodyPresent=" + (postData != null));
+                }
+                final int methodPost = 2;
+                if (method == methodPost) {
+                    String path = uri.getPath();
+'@
+if (-not $sharedSpoofExtensionText.Contains('Spoof media URI validation: valid=')) {
+    $sharedSpoofExtensionText = Replace-ExactlyOnce $sharedSpoofExtensionText $oldMediaUriValidationAnchor $newMediaUriValidationAnchor 'Add sanitized MediaDataSource URI diagnostics'
+}
 Write-Utf8NoBom $sharedSpoofExtensionPath $sharedSpoofExtensionText
 
-foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true','Spoof stream initplayback route: native URL preserved','Spoof stream get_watch route: intercepted for Player fallback','Spoof stream prefetch skipped: Player path has no id query parameter','Spoof stream request-hook failure: exception=','Spoof stream cache: miss','Spoof stream cache: unauthenticated fallback skipped (original Player request headers unavailable)','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','logStreamingDataHook()','logStreamingDataApplied()')) {
+foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true','Spoof stream initplayback route: native URL preserved','Spoof stream get_watch route: intercepted for Player fallback','Spoof stream prefetch skipped: Player path has no id query parameter','Spoof stream request-hook failure: exception=','Spoof stream cache: miss','Spoof stream cache: unauthenticated fallback skipped (original Player request headers unavailable)','Spoof stream cache: hit futureCompletedBeforeWait=','Spoof stream cache: result bytes=','Spoof stream cache: result=null futureCompletedAfterWait=','Spoof media URI validation: valid=','logStreamingDataHook()','logStreamingDataApplied()')) {
     if (-not $sharedSpoofExtensionText.Contains($marker)) { throw "Missing cache/hook diagnostic marker: $marker" }
 }
 Add-Report 'SPOOF_STREAM_CACHE_HOOK_SOURCE_CHECK=PASS'
@@ -1368,11 +1398,13 @@ Add-Report 'SPOOF_CACHE_MISS_REGISTRATION_WAIT=1000_MS_BACKGROUND_THREADS_ONLY'
 Add-Report 'SPOOF_CACHE_MISS_SYNTHETIC_NOAUTH_PREFETCH=DISABLED'
 Add-Report 'SPOOF_CACHE_MISS_MAIN_THREAD_NEVER_BLOCKED=True'
 Add-Report 'SPOOF_CACHE_MISS_REGISTRY_RECHECK=VERIFIED'
+Add-Report 'SPOOF_MEDIA_URI_VALIDATION=ENABLED'
+Add-Report 'SPOOF_MEDIA_URI_VALUES_LOGGED=False'
 
 $relativeStreamingDataRequest = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
 $streamingDataRequestPath = Join-Path $PortRoot $relativeStreamingDataRequest
 $streamingDataRequestText = [IO.File]::ReadAllText($streamingDataRequestPath)
-$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText 'import java.io.IOException;' ('import java.io.ByteArrayOutputStream;' + [Environment]::NewLine + 'import java.io.IOException;') 'Import bounded HTTP error-body buffer'
+$streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText 'import java.io.IOException;' ('import java.io.ByteArrayOutputStream;' + [Environment]::NewLine + 'import java.io.IOException;' + [Environment]::NewLine + 'import java.lang.reflect.Method;' + [Environment]::NewLine + 'import java.net.URLDecoder;') 'Import bounded HTTP error-body buffer and media URL validation helpers'
 $oldNon200 = @'
             handleConnectionError("Playback error (App is outdated?) " + clientType + ": "
                             + responseCode + " response: " + connection.getResponseMessage(),
@@ -1544,37 +1576,71 @@ $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
 
             return responseBuilder.build().toByteArray();
 '@ @'
+            var filteredStreamingDataBuilder = streamingData.toBuilder().clearAdaptiveFormats();
             int videoFormatCount = 0;
             int audioFormatCount = 0;
+            int validFormatCount = 0;
+            int invalidFormatCount = 0;
+            int formatIndex = 0;
             for (var format : streamingData.getAdaptiveFormatsList()) {
                 String mimeType = format.getMimeType();
-                if (mimeType.startsWith("video/")) {
-                    videoFormatCount++;
-                } else if (mimeType.startsWith("audio/")) {
-                    audioFormatCount++;
+                if (mimeType == null) {
+                    mimeType = "";
                 }
+                String urlFailure = validateFormatUrl(format);
+                if (urlFailure != null) {
+                    final int rejectedIndex = formatIndex;
+                    final String rejectedMimeType = mimeType;
+                    final String rejectedReason = urlFailure;
+                    Logger.printInfo(() -> "Spoof stream format rejected: index=" + rejectedIndex
+                            + " mimeType=" + rejectedMimeType
+                            + " reason=" + rejectedReason);
+                    invalidFormatCount++;
+                } else {
+                    filteredStreamingDataBuilder.addAdaptiveFormats(format);
+                    validFormatCount++;
+                    if (mimeType.startsWith("video/")) {
+                        videoFormatCount++;
+                    } else if (mimeType.startsWith("audio/")) {
+                        audioFormatCount++;
+                    }
+                }
+                formatIndex++;
             }
+
             final int videoFormats = videoFormatCount;
             final int audioFormats = audioFormatCount;
-            final int adaptiveFormats = streamingData.getAdaptiveFormatsCount();
+            final int validFormats = validFormatCount;
+            final int invalidFormats = invalidFormatCount;
+            var filteredStreamingData = filteredStreamingDataBuilder.build();
+            final int adaptiveFormats = filteredStreamingData.getAdaptiveFormatsCount();
+            Logger.printInfo(() -> "Spoof stream format summary: client=" + clientType
+                    + " validFormats=" + validFormats
+                    + " invalidFormats=" + invalidFormats
+                    + " videoFormats=" + videoFormats
+                    + " audioFormats=" + audioFormats);
+
             if (videoFormats == 0 || audioFormats == 0) {
                 Logger.printInfo(() -> "Spoof stream rejected: client=" + clientType
-                        + " incompleteAdaptiveTracks=true"
+                        + " incompleteUsableAdaptiveTracks=true"
                         + " videoFormats=" + videoFormats
                         + " audioFormats=" + audioFormats
-                        + " adaptiveFormats=" + adaptiveFormats);
-                handleDebugToast("Debug: Missing video/audio adaptive formats (%s)", clientType);
+                        + " validFormats=" + validFormats
+                        + " invalidFormats=" + invalidFormats);
+                handleDebugToast("Debug: Missing usable video/audio adaptive formats (%s)", clientType);
                 return null;
             }
 
+            responseBuilder.setStreamingData(filteredStreamingData);
             if (preferMultipleAvcQualities) {
-                responseBuilder.setStreamingData(preferMultipleAvcQualities(streamingData));
+                responseBuilder.setStreamingData(preferMultipleAvcQualities(filteredStreamingData));
             }
 
             Logger.printInfo(() -> "Spoof stream accepted: client=" + clientType
                     + " adaptiveFormats=" + adaptiveFormats
                     + " videoFormats=" + videoFormats
-                    + " audioFormats=" + audioFormats);
+                    + " audioFormats=" + audioFormats
+                    + " invalidFormats=" + invalidFormats);
             return responseBuilder.build().toByteArray();
 '@ 'Log successful spoof stream extraction'
 $streamingDataRequestText = Replace-ExactlyOnce $streamingDataRequestText @'
@@ -1850,10 +1916,114 @@ $safeTransportMethod = @'
 
 '@
 $streamingDataRequestText = $streamingDataRequestText.Insert($sendMethodIndex,$safeTransportMethod)
+
+$formatUrlValidationMethods = @'
+    /**
+     * Return null only when a format has a usable HTTP(S) URL, either directly
+     * or in the encoded url parameter of signatureCipher/cipher. URL contents,
+     * query strings and signatures are intentionally never logged.
+     */
+    private static String validateFormatUrl(Object format) {
+        String directUrl = readFormatString(format, "getUrl");
+        if (isValidHttpMediaUrl(directUrl)) {
+            return null;
+        }
+
+        String signatureCipher = readFormatString(format, "getSignatureCipher");
+        String legacyCipher = readFormatString(format, "getCipher");
+        String signatureUrl = extractCipherUrl(signatureCipher);
+        if (isValidHttpMediaUrl(signatureUrl)) {
+            return null;
+        }
+
+        String legacyUrl = extractCipherUrl(legacyCipher);
+        if (isValidHttpMediaUrl(legacyUrl)) {
+            return null;
+        }
+
+        if (!directUrl.isEmpty()) {
+            return "invalid_direct_url";
+        }
+        if (!signatureCipher.isEmpty() || !legacyCipher.isEmpty()) {
+            return "cipher_url_missing_or_invalid";
+        }
+        return "url_and_cipher_missing";
+    }
+
+    private static String readFormatString(Object format, String getterName) {
+        if (format == null) {
+            return "";
+        }
+        try {
+            Method getter = format.getClass().getMethod(getterName);
+            Object value = getter.invoke(format);
+            return value instanceof String ? ((String) value).trim() : "";
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private static String extractCipherUrl(String cipher) {
+        if (cipher == null || cipher.isEmpty()) {
+            return "";
+        }
+        for (String parameter : cipher.split("&")) {
+            if (parameter.startsWith("url=")) {
+                try {
+                    return URLDecoder.decode(parameter.substring(4), "UTF-8");
+                } catch (Exception ignored) {
+                    return "";
+                }
+            }
+        }
+        return "";
+    }
+
+    private static boolean isValidHttpMediaUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isEmpty() || !rawUrl.equals(rawUrl.trim())) {
+            return false;
+        }
+        for (int i = 0; i < rawUrl.length(); i++) {
+            char value = rawUrl.charAt(i);
+            if (value <= 0x20 || value == 0x7f) {
+                return false;
+            }
+        }
+        try {
+            java.net.URI parsed = new java.net.URI(rawUrl);
+            String scheme = parsed.getScheme();
+            String host = parsed.getHost();
+            return parsed.isAbsolute()
+                    && scheme != null
+                    && (scheme.equalsIgnoreCase("https") || scheme.equalsIgnoreCase("http"))
+                    && host != null
+                    && !host.isEmpty();
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+'@
+$formatHelperAnchor = @'
+    @NonNull
+    @Override
+    public String toString() {
+'@
+if (-not $streamingDataRequestText.Contains('private static String validateFormatUrl(')) {
+    $formatHelperIndex = $streamingDataRequestText.IndexOf($formatHelperAnchor,[StringComparison]::Ordinal)
+    if ($formatHelperIndex -lt 0) {
+        throw 'Could not locate StreamingDataRequest.toString() to insert URL validation helpers.'
+    }
+    $streamingDataRequestText = $streamingDataRequestText.Insert($formatHelperIndex,$formatUrlValidationMethods + [Environment]::NewLine)
+}
 Write-Utf8NoBom $streamingDataRequestPath $streamingDataRequestText
-foreach ($marker in @('Spoof stream request: client=','Spoof stream client skipped:','Spoof stream HTTP 200: client=','Spoof stream rejected: client=','Spoof stream accepted: client=','Spoof stream result: no client produced a usable response.','Spoof stream transport failure: client=','"tls_ssl"','"dns"','"tcp_connect"','"timeout"','stage=protobuf_parse','stage=stream_validation')) {
+foreach ($marker in @('Spoof stream request: client=','Spoof stream client skipped:','Spoof stream HTTP 200: client=','Spoof stream rejected: client=','Spoof stream accepted: client=','Spoof stream result: no client produced a usable response.','Spoof stream transport failure: client=','Spoof stream format rejected: index=','Spoof stream format summary:','getSignatureCipher','getCipher','getUrl','validateFormatUrl','"tls_ssl"','"dns"','"tcp_connect"','"timeout"','stage=protobuf_parse','stage=stream_validation')) {
     if (-not $streamingDataRequestText.Contains($marker)) { throw "Missing Spoof diagnostic source marker: $marker" }
 }
+Add-Report 'SPOOF_FORMAT_URL_VALIDATION_SOURCE=VERIFIED'
+Add-Report 'SPOOF_FORMAT_URL_CIPHER_FALLBACK=ENABLED'
+Add-Report 'SPOOF_FORMAT_URL_VALUES_LOGGED=False'
+Add-Report 'SPOOF_INVALID_FORMATS_REMOVED_BEFORE_STREAMING_DATA_REPLACEMENT=True'
 Add-Report "SPOOF_STREAMING_DATA_REQUEST_SOURCE=$relativeStreamingDataRequest"
 Add-Report "SPOOF_STREAMING_DATA_REQUEST_SOURCE_SHA256=$(Get-Hash $streamingDataRequestPath)"
 Add-Report 'SPOOF_STREAM_PER_CLIENT_DIAGNOSTICS=ENABLED'
