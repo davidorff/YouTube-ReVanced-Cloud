@@ -1594,6 +1594,8 @@ Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 if ($branchLabelDefinitionCount -ne 1) {
     throw "Native Player route-skip label must have exactly one definition in Lakpz.c: $branchLabel (count=$branchLabelDefinitionCount)."
 }
+Add-Report "SPOOF_NATIVE_PLAYER_SKIP_BRANCH_TARGET=$branchLabel"
+Add-Report 'SPOOF_NATIVE_PLAYER_SKIP_BRANCH_FORWARD_TARGET=VERIFIED'
 $nativeRouteCheckRegister = [int]$nativePrefetchSequenceMatch.Groups['routeCheck'].Value
 $nativeUrlRegister = [int]$nativePrefetchSequenceMatch.Groups['url'].Value
 $nativeHeadersRegister = [int]$nativePrefetchSequenceMatch.Groups['headers'].Value
