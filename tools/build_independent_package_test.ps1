@@ -1050,7 +1050,7 @@ if (-not $nativePlayerSmaliFile) {
 }
 $nativePlayerMethodHeaderMatch = [regex]::Match(
     $nativePlayerCallRows[0],
-    'METHOD=(?<method>\.method [^\r\n]+)'
+    'METHOD=(?<method>\.method .*?)(?: LINE=\d+ TEXT=|$)'
 )
 if (-not $nativePlayerMethodHeaderMatch.Success) {
     throw 'Could not recover the exact native Player method declaration from the fetchStreams call-site row.'
@@ -1140,6 +1140,8 @@ if ($p1PhysicalRegister -lt 0 -or $p1PhysicalRegister -ge $registerCount + $para
     throw "Computed native Player p1 physical register is outside the method register file: v$p1PhysicalRegister"
 }
 Add-Report "SPOOF_NATIVE_PLAYER_METHOD_HEADER=$nativePlayerMethodHeader"
+Add-Report "SPOOF_NATIVE_PLAYER_CALLSITE_ROW=$($nativePlayerCallRows[0])"
+
 Add-Report "SPOOF_NATIVE_PLAYER_METHOD_REGISTER_DECLARATION=$($registerDirective.Trim())"
 Add-Report "SPOOF_NATIVE_PLAYER_P1_PHYSICAL_REGISTER=v$p1PhysicalRegister"
 
