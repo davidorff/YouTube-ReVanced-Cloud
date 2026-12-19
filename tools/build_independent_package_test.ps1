@@ -984,6 +984,8 @@ $requiredSpoofDiagnosticMarkers = @(
     'Spoof stream fetch hook: skipped endpoint=non_player',
     'Spoof stream fetch hook: skipped endpoint=excluded_player_subroute',
     'Spoof stream fetch hook: player_endpoint=true video_id_present=true',
+    'Spoof native Player dispatch: entered',
+    'Spoof native Player dispatch: requestType=',
     'Spoof stream initplayback route: native URL preserved',
     'Spoof stream get_watch route: intercepted for Player fallback',
     'Spoof stream prefetch skipped: Player path has no id query parameter',
@@ -1081,6 +1083,20 @@ if (-not $nativePlayerMethodComplete) {
     throw "Final DEX does not contain the exact native Player method from the fetchStreams call site: $nativePlayerMethodHeader"
 }
 $nativePlayerMethodText = $nativePlayerMethodLines -join [Environment]::NewLine
+
+$nativeDispatchEntryCallCount = [regex]::Matches(
+    $nativePlayerMethodText,
+    'invoke-static\s+\{\s*\}\s*,\s*Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->logNativePlayerDispatchEntered\(\)V'
+).Count
+$nativeDispatchRouteCallCount = [regex]::Matches(
+    $nativePlayerMethodText,
+    'invoke-static\s+\{\s*v\d+\s*,\s*v\d+\s*\}\s*,\s*Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->logNativePlayerDispatchRoute\(Ljava/lang/Object;Z\)V'
+).Count
+if ($nativeDispatchEntryCallCount -ne 1 -or $nativeDispatchRouteCallCount -ne 1) {
+    throw "Native Player runtime diagnostics must have exactly one method-entry and one runtime-route callsite; entry=$nativeDispatchEntryCallCount route=$nativeDispatchRouteCallCount."
+}
+Add-Report 'SPOOF_NATIVE_PLAYER_DISPATCH_ENTRY_CALLSITE=VERIFIED'
+Add-Report 'SPOOF_NATIVE_PLAYER_RUNTIME_ROUTE_TYPE_AND_MATCH_CALLSITE=VERIFIED'
 
 # Smali p-register aliases are physical DEX registers. In particular, p1 may
 # already be v0-v15, in which case an explicit move-object/from16 is redundant
@@ -1228,7 +1244,7 @@ $nativePlayerMethodTextForControlFlow = [regex]::Replace(
     '(?m)^\s*\.line\s+\d+\s*\r?\n',
     ''
 )
-$nativePrefetchSequencePattern = '(?ms)move-object/from16\s+v(?<bridge>\d+),\s*p1\s*instance-of\s+v(?<routeCheck>\d+),\s*v\k<bridge>,\s*Larof;\s*if-eqz\s+v\k<routeCheck>,\s*(?<branchTarget>:[A-Za-z0-9_.$-]+)\s*invoke-virtual\s+\{\s*v(?<wrapper>\d+)\s*\},\s*Lakqq;->d\(\)Ljava/lang/String;\s*move-result-object\s+v(?<url>\d+)\s*invoke-virtual\s+\{\s*v\k<wrapper>\s*\},\s*Lakqq;->e\(\)Ljava/util/Map;\s*move-result-object\s+v(?<headers>\d+)\s*invoke-static\s+\{\s*v\k<url>\s*,\s*v\k<headers>\s*\},\s*Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->fetchStreams\(Ljava/lang/String;Ljava/util/Map;\)V\s*(?<skipDefinition>:[A-Za-z0-9_.$-]+)'
+$nativePrefetchSequencePattern = '(?ms)move-object/from16\s+v(?<bridge>\d+),\s*p1\s*instance-of\s+v(?<routeCheck>\d+),\s*v\k<bridge>,\s*Larof;\s*invoke-static\s+\{\s*v\k<bridge>\s*,\s*v\k<routeCheck>\s*\},\s*Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->logNativePlayerDispatchRoute\(Ljava/lang/Object;Z\)V\s*if-eqz\s+v\k<routeCheck>,\s*(?<branchTarget>:[A-Za-z0-9_.$-]+)\s*invoke-virtual\s+\{\s*v(?<wrapper>\d+)\s*\},\s*Lakqq;->d\(\)Ljava/lang/String;\s*move-result-object\s+v(?<url>\d+)\s*invoke-virtual\s+\{\s*v\k<wrapper>\s*\},\s*Lakqq;->e\(\)Ljava/util/Map;\s*move-result-object\s+v(?<headers>\d+)\s*invoke-static\s+\{\s*v\k<url>\s*,\s*v\k<headers>\s*\},\s*Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->fetchStreams\(Ljava/lang/String;Ljava/util/Map;\)V\s*(?<skipDefinition>:[A-Za-z0-9_.$-]+)'
 $nativePrefetchSequenceMatch = [regex]::Match($nativePlayerMethodTextForControlFlow,$nativePrefetchSequencePattern)
 if (-not $nativePrefetchSequenceMatch.Success) {
     throw 'Native Player prefetch final DEX lacks the no-prefetch branch target immediately following fetchStreams.'

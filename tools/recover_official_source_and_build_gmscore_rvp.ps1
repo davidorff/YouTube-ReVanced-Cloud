@@ -1255,6 +1255,17 @@ if (-not $sharedSpoofExtensionText.Contains('logStreamingDataApplied()')) {
      * Injection point.
      * Called after {@link #getStreamingData(String)}.
 '@ @'
+    public static void logNativePlayerDispatchEntered() {
+        Logger.printInfo(() -> "Spoof native Player dispatch: entered");
+    }
+
+    public static void logNativePlayerDispatchRoute(Object requestObject, boolean routeMatched) {
+        final String requestType = requestObject == null
+                ? "<null>" : requestObject.getClass().getName();
+        Logger.printInfo(() -> "Spoof native Player dispatch: requestType=" + requestType
+                + " routeMatched=" + routeMatched);
+    }
+
     public static void logStreamingDataHook() {
         Logger.printInfo(() -> "Spoof stream replacement hook: reached");
     }
@@ -2578,6 +2589,12 @@ $nativePlayerDispatchHook = @'
         // instance-of uses the 4-bit 22c format, so bridge p1 through a low
         // scratch register with move-object/from16 before type checking.
         buildInnerTubePlayerRequestDispatchMethodMatch.apply {
+            // Prove whether the native Player dispatch method itself is reached.
+            addInstruction(
+                0,
+                "invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->logNativePlayerDispatchEntered()V",
+            )
+
             val wrapperConstructorIndex = indexOfFirstInstructionOrThrow {
                 opcode == Opcode.INVOKE_DIRECT_RANGE &&
                     methodReference?.definingClass == "Lakqq;" &&
@@ -2617,6 +2634,7 @@ $nativePlayerDispatchHook = @'
                 """
                     move-object/from16 v$urlRegister, p1
                     instance-of v$routeCheckRegister, v$urlRegister, Larof;
+                    invoke-static { v$urlRegister, v$routeCheckRegister }, $EXTENSION_CLASS_DESCRIPTOR->logNativePlayerDispatchRoute(Ljava/lang/Object;Z)V
                     if-eqz v$routeCheckRegister, :spoof_native_player_prefetch_skip
                     invoke-virtual { v$wrapperRegister }, Lakqq;->d()Ljava/lang/String;
                     move-result-object v$urlRegister
@@ -2640,6 +2658,8 @@ foreach ($required in @(
     $nativePlayerDispatchHookMarker,
     'move-object/from16 v$urlRegister, p1',
     'instance-of v$routeCheckRegister, v$urlRegister, Larof;',
+    'logNativePlayerDispatchRoute(Ljava/lang/Object;Z)V',
+    'logNativePlayerDispatchEntered()V',
     'Lakqq;->d()Ljava/lang/String;',
     'Lakqq;->e()Ljava/util/Map;',
     'val headersRegister = findFreeRegister',
@@ -2657,6 +2677,7 @@ foreach ($required in @(
 Add-Report "GMSCORE_NATIVE_PLAYER_PREFETCH_HOOK=$relativeSpoofPatch"
 Add-Report "GMSCORE_NATIVE_PLAYER_PREFETCH_HOOK_SHA256=$(Get-Hash $spoofPatchPath)"
 Add-Report 'GMSCORE_NATIVE_PLAYER_PREFETCH_HOOK_SOURCE_VERIFIED=True'
+Add-Report 'GMSCORE_NATIVE_PLAYER_DISPATCH_ENTRY_AND_ROUTE_TRACE_SOURCE_VERIFIED=True'
 Add-Report 'GMSCORE_NATIVE_PLAYER_PREFETCH_REGISTER_BRIDGE=move-object/from16-before-instance-of'
 Write-Utf8NoBom $spoofPatchPath $spoofPatchText
 
@@ -3218,10 +3239,15 @@ if ($ValidateOnly) {
         throw 'ValidateOnly: versioned visionOS side-effects preference switch is incomplete.'
     }
     Add-Report 'SPOOF_VERSIONED_CLIENT_SIDE_EFFECTS_PREFERENCE_SOURCE_CHECK=PASS'
-    foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true')) {
+    foreach ($marker in @('Spoof stream fetch hook: entered','Spoof stream fetch hook: skipped endpoint=non_player','Spoof stream fetch hook: skipped endpoint=excluded_player_subroute','Spoof stream fetch hook: player_endpoint=true video_id_present=true','Spoof native Player dispatch: entered','Spoof native Player dispatch: requestType=')) {
         if (-not $validatedSharedSpoofExtensionText.Contains($marker)) { throw "ValidateOnly: runtime prefetch-hook diagnostic missing: $marker" }
     }
     Add-Report 'SPOOF_STREAM_PREFETCH_HOOK_RUNTIME_DIAGNOSTICS_SOURCE_CHECK=PASS'
+    if (-not $validatedSpoofPatchText.Contains('logNativePlayerDispatchEntered()V') -or
+        -not $validatedSpoofPatchText.Contains('logNativePlayerDispatchRoute(Ljava/lang/Object;Z)V')) {
+        throw 'ValidateOnly: native Player dispatch entry or runtime route-result callsite is missing.'
+    }
+    Add-Report 'SPOOF_NATIVE_PLAYER_DISPATCH_ENTRY_AND_ROUTE_TRACE_SOURCE_CHECK=PASS'
     if (-not $validatedSharedSpoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved') -or
         -not $validatedSharedSpoofExtensionText.Contains('return originalUrlString;') -or
         -not $validatedSharedSpoofExtensionText.Contains('Spoof stream get_watch route: intercepted for Player fallback')) {
