@@ -1179,29 +1179,32 @@ if ($instanceDestinationRegister -gt 15) {
 
 $bridgeMatch = [regex]::Match(
     $nativePlayerMethodText,
-    '(?m)^\s*move-object/from16\s+v(?<destination>\d+),\s*(?:p1|v' + $p1PhysicalRegister + ')\s*$'
+    '(?m)^\s*move-object/from16\s+v(?<destination>\d+),\s*p1\s*\r?\n\s*instance-of\s+v(?<instanceDestination>\d+),\s*v\k<destination>,\s*Larof;'
 )
 if ($bridgeMatch.Success) {
+    # Match the bridge specifically paired with this instance-of instruction.
+    # Other existing p1 moves may appear elsewhere in this large obfuscated method.
     $bridgeRegister = [int]$bridgeMatch.Groups['destination'].Value
-    if ($bridgeRegister -gt 15) {
-        throw "Lakpz.c bridge destination exceeds the 4-bit range: v$bridgeRegister."
+    $pairedInstanceDestination = [int]$bridgeMatch.Groups['instanceDestination'].Value
+    if ($bridgeRegister -gt 15 -or $pairedInstanceDestination -gt 15) {
+        throw "Lakpz.c paired move-object/from16/instance-of registers exceed 4-bit range: source=v$bridgeRegister destination=v$pairedInstanceDestination."
     }
-    if ($instanceSourceRegister -ne $bridgeRegister) {
-        throw "Lakpz.c instance-of source v$instanceSourceRegister does not match bridge destination v$bridgeRegister."
+    if ($instanceSourceRegister -ne $bridgeRegister -or $instanceDestinationRegister -ne $pairedInstanceDestination) {
+        throw "Lakpz.c paired bridge/instance-of registers mismatch: bridge=v$bridgeRegister instance=v$instanceSourceRegister result=v$instanceDestinationRegister expectedResult=v$pairedInstanceDestination."
     }
     $bridgeInstructionIndex = $nativePlayerMethodText.IndexOf($bridgeMatch.Value,[StringComparison]::Ordinal)
     $instanceInstructionIndex = $nativePlayerMethodText.IndexOf($instanceMatch.Value,[StringComparison]::Ordinal)
     if ($bridgeInstructionIndex -lt 0 -or $instanceInstructionIndex -le $bridgeInstructionIndex) {
-        throw 'Lakpz.c does not bridge p1 before the instance-of instruction.'
+        throw 'Lakpz.c does not bridge p1 immediately before the paired instance-of instruction.'
     }
     Add-Report "SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_SOURCE=v$bridgeRegister"
     Add-Report 'SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_MODE=EXPLICIT_MOVE_OBJECT_FROM16'
 } elseif ($p1PhysicalRegister -le 15 -and $instanceSourceRegister -eq $p1PhysicalRegister) {
-    # p1 is already a legal 4-bit operand; do not require a redundant self-copy.
+    # p1 is already a legal 4-bit operand; no redundant copy is required.
     Add-Report "SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_SOURCE=v$p1PhysicalRegister"
     Add-Report 'SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_MODE=DIRECT_LOW_PARAMETER_REGISTER'
 } else {
-    throw "Lakpz.c instance-of source v$instanceSourceRegister is neither a verified low-register p1 (v$p1PhysicalRegister) nor an explicit move-object/from16 bridge."
+    throw "Lakpz.c instance-of source v$instanceSourceRegister is neither a verified low-register p1 (v$p1PhysicalRegister) nor an immediately paired move-object/from16 bridge."
 }
 $branchPattern = 'if-eqz\s+v' + $instanceDestinationRegister + ',\s*:'
 if (-not [regex]::IsMatch($nativePlayerMethodText,$branchPattern)) {
