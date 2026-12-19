@@ -16,10 +16,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Set up Temurin JDK 17
-        uses: actions/setup-java@ddc99a6e2e8f4d59d2a4e9a8183f6c1ef7a1cfe9
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: '17'
+          architecture: x64
 
       - name: Download and decode the exact Run 197 APK
         shell: pwsh
