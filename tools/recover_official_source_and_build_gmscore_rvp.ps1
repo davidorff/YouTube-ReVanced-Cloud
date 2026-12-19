@@ -2389,6 +2389,14 @@ if (-not $spoofPatchText.Contains('val uriBuilderMethod = runCatching { buildPla
 
 $registerRangeImport = 'import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.VariableRegisterInstruction'
+$nativePlayerLabelImports = @'
+import app.revanced.patcher.extensions.ExternalLabel
+import app.revanced.patcher.extensions.addInstructionsWithLabels
+'@
+if (-not $spoofPatchText.Contains('import app.revanced.patcher.extensions.ExternalLabel') -or
+    -not $spoofPatchText.Contains('import app.revanced.patcher.extensions.addInstructionsWithLabels')) {
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $registerRangeImport ($registerRangeImport + [Environment]::NewLine + $nativePlayerLabelImports) 'ExternalLabel and addInstructionsWithLabels imports'
+}
 if (-not $spoofPatchText.Contains($registerRangeImport)) {
     $referenceImport = 'import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction'
     $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $referenceImport ($referenceImport + [Environment]::NewLine + $registerRangeImport) 'RegisterRangeInstruction import for native Player request hook'
@@ -2411,14 +2419,15 @@ $nativePlayerDispatchHook = @'
                 throw IllegalStateException("Lakqq request wrapper constructor register range is invalid.")
             }
             val wrapperRegister = wrapperConstructor.getStartRegister()
-            val routeCheckRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister)
-            val urlRegister = findFreeRegister(wrapperConstructorIndex + 1, wrapperRegister, routeCheckRegister)
-            // Keep route-check, URL and headers in separate registers.
-            // The skip target must be a unique forward label within this injected
-            // block; reusing an upstream label can branch back into the method
-            // prologue with v2 holding an integer instead of its LaoZc object.
+            val wrapperCallInsertionIndex = wrapperConstructorIndex + 1
+            // Bind the route-skip edge to the real original instruction after this
+            // insertion. Do not rely on a locally parsed label: on YouTube 21.39.525
+            // that label resolved to an upstream :cond_0 in Runs 196/197.
+            val continuationInstruction = getInstruction(wrapperCallInsertionIndex)
+            val routeCheckRegister = findFreeRegister(wrapperCallInsertionIndex, wrapperRegister)
+            val urlRegister = findFreeRegister(wrapperCallInsertionIndex, wrapperRegister, routeCheckRegister)
             val headersRegister = findFreeRegister(
-                wrapperConstructorIndex + 1,
+                wrapperCallInsertionIndex,
                 wrapperRegister,
                 routeCheckRegister,
                 urlRegister,
@@ -2433,19 +2442,19 @@ $nativePlayerDispatchHook = @'
                 )
             }
 
-            addInstructions(
-                wrapperConstructorIndex + 1,
+            addInstructionsWithLabels(
+                wrapperCallInsertionIndex,
                 """
                     move-object/from16 v$urlRegister, p1
                     instance-of v$routeCheckRegister, v$urlRegister, Larof;
-                    if-eqz v$routeCheckRegister, :revanced_native_player_prefetch_skip_20261219
+                    if-eqz v$routeCheckRegister, :spoof_native_player_prefetch_skip
                     invoke-virtual { v$wrapperRegister }, Lakqq;->d()Ljava/lang/String;
                     move-result-object v$urlRegister
                     invoke-virtual { v$wrapperRegister }, Lakqq;->e()Ljava/util/Map;
                     move-result-object v$headersRegister
                     invoke-static { v$urlRegister, v$headersRegister }, $EXTENSION_CLASS_DESCRIPTOR->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V
-                    :revanced_native_player_prefetch_skip_20261219
                 """,
+                ExternalLabel("spoof_native_player_prefetch_skip", continuationInstruction),
             )
         }
 '@
@@ -2465,8 +2474,10 @@ foreach ($required in @(
     'Lakqq;->e()Ljava/util/Map;',
     'val headersRegister = findFreeRegister',
     'move-result-object v$headersRegister',
-    'if-eqz v$routeCheckRegister, :revanced_native_player_prefetch_skip_20261219',
-    ':revanced_native_player_prefetch_skip_20261219',
+    'val continuationInstruction = getInstruction(wrapperCallInsertionIndex)',
+    'addInstructionsWithLabels(',
+    'if-eqz v$routeCheckRegister, :spoof_native_player_prefetch_skip',
+    'ExternalLabel("spoof_native_player_prefetch_skip", continuationInstruction)',
     'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V'
 )) {
     if (-not $spoofPatchText.Contains($required)) {
