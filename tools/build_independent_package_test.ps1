@@ -1219,7 +1219,8 @@ Add-Report "SPOOF_NATIVE_PLAYER_INSTANCE_OF_DESTINATION=v$instanceDestinationReg
 $nativePrefetchSequencePattern = '(?ms)move-object/from16\s+v(?<bridge>\d+),\s*p1\s*instance-of\s+v(?<routeCheck>\d+),\s*v\k<bridge>,\s*Larof;\s*if-eqz\s+v\k<routeCheck>,\s*(?<branchTarget>:[A-Za-z0-9_.$-]+)\s*invoke-virtual\s+\{\s*v(?<wrapper>\d+)\s*\},\s*Lakqq;->d\(\)Ljava/lang/String;\s*move-result-object\s+v(?<url>\d+)\s*invoke-virtual\s+\{\s*v\k<wrapper>\s*\},\s*Lakqq;->e\(\)Ljava/util/Map;\s*move-result-object\s+v(?<headers>\d+)\s*invoke-static\s+\{\s*v\k<url>\s*,\s*v\k<headers>\s*\},\s*Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->fetchStreams\(Ljava/lang/String;Ljava/util/Map;\)V\s*(?<skipDefinition>:[A-Za-z0-9_.$-]+)'
 # Ignore debug line directives when checking final DEX instruction adjacency.
 $nativePlayerMethodTextForControlFlow = [regex]::Replace($nativePlayerMethodText,'(?m)^\s*\.line\s+\d+\s*\r?\n','')
-$nativePrefetchSequenceMatch = [regex]::Match($nativePlayerMethodTextForControlFlow,$nativePrefetchSequencePattern)if (-not $nativePrefetchSequenceMatch.Success) {
+$nativePrefetchSequenceMatch = [regex]::Match($nativePlayerMethodTextForControlFlow,$nativePrefetchSequencePattern)
+if (-not $nativePrefetchSequenceMatch.Success) {
     throw 'Native Player prefetch final DEX lacks a route-check branch target immediately following fetchStreams.'
 }
 $branchLabel = $nativePrefetchSequenceMatch.Groups['branchTarget'].Value
