@@ -1048,11 +1048,19 @@ foreach ($smaliFile in $allUpdateSmaliFiles) {
 if (-not $nativePlayerSmaliFile) {
     throw 'Final DEX does not contain the expected Lakpz native Player dispatch class.'
 }
+$nativePlayerMethodHeaderMatch = [regex]::Match(
+    $nativePlayerCallRows[0],
+    'METHOD=(?<method>\.method [^\r\n]+)'
+)
+if (-not $nativePlayerMethodHeaderMatch.Success) {
+    throw 'Could not recover the exact native Player method declaration from the fetchStreams call-site row.'
+}
+$nativePlayerMethodHeader = $nativePlayerMethodHeaderMatch.Groups['method'].Value
 $nativePlayerMethodLines = [System.Collections.Generic.List[string]]::new()
 $inNativePlayerMethod = $false
 $nativePlayerMethodComplete = $false
 foreach ($decodedLine in [IO.File]::ReadAllLines($nativePlayerSmaliFile.FullName)) {
-    if (-not $inNativePlayerMethod -and $decodedLine.Trim().StartsWith('.method final c(')) {
+    if (-not $inNativePlayerMethod -and $decodedLine.Trim() -ceq $nativePlayerMethodHeader) {
         $inNativePlayerMethod = $true
     }
     if ($inNativePlayerMethod) {
@@ -1064,13 +1072,78 @@ foreach ($decodedLine in [IO.File]::ReadAllLines($nativePlayerSmaliFile.FullName
     }
 }
 if (-not $nativePlayerMethodComplete) {
-    throw 'Final DEX does not contain a complete Lakpz.c native Player dispatch method.'
+    throw "Final DEX does not contain the exact native Player method from the fetchStreams call site: $nativePlayerMethodHeader"
 }
 $nativePlayerMethodText = $nativePlayerMethodLines -join [Environment]::NewLine
 
-# Emit only the injected instruction neighborhood around the native Player fetch
-# call. This distinguishes the bridge inserted for this hook from any pre-existing
-# move-object/from16 instructions elsewhere in Lakpz.c.
+# Smali p-register aliases are physical DEX registers. In particular, p1 may
+# already be v0-v15, in which case an explicit move-object/from16 is redundant
+# and can be removed as a self-move by the assembler/disassembler.
+$methodParameterMatch = [regex]::Match($nativePlayerMethodHeader,'\((?<parameters>[^)]*)\)')
+if (-not $methodParameterMatch.Success) {
+    throw "Could not parse parameters from native Player method: $nativePlayerMethodHeader"
+}
+$parameterDescriptor = $methodParameterMatch.Groups['parameters'].Value
+$parameterWordCount = 0
+for ($descriptorIndex = 0; $descriptorIndex -lt $parameterDescriptor.Length;) {
+    $descriptorChar = [string]$parameterDescriptor[$descriptorIndex]
+    if ($descriptorChar -eq '[') {
+        while ($descriptorIndex -lt $parameterDescriptor.Length -and $parameterDescriptor[$descriptorIndex] -eq '[') {
+            $descriptorIndex++
+        }
+        if ($descriptorIndex -ge $parameterDescriptor.Length) {
+            throw 'Malformed array parameter descriptor in native Player method.'
+        }
+        if ($parameterDescriptor[$descriptorIndex] -eq 'L') {
+            $objectEnd = $parameterDescriptor.IndexOf(';',$descriptorIndex)
+            if ($objectEnd -lt 0) { throw 'Malformed object array parameter descriptor in native Player method.' }
+            $descriptorIndex = $objectEnd + 1
+        } else {
+            $descriptorIndex++
+        }
+        $parameterWordCount++
+        continue
+    }
+    if ($descriptorChar -eq 'L') {
+        $objectEnd = $parameterDescriptor.IndexOf(';',$descriptorIndex)
+        if ($objectEnd -lt 0) { throw 'Malformed object parameter descriptor in native Player method.' }
+        $descriptorIndex = $objectEnd + 1
+        $parameterWordCount++
+        continue
+    }
+    if ($descriptorChar -eq 'J' -or $descriptorChar -eq 'D') {
+        $parameterWordCount += 2
+    } else {
+        $parameterWordCount++
+    }
+    $descriptorIndex++
+}
+$isStaticNativePlayerMethod = $nativePlayerMethodHeader -match '\bstatic\b'
+if ($isStaticNativePlayerMethod) {
+    $parameterRegisterCount = $parameterWordCount
+} else {
+    $parameterRegisterCount = $parameterWordCount + 1
+}
+$registerDirective = $nativePlayerMethodLines | Where-Object { $_.Trim() -match '^\.((locals)|(registers))\s+\d+$' } | Select-Object -First 1
+if (-not $registerDirective) {
+    throw "Native Player method has no .locals/.registers declaration: $nativePlayerMethodHeader"
+}
+$registerDirectiveMatch = [regex]::Match($registerDirective.Trim(), '^\.(?<kind>locals|registers)\s+(?<count>\d+)$')
+$registerCount = [int]$registerDirectiveMatch.Groups['count'].Value
+if ($registerDirectiveMatch.Groups['kind'].Value -eq 'locals') {
+    # p0 is the receiver (or first static parameter); p1 is the next register.
+    $p1PhysicalRegister = $registerCount + 1
+} else {
+    $p1PhysicalRegister = $registerCount - $parameterRegisterCount + 1
+}
+if ($p1PhysicalRegister -lt 0 -or $p1PhysicalRegister -ge $registerCount + $parameterRegisterCount) {
+    throw "Computed native Player p1 physical register is outside the method register file: v$p1PhysicalRegister"
+}
+Add-Report "SPOOF_NATIVE_PLAYER_METHOD_HEADER=$nativePlayerMethodHeader"
+Add-Report "SPOOF_NATIVE_PLAYER_METHOD_REGISTER_DECLARATION=$($registerDirective.Trim())"
+Add-Report "SPOOF_NATIVE_PLAYER_P1_PHYSICAL_REGISTER=v$p1PhysicalRegister"
+
+# Keep a compact diagnostic window around the actual native call site.
 $nativePlayerFetchCallLineIndex = -1
 for ($nativeLineIndex = 0; $nativeLineIndex -lt $nativePlayerMethodLines.Count; $nativeLineIndex++) {
     if ($nativePlayerMethodLines[$nativeLineIndex].Contains($fetchStreamsCallNeedle)) {
@@ -1079,45 +1152,59 @@ for ($nativeLineIndex = 0; $nativeLineIndex -lt $nativePlayerMethodLines.Count; 
     }
 }
 if ($nativePlayerFetchCallLineIndex -lt 0) {
-    throw 'Could not locate the native Player fetchStreams instruction inside Lakpz.c.'
+    throw 'Could not locate the native Player fetchStreams instruction inside the exact call-site method.'
 }
-$nativePlayerContextStart = [Math]::Max(0,$nativePlayerFetchCallLineIndex - 12)
+$nativePlayerContextStart = [Math]::Max(0,$nativePlayerFetchCallLineIndex - 16)
 for ($nativeLineIndex = $nativePlayerContextStart; $nativeLineIndex -le $nativePlayerFetchCallLineIndex; $nativeLineIndex++) {
     $contextLine = $nativePlayerMethodLines[$nativeLineIndex].Trim()
-    if ($contextLine -match '^(move-object/from16|instance-of|if-eqz|invoke-virtual|move-result-object|invoke-static)') {
+    if ($contextLine -match '^(move-object/from16|move-object/16|instance-of|if-eqz|invoke-virtual|move-result-object|invoke-static)') {
         Add-Report "SPOOF_NATIVE_PLAYER_INSTRUCTION_CONTEXT=$contextLine"
     }
 }
-$nativePlayerInjectionContext = ($nativePlayerMethodLines.GetRange(
-    $nativePlayerContextStart,
-    $nativePlayerFetchCallLineIndex - $nativePlayerContextStart + 1
-)) -join [Environment]::NewLine
 
-if ([regex]::IsMatch($nativePlayerMethodText,'instance-of\s+v\d+,\s*p1,\s*Larof;')) {
-    throw 'Unsafe high-parameter-register instance-of instruction remains in Lakpz.c.'
-}
-$bridgeMatch = [regex]::Match($nativePlayerMethodText,'move-object/from16\s+v(\d+),\s*p1')
-if (-not $bridgeMatch.Success) {
-    throw 'Lakpz.c is missing the required move-object/from16 bridge from p1 into a local register.'
-}
-$bridgeRegister = [int]$bridgeMatch.Groups[1].Value
 $instanceMatch = [regex]::Match(
     $nativePlayerMethodText,
-    'instance-of\s+v(\d+),\s*v' + $bridgeRegister + ',\s*Larof;'
+    'instance-of\s+v(?<destination>\d+),\s*v(?<source>\d+),\s*Larof;'
 )
 if (-not $instanceMatch.Success) {
-    throw 'Lakpz.c does not run instance-of against the bridged low local register.'
+    throw 'Lakpz native Player method is missing the low-register instance-of Larof route check.'
 }
-$instanceDestinationRegister = [int]$instanceMatch.Groups[1].Value
-if ($bridgeRegister -gt 15 -or $instanceDestinationRegister -gt 15) {
-    throw "Lakpz.c instance-of registers exceed the 4-bit range: source=v$bridgeRegister destination=v$instanceDestinationRegister."
+$instanceDestinationRegister = [int]$instanceMatch.Groups['destination'].Value
+$instanceSourceRegister = [int]$instanceMatch.Groups['source'].Value
+if ($instanceDestinationRegister -gt 15) {
+    throw "Lakpz.c instance-of destination exceeds the 4-bit range: v$instanceDestinationRegister."
 }
-$bridgeInstructionIndex = $nativePlayerMethodText.IndexOf($bridgeMatch.Value,[StringComparison]::Ordinal)
-$instanceInstructionIndex = $nativePlayerMethodText.IndexOf($instanceMatch.Value,[StringComparison]::Ordinal)
-if ($bridgeInstructionIndex -lt 0 -or $instanceInstructionIndex -le $bridgeInstructionIndex) {
-    throw 'Lakpz.c does not bridge p1 before the instance-of instruction.'
+
+$bridgeMatch = [regex]::Match(
+    $nativePlayerMethodText,
+    '(?m)^\s*move-object/from16\s+v(?<destination>\d+),\s*(?:p1|v' + $p1PhysicalRegister + ')\s*$'
+)
+if ($bridgeMatch.Success) {
+    $bridgeRegister = [int]$bridgeMatch.Groups['destination'].Value
+    if ($bridgeRegister -gt 15) {
+        throw "Lakpz.c bridge destination exceeds the 4-bit range: v$bridgeRegister."
+    }
+    if ($instanceSourceRegister -ne $bridgeRegister) {
+        throw "Lakpz.c instance-of source v$instanceSourceRegister does not match bridge destination v$bridgeRegister."
+    }
+    $bridgeInstructionIndex = $nativePlayerMethodText.IndexOf($bridgeMatch.Value,[StringComparison]::Ordinal)
+    $instanceInstructionIndex = $nativePlayerMethodText.IndexOf($instanceMatch.Value,[StringComparison]::Ordinal)
+    if ($bridgeInstructionIndex -lt 0 -or $instanceInstructionIndex -le $bridgeInstructionIndex) {
+        throw 'Lakpz.c does not bridge p1 before the instance-of instruction.'
+    }
+    Add-Report "SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_SOURCE=v$bridgeRegister"
+    Add-Report 'SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_MODE=EXPLICIT_MOVE_OBJECT_FROM16'
+} elseif ($p1PhysicalRegister -le 15 -and $instanceSourceRegister -eq $p1PhysicalRegister) {
+    # p1 is already a legal 4-bit operand; do not require a redundant self-copy.
+    Add-Report "SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_SOURCE=v$p1PhysicalRegister"
+    Add-Report 'SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_MODE=DIRECT_LOW_PARAMETER_REGISTER'
+} else {
+    throw "Lakpz.c instance-of source v$instanceSourceRegister is neither a verified low-register p1 (v$p1PhysicalRegister) nor an explicit move-object/from16 bridge."
 }
-Add-Report "SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_SOURCE=v$bridgeRegister"
+$branchPattern = 'if-eqz\s+v' + $instanceDestinationRegister + ',\s*:'
+if (-not [regex]::IsMatch($nativePlayerMethodText,$branchPattern)) {
+    throw "Lakpz.c instance-of result v$instanceDestinationRegister is not used by the route-skip branch."
+}
 Add-Report "SPOOF_NATIVE_PLAYER_INSTANCE_OF_DESTINATION=v$instanceDestinationRegister"
 Add-Report 'SPOOF_NATIVE_PLAYER_REGISTER_BRIDGE_DEX=VERIFIED'
 Add-Report "SPOOF_FETCH_STREAMS_FINAL_DEX_CALLSITE_COUNT=$fetchStreamsCallCount"
