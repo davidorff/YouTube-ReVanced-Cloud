@@ -2399,7 +2399,7 @@ if (-not $spoofPatchText.Contains($externalLabelImport)) {
 }
 $addInstructionsWithLabelsImport = 'import app.revanced.patcher.extensions.addInstructionsWithLabels'
 if (-not $spoofPatchText.Contains($addInstructionsWithLabelsImport)) {
-    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $registerRangeImport ($registerRangeImport + [Environment]::NewLine + $externalLabelImport + [Environment]::NewLine + $addInstructionsWithLabelsImport) 'addInstructionsWithLabels import for native Player route-skip branch'
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $externalLabelImport ($externalLabelImport + [Environment]::NewLine + $addInstructionsWithLabelsImport) 'addInstructionsWithLabels import for native Player route-skip branch'
 }
 
 $nativePlayerDispatchHook = @'
