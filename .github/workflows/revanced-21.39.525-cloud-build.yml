@@ -446,7 +446,7 @@ jobs:
           $versionMatch = [regex]::Match($packageReportText,'(?m)^UPDATE_CANDIDATE_VERSION_CODE=(\d+)\s*$')
           if (!$versionMatch.Success) { throw "The package report has no verified update-candidate versionCode." }
           $updateVersionCode = $versionMatch.Groups[1].Value
-          if ([int]$updateVersionCode -lt 1561299964) { throw "Release versionCode is below the required in-place update floor: $updateVersionCode" }
+          if ([int]$updateVersionCode -lt 1561299965) { throw "Release versionCode is below the required in-place update floor: $updateVersionCode" }
           $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($sumPath)
           $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
           $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
