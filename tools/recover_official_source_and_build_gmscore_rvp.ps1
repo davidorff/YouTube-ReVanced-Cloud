@@ -2389,17 +2389,17 @@ if (-not $spoofPatchText.Contains('val uriBuilderMethod = runCatching { buildPla
 
 $registerRangeImport = 'import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.VariableRegisterInstruction'
-$nativePlayerLabelImports = @'
-import app.revanced.patcher.extensions.ExternalLabel
-import app.revanced.patcher.extensions.addInstructionsWithLabels
-'@
-if (-not $spoofPatchText.Contains('import app.revanced.patcher.extensions.ExternalLabel') -or
-    -not $spoofPatchText.Contains('import app.revanced.patcher.extensions.addInstructionsWithLabels')) {
-    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $registerRangeImport ($registerRangeImport + [Environment]::NewLine + $nativePlayerLabelImports) 'ExternalLabel and addInstructionsWithLabels imports'
-}
 if (-not $spoofPatchText.Contains($registerRangeImport)) {
     $referenceImport = 'import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction'
     $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $referenceImport ($referenceImport + [Environment]::NewLine + $registerRangeImport) 'RegisterRangeInstruction import for native Player request hook'
+}
+$externalLabelImport = 'import app.revanced.patcher.extensions.ExternalLabel'
+if (-not $spoofPatchText.Contains($externalLabelImport)) {
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $registerRangeImport ($registerRangeImport + [Environment]::NewLine + $externalLabelImport) 'ExternalLabel import for native Player route-skip branch'
+}
+$addInstructionsWithLabelsImport = 'import app.revanced.patcher.extensions.addInstructionsWithLabels'
+if (-not $spoofPatchText.Contains($addInstructionsWithLabelsImport)) {
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $registerRangeImport ($registerRangeImport + [Environment]::NewLine + $externalLabelImport + [Environment]::NewLine + $addInstructionsWithLabelsImport) 'addInstructionsWithLabels import for native Player route-skip branch'
 }
 
 $nativePlayerDispatchHook = @'
