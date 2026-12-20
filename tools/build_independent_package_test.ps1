@@ -337,6 +337,7 @@ foreach ($patchName in @('Vertical video swipe','Swipe controls','GmsCore suppor
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
     }
 Add-Report "UPDATE_CANDIDATE_APK=$updateApk"
+Add-Report "UPDATE_CANDIDATE_VERSION_CODE=$UpdateVersionCode"
 $updateBadging = Invoke-Captured 'VERIFY UPDATE CANDIDATE PACKAGE AND VERSION' $aapt @('dump','badging',$updateApk)
 if ($updateBadging.ExitCode -ne 0 -or $updateBadging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$UpdateVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
     throw "Update candidate package/version metadata mismatch. Expected $ExpectedPackage/$UpdateVersionCode/$ExpectedVersionName"
