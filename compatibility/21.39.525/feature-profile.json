@@ -441,7 +441,7 @@
         "20.40.45"
       ],
       "target_action": "Port the target ExperimentFlagUtil instance-method fingerprints and invoke-virtual hooks; then independently apply to the exact 21.39.525 stock APK. Include only after explicit patch success and final DEX/settings-resource verification.",
-      "target_port_status": "INSTANCE_METHOD_SOURCE_PORT_ADDED_TO_BUILD; RVP_AND_FINAL_APK_VERIFICATION_PENDING",
+      "target_port_status": "RUN221_RVP_PASSED_PATCH_MATCHER_MISSED_INSTANCE_ACCESSOR; OWNER_BOUNDED_FINGERPRINT_AND_RESOURCE_CHECK_REVISED",
       "target_dex_evidence": {
         "actions_run_id": "49353583127",
         "marker_owner": "Lxig;",

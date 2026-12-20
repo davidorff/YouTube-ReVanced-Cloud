@@ -422,6 +422,8 @@ if ($nativePlayerSmaliFiles.Count -gt 0 -and
 }
 Add-Report 'FINAL_DEX_OFFICIAL_SPOOF_URI_BUILDER_HOOK=VERIFIED'
 Add-Report 'FINAL_DEX_NATIVE_PLAYER_PREFETCH_HOOK=ABSENT'
+$debuggingResourceFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.xml' -File -Recurse)
+$debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
 $debugHelperNames = @(
     'patch_getBooleanFeatureFlag',
     'patch_getDoubleFeatureFlag',
@@ -447,7 +449,7 @@ foreach ($resourceMarker in @(
     'revanced_debug_logs_clear_buffer',
     'revanced_debug_feature_flags_manager'
 )) {
-    if (-not $updateSmaliText.Contains($resourceMarker)) {
+    if (-not $debuggingResourceText.Contains($resourceMarker) -and -not $updateSmaliText.Contains($resourceMarker)) {
         throw "Final update is missing Enable debugging settings resource: $resourceMarker"
     }
     Add-Report "FINAL_DEBUGGING_RESOURCE_VERIFIED=$resourceMarker"

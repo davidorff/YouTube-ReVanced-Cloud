@@ -350,79 +350,68 @@ import app.revanced.patcher.gettingFirstImmutableMethodDeclaratively
 import app.revanced.patcher.firstMethodDeclaratively
 import app.revanced.patcher.accessFlags
 import app.revanced.patcher.custom
+import app.revanced.patcher.definingClass
 import app.revanced.patcher.parameterTypes
 import app.revanced.patcher.patch.BytecodePatchContext
 import app.revanced.patcher.returnType
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.ClassDef
 
-// YouTube 21.39.525 ExperimentFlagUtil is the unique public-final instance
-// owner whose boolean accessor has descriptor w(JZ)Z. The class also owns
-// m(JD)D, o(JJ)J and u(JLjava/lang/String;)Ljava/lang/String;.
+// Exact YouTube 21.39.525 ExperimentFlagUtil owner and its four public-final
+// instance accessors, verified from the pinned stock DEX probe Run #12.
 internal val BytecodePatchContext.experimentalFeatureFlagUtilMethod by gettingFirstImmutableMethodDeclaratively(
-    "Unable to locate the 21.39.525 instance ExperimentFlagUtil boolean accessor."
+    "Unable to locate the 21.39.525 instance ExperimentFlagUtil boolean accessor in Lxig;."
 ) {
+    definingClass("Lxig;")
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
     returnType("Z")
     parameterTypes("J", "Z")
-    custom {
-        AccessFlags.PUBLIC.isSet(accessFlags) &&
-            AccessFlags.FINAL.isSet(accessFlags) &&
-            !AccessFlags.STATIC.isSet(accessFlags)
-    }
+    custom { !AccessFlags.STATIC.isSet(accessFlags) }
 }
 
 internal val ClassDef.experimentalBooleanFeatureFlagMethodMatch by ClassDefComposing.composingFirstMethod {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
     returnType("Z")
     parameterTypes("J", "Z")
-    custom {
-        AccessFlags.PUBLIC.isSet(accessFlags) &&
-            AccessFlags.FINAL.isSet(accessFlags) &&
-            !AccessFlags.STATIC.isSet(accessFlags)
-    }
+    custom { !AccessFlags.STATIC.isSet(accessFlags) }
 }
 
 context(_: BytecodePatchContext)
 internal fun ClassDef.getExperimentalDoubleFeatureFlagMethod() = firstMethodDeclaratively {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
     returnType("D")
     parameterTypes("J", "D")
-    custom {
-        AccessFlags.PUBLIC.isSet(accessFlags) &&
-            AccessFlags.FINAL.isSet(accessFlags) &&
-            !AccessFlags.STATIC.isSet(accessFlags)
-    }
+    custom { !AccessFlags.STATIC.isSet(accessFlags) }
 }
 
 context(_: BytecodePatchContext)
 internal fun ClassDef.getExperimentalLongFeatureFlagMethod() = firstMethodDeclaratively {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
     returnType("J")
     parameterTypes("J", "J")
-    custom {
-        AccessFlags.PUBLIC.isSet(accessFlags) &&
-            AccessFlags.FINAL.isSet(accessFlags) &&
-            !AccessFlags.STATIC.isSet(accessFlags)
-    }
+    custom { !AccessFlags.STATIC.isSet(accessFlags) }
 }
 
 context(_: BytecodePatchContext)
 internal fun ClassDef.getExperimentalStringFeatureFlagMethod() = firstMethodDeclaratively {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
     returnType("Ljava/lang/String;")
     parameterTypes("J", "Ljava/lang/String;")
-    custom {
-        AccessFlags.PUBLIC.isSet(accessFlags) &&
-            AccessFlags.FINAL.isSet(accessFlags) &&
-            !AccessFlags.STATIC.isSet(accessFlags)
-    }
+    custom { !AccessFlags.STATIC.isSet(accessFlags) }
 }
-'@
+'@@
 Write-Utf8NoBom $debugFingerprintsPath $debugFingerprintsText
+$debugOwnerBound = $debugFingerprintsText.Contains('definingClass("Lxig;")')
 $debugHasBoolean = $debugFingerprintsText.Contains('parameterTypes("J", "Z")')
 $debugHasDouble = $debugFingerprintsText.Contains('parameterTypes("J", "D")')
 $debugHasLong = $debugFingerprintsText.Contains('parameterTypes("J", "J")')
 $debugHasString = $debugFingerprintsText.Contains('parameterTypes("J", "Ljava/lang/String;")')
+$debugPublicFinalChecks = ([regex]::Matches($debugFingerprintsText,'accessFlags\(AccessFlags\.PUBLIC, AccessFlags\.FINAL\)')).Count
 $debugNonStaticChecks = ([regex]::Matches($debugFingerprintsText,'!AccessFlags\.STATIC\.isSet\(accessFlags\)')).Count
-Add-Report "ENABLE_DEBUGGING_FINGERPRINT_CHECKS boolean=$debugHasBoolean double=$debugHasDouble long=$debugHasLong string=$debugHasString non_static_checks=$debugNonStaticChecks expected=5"
-if (-not $debugHasBoolean -or -not $debugHasDouble -or -not $debugHasLong -or
-    -not $debugHasString -or $debugNonStaticChecks -ne 5) {
+Add-Report "ENABLE_DEBUGGING_FINGERPRINT_CHECKS owner_Lxig=$debugOwnerBound boolean=$debugHasBoolean double=$debugHasDouble long=$debugHasLong string=$debugHasString public_final_checks=$debugPublicFinalChecks non_static_checks=$debugNonStaticChecks expected=5"
+if (-not $debugOwnerBound -or -not $debugHasBoolean -or -not $debugHasDouble -or
+    -not $debugHasLong -or -not $debugHasString -or $debugPublicFinalChecks -ne 5 -or
+    $debugNonStaticChecks -ne 5) {
     throw 'Enable debugging instance fingerprints failed source verification.'
 }
 Add-Report "ENABLE_DEBUGGING_INSTANCE_FINGERPRINTS=$relativeDebugFingerprints"
