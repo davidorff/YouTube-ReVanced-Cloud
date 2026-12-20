@@ -420,9 +420,9 @@ $debugHasDouble = $debugFingerprintsText.Contains('parameterTypes("J", "D")')
 $debugHasLong = $debugFingerprintsText.Contains('parameterTypes("J", "J")')
 $debugHasString = $debugFingerprintsText.Contains('parameterTypes("J", "Ljava/lang/String;")')
 $debugNonStaticChecks = ([regex]::Matches($debugFingerprintsText,'!AccessFlags\.STATIC\.isSet\(accessFlags\)')).Count
-Add-Report "ENABLE_DEBUGGING_FINGERPRINT_CHECKS boolean=$debugHasBoolean double=$debugHasDouble long=$debugHasLong string=$debugHasString non_static_checks=$debugNonStaticChecks"
+Add-Report "ENABLE_DEBUGGING_FINGERPRINT_CHECKS boolean=$debugHasBoolean double=$debugHasDouble long=$debugHasLong string=$debugHasString non_static_checks=$debugNonStaticChecks expected=5"
 if (-not $debugHasBoolean -or -not $debugHasDouble -or -not $debugHasLong -or
-    -not $debugHasString -or $debugNonStaticChecks -ne 4) {
+    -not $debugHasString -or $debugNonStaticChecks -ne 5) {
     throw 'Enable debugging instance fingerprints failed source verification.'
 }
 Add-Report "ENABLE_DEBUGGING_INSTANCE_FINGERPRINTS=$relativeDebugFingerprints"
