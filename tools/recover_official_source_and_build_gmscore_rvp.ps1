@@ -415,10 +415,14 @@ internal fun ClassDef.getExperimentalStringFeatureFlagMethod() = firstMethodDecl
 }
 '@
 Write-Utf8NoBom $debugFingerprintsPath $debugFingerprintsText
-if ($debugFingerprintsText -notmatch 'parameterTypes\("J", "Z"\)' -or
-    $debugFingerprintsText -notmatch 'parameterTypes\("J", "D"\)' -or
-    $debugFingerprintsText -notmatch 'parameterTypes\("J", "Ljava/lang/String;"\)' -or
-    $debugFingerprintsText -match 'AccessFlags\.STATIC\.isSet\(accessFlags\)') {
+$debugHasBoolean = $debugFingerprintsText.Contains('parameterTypes("J", "Z")')
+$debugHasDouble = $debugFingerprintsText.Contains('parameterTypes("J", "D")')
+$debugHasLong = $debugFingerprintsText.Contains('parameterTypes("J", "J")')
+$debugHasString = $debugFingerprintsText.Contains('parameterTypes("J", "Ljava/lang/String;")')
+$debugNonStaticChecks = ([regex]::Matches($debugFingerprintsText,'!AccessFlags\.STATIC\.isSet\(accessFlags\)')).Count
+Add-Report "ENABLE_DEBUGGING_FINGERPRINT_CHECKS boolean=$debugHasBoolean double=$debugHasDouble long=$debugHasLong string=$debugHasString non_static_checks=$debugNonStaticChecks"
+if (-not $debugHasBoolean -or -not $debugHasDouble -or -not $debugHasLong -or
+    -not $debugHasString -or $debugNonStaticChecks -ne 4) {
     throw 'Enable debugging instance fingerprints failed source verification.'
 }
 Add-Report "ENABLE_DEBUGGING_INSTANCE_FINGERPRINTS=$relativeDebugFingerprints"
