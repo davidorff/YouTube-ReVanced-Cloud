@@ -196,7 +196,12 @@ $portManagedTargets = @(
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/Fingerprints.kt',
-    'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
+    'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt',
+    'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt',
+    'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java',
+    'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
 )
 foreach ($relative in $portManagedTargets) {
     Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESET PORT-MANAGED SOURCE TO PINNED BASELINE $relative" | Out-Null
@@ -315,6 +320,132 @@ if ($youtubeSpoofText -notmatch '"21\.39\.525"') {
 Add-Report "YOUTUBE_SPOOF_VIDEO_STREAMS_PATCH_SOURCE=$relativeYoutubeSpoof"
 Add-Report "YOUTUBE_SPOOF_VIDEO_STREAMS_PATCH_SOURCE_SHA256=$(Get-Hash $youtubeSpoofPath)"
 Add-Report 'YOUTUBE_SPOOF_VIDEO_STREAMS_COMPATIBILITY_21_39_525_ADDED=True'
+
+# Port the official Enable debugging patch to the target's instance-based ExperimentFlagUtil.
+# The pinned 21.39.525 DEX has one instance owner and four typed instance accessors:
+# boolean w(JZ)Z, double m(JD)D, long o(JJ)J and String u(JLjava/lang/String;)Ljava/lang/String;.
+$relativeYoutubeDebug = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt'
+$youtubeDebugPath = Join-Path $PortRoot $relativeYoutubeDebug
+$youtubeDebugText = [IO.File]::ReadAllText($youtubeDebugPath)
+if ($youtubeDebugText -notmatch '"21\.39\.525"') {
+    $youtubeDebugText = Replace-ExactlyOnce $youtubeDebugText '                "20.40.45"' (
+        '                "20.40.45",' + [Environment]::NewLine + '                "21.39.525"'
+    ) 'Enable debugging target compatibility version'
+}
+Write-Utf8NoBom $youtubeDebugPath $youtubeDebugText
+if ($youtubeDebugText -notmatch '"21\.39\.525"') {
+    throw 'Enable debugging target compatibility declaration missing after port.'
+}
+Add-Report "ENABLE_DEBUGGING_PATCH_SOURCE=$relativeYoutubeDebug"
+Add-Report "ENABLE_DEBUGGING_PATCH_SOURCE_SHA256=$(Get-Hash $youtubeDebugPath)"
+Add-Report 'ENABLE_DEBUGGING_COMPATIBILITY_21_39_525_ADDED=True'
+
+$relativeDebugFingerprints = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt'
+$debugFingerprintsPath = Join-Path $PortRoot $relativeDebugFingerprints
+$debugFingerprintsText = @'
+package app.revanced.patches.shared.misc.debugging
+
+import app.revanced.patcher.ClassDefComposing
+import app.revanced.patcher.gettingFirstImmutableMethodDeclaratively
+import app.revanced.patcher.firstMethodDeclaratively
+import app.revanced.patcher.accessFlags
+import app.revanced.patcher.custom
+import app.revanced.patcher.parameterTypes
+import app.revanced.patcher.patch.BytecodePatchContext
+import app.revanced.patcher.returnType
+import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.iface.ClassDef
+
+// YouTube 21.39.525 ExperimentFlagUtil is the unique public-final instance
+// owner whose boolean accessor has descriptor w(JZ)Z. The class also owns
+// m(JD)D, o(JJ)J and u(JLjava/lang/String;)Ljava/lang/String;.
+internal val BytecodePatchContext.experimentalFeatureFlagUtilMethod by gettingFirstImmutableMethodDeclaratively(
+    "Unable to locate the 21.39.525 instance ExperimentFlagUtil boolean accessor."
+) {
+    returnType("Z")
+    parameterTypes("J", "Z")
+    custom {
+        AccessFlags.PUBLIC.isSet(accessFlags) &&
+            AccessFlags.FINAL.isSet(accessFlags) &&
+            !AccessFlags.STATIC.isSet(accessFlags)
+    }
+}
+
+internal val ClassDef.experimentalBooleanFeatureFlagMethodMatch by ClassDefComposing.composingFirstMethod {
+    returnType("Z")
+    parameterTypes("J", "Z")
+    custom {
+        AccessFlags.PUBLIC.isSet(accessFlags) &&
+            AccessFlags.FINAL.isSet(accessFlags) &&
+            !AccessFlags.STATIC.isSet(accessFlags)
+    }
+}
+
+context(_: BytecodePatchContext)
+internal fun ClassDef.getExperimentalDoubleFeatureFlagMethod() = firstMethodDeclaratively {
+    returnType("D")
+    parameterTypes("J", "D")
+    custom {
+        AccessFlags.PUBLIC.isSet(accessFlags) &&
+            AccessFlags.FINAL.isSet(accessFlags) &&
+            !AccessFlags.STATIC.isSet(accessFlags)
+    }
+}
+
+context(_: BytecodePatchContext)
+internal fun ClassDef.getExperimentalLongFeatureFlagMethod() = firstMethodDeclaratively {
+    returnType("J")
+    parameterTypes("J", "J")
+    custom {
+        AccessFlags.PUBLIC.isSet(accessFlags) &&
+            AccessFlags.FINAL.isSet(accessFlags) &&
+            !AccessFlags.STATIC.isSet(accessFlags)
+    }
+}
+
+context(_: BytecodePatchContext)
+internal fun ClassDef.getExperimentalStringFeatureFlagMethod() = firstMethodDeclaratively {
+    returnType("Ljava/lang/String;")
+    parameterTypes("J", "Ljava/lang/String;")
+    custom {
+        AccessFlags.PUBLIC.isSet(accessFlags) &&
+            AccessFlags.FINAL.isSet(accessFlags) &&
+            !AccessFlags.STATIC.isSet(accessFlags)
+    }
+}
+'@
+Write-Utf8NoBom $debugFingerprintsPath $debugFingerprintsText
+if ($debugFingerprintsText -notmatch 'parameterTypes\("J", "Z"\)' -or
+    $debugFingerprintsText -notmatch 'parameterTypes\("J", "D"\)' -or
+    $debugFingerprintsText -notmatch 'parameterTypes\("J", "Ljava/lang/String;"\)' -or
+    $debugFingerprintsText -match 'AccessFlags\.STATIC\.isSet\(accessFlags\)') {
+    throw 'Enable debugging instance fingerprints failed source verification.'
+}
+Add-Report "ENABLE_DEBUGGING_INSTANCE_FINGERPRINTS=$relativeDebugFingerprints"
+Add-Report "ENABLE_DEBUGGING_INSTANCE_FINGERPRINTS_SHA256=$(Get-Hash $debugFingerprintsPath)"
+Add-Report 'ENABLE_DEBUGGING_INSTANCE_ACCESSORS_SOURCE_VERIFIED=True'
+
+$relativeSharedDebug = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt'
+$sharedDebugPath = Join-Path $PortRoot $relativeSharedDebug
+$sharedDebugText = [IO.File]::ReadAllText($sharedDebugPath)
+$staticFourWordCall = 'invoke-static { p0, p1, p2, p3 }, $helperMethod'
+$staticFiveWordCall = 'invoke-static/range { p0 .. p4 }, $helperMethod'
+$fourWordCount = ([regex]::Matches($sharedDebugText,[regex]::Escape($staticFourWordCall))).Count
+$fiveWordCount = ([regex]::Matches($sharedDebugText,[regex]::Escape($staticFiveWordCall))).Count
+if ($fourWordCount -ne 2 -or $fiveWordCount -ne 2) {
+    throw "Enable debugging clone invocations changed: four-word=$fourWordCount five-word=$fiveWordCount."
+}
+$sharedDebugText = $sharedDebugText.Replace($staticFourWordCall,'invoke-virtual/range { p0 .. p3 }, $helperMethod')
+$sharedDebugText = $sharedDebugText.Replace($staticFiveWordCall,'invoke-virtual/range { p0 .. p4 }, $helperMethod')
+if ($sharedDebugText.Contains($staticFourWordCall) -or $sharedDebugText.Contains($staticFiveWordCall) -or
+    ([regex]::Matches($sharedDebugText,'invoke-virtual/range \{ p0 \.\. p3 \}, \$helperMethod')).Count -ne 2 -or
+    ([regex]::Matches($sharedDebugText,'invoke-virtual/range \{ p0 \.\. p4 \}, \$helperMethod')).Count -ne 2) {
+    throw 'Enable debugging helper clone invocation source conversion failed.'
+}
+Write-Utf8NoBom $sharedDebugPath $sharedDebugText
+Add-Report "ENABLE_DEBUGGING_SHARED_PATCH_SOURCE=$relativeSharedDebug"
+Add-Report "ENABLE_DEBUGGING_SHARED_PATCH_SOURCE_SHA256=$(Get-Hash $sharedDebugPath)"
+Add-Report 'ENABLE_DEBUGGING_HELPER_INVOKE_KIND=VIRTUAL_RANGE'
 
 # Targeted compatibility port for the official volume/brightness swipe feature.
 # The patch only wraps the existing MainActivity superclass, routes touch events
@@ -626,6 +757,262 @@ Add-Report "GMSCORE_URI_BUILDER_HOOK=$relativeSpoofPatch"
 Add-Report "GMSCORE_URI_BUILDER_HOOK_SHA256=$(Get-Hash $spoofPatchPath)"
 Add-Report 'GMSCORE_URI_BUILDER_HOOK_SOURCE_VERIFIED=True'
 
+# Add opt-in PlaybackDiag telemetry to the official Spoof extension. All events
+# are gated by ReVanced DEBUG and contain no request URL, video ID, cookie,
+# Authorization value, Visitor value, signature or media URL.
+$relativeSpoofExtension = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java'
+$spoofExtensionPath = Join-Path $PortRoot $relativeSpoofExtension
+$spoofExtensionText = [IO.File]::ReadAllText($spoofExtensionPath)
+
+$oldFetchStreamsStart = @'
+    public static void fetchStreams(String url, Map<String, String> requestHeaders) {
+        if (SPOOF_STREAMING_DATA) {
+            try {
+                Uri uri = Uri.parse(url);
+                String path = uri.getPath();
+'@
+$newFetchStreamsStart = @'
+    public static void fetchStreams(String url, Map<String, String> requestHeaders) {
+        if (SPOOF_STREAMING_DATA) {
+            try {
+                Uri uri = Uri.parse(url);
+                String path = uri.getPath();
+                Logger.printDebug(() -> "PlaybackDiag event=fetchStreams_hook_invoked"
+                        + " player_path=" + (path != null && path.contains("player"))
+                        + " authorization_header_present=" + (requestHeaders != null && requestHeaders.containsKey("Authorization"))
+                        + " visitor_header_present=" + (requestHeaders != null && requestHeaders.containsKey("X-Goog-Visitor-Id")));
+'@
+if (-not $spoofExtensionText.Contains($newFetchStreamsStart)) {
+    $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldFetchStreamsStart $newFetchStreamsStart 'Playback diagnostics fetchStreams hook'
+}
+$oldNonPlayer = @'
+                if (path == null || !path.contains("player")) {
+                    return;
+                }
+'@
+$newNonPlayer = @'
+                if (path == null || !path.contains("player")) {
+                    Logger.printDebug(() -> "PlaybackDiag event=fetchStreams_skipped reason=non_player_path");
+                    return;
+                }
+'@
+if (-not $spoofExtensionText.Contains($newNonPlayer)) {
+    $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldNonPlayer $newNonPlayer 'Playback diagnostics non-player classification'
+}
+$spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText 'Logger.printException(() -> "Ignoring request with no id: " + url);' 'Logger.printException(() -> "PlaybackDiag event=fetchStreams_skipped reason=missing_video_id");' 'Redact player request URL from diagnostics'
+$oldQueue = '                StreamingDataRequest.fetchRequest(id, requestHeaders);'
+$newQueue = @'
+                Logger.printDebug(() -> "PlaybackDiag event=fetchStreams_queue result=accepted video_id_present=true");
+                StreamingDataRequest.fetchRequest(id, requestHeaders);
+'@
+if (-not $spoofExtensionText.Contains('PlaybackDiag event=fetchStreams_queue')) {
+    $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldQueue $newQueue 'Playback diagnostics queue event'
+}
+
+$oldCacheLookup = '                StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);'
+$newCacheLookup = @'
+                StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);
+                Logger.printDebug(() -> "PlaybackDiag event=stream_cache_lookup result="
+                        + (request == null ? "miss" : "hit")
+                        + " fetch_completed=" + (request != null && request.fetchCompleted()));
+'@
+if (-not $spoofExtensionText.Contains('PlaybackDiag event=stream_cache_lookup')) {
+    $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldCacheLookup $newCacheLookup 'Playback diagnostics stream cache lookup'
+}
+$oldApplyStream = @'
+                    var stream = request.getStream();
+                    if (stream != null) {
+                        Logger.printDebug(() -> "Overriding video stream: " + videoId);
+                        return stream;
+                    }
+'@
+$newApplyStream = @'
+                    var stream = request.getStream();
+                    if (stream != null) {
+                        Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=applied bytes=" + stream.length);
+                        return stream;
+                    }
+                    Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=empty");
+'@
+if (-not $spoofExtensionText.Contains('PlaybackDiag event=stream_replacement result=applied')) {
+    $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldApplyStream $newApplyStream 'Playback diagnostics stream replacement result'
+}
+$spoofExtensionText = $spoofExtensionText.Replace(
+    'Logger.printDebug(() -> "Not overriding streaming data (video stream is null): " + videoId);',
+    'Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=no_cached_response");'
+)
+if ($spoofExtensionText -notmatch 'PlaybackDiag event=fetchStreams_hook_invoked' -or
+    $spoofExtensionText -notmatch 'PlaybackDiag event=stream_cache_lookup' -or
+    $spoofExtensionText -notmatch 'PlaybackDiag event=stream_replacement result=applied' -or
+    $spoofExtensionText -match 'Ignoring request with no id: " \+ url') {
+    throw 'Playback diagnostics Spoof extension source verification failed.'
+}
+Write-Utf8NoBom $spoofExtensionPath $spoofExtensionText
+Add-Report "PLAYBACK_DIAGNOSTICS_SPOOF_EXTENSION=$relativeSpoofExtension"
+Add-Report "PLAYBACK_DIAGNOSTICS_SPOOF_EXTENSION_SHA256=$(Get-Hash $spoofExtensionPath)"
+Add-Report 'PLAYBACK_DIAGNOSTICS_SPOOF_EXTENSION_SOURCE_VERIFIED=True'
+
+$relativeStreamingRequest = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
+$streamingRequestPath = Join-Path $PortRoot $relativeStreamingRequest
+$streamingRequestText = [IO.File]::ReadAllText($streamingRequestPath)
+$oldFetchRequest = @'
+    public static void fetchRequest(String videoId, Map<String, String> fetchHeaders) {
+        // Always fetch, even if there is an existing request for the same video.
+        cache.put(videoId, new StreamingDataRequest(videoId, fetchHeaders));
+    }
+'@
+$newFetchRequest = @'
+    public static void fetchRequest(String videoId, Map<String, String> fetchHeaders) {
+        // Always fetch, even if there is an existing request for the same video.
+        Logger.printDebug(() -> "PlaybackDiag event=fetch_request_queued"
+                + " authorization_header_present=" + (fetchHeaders != null && fetchHeaders.containsKey(AUTHORIZATION_HEADER))
+                + " visitor_header_present=" + (fetchHeaders != null && fetchHeaders.containsKey("X-Goog-Visitor-Id")));
+        cache.put(videoId, new StreamingDataRequest(videoId, fetchHeaders));
+    }
+'@
+if (-not $streamingRequestText.Contains('PlaybackDiag event=fetch_request_queued')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldFetchRequest $newFetchRequest 'Playback diagnostics queued request event'
+}
+$oldSendStart = '        final long startTime = System.currentTimeMillis();'
+$newSendStart = @'
+        Logger.printDebug(() -> "PlaybackDiag event=spoof_client_attempt client=" + clientType
+                + " authorization_header_present=" + playerHeaders.containsKey(AUTHORIZATION_HEADER)
+                + " visitor_header_present=" + playerHeaders.containsKey("X-Goog-Visitor-Id"));
+        final long startTime = System.currentTimeMillis();
+'@
+if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_client_attempt')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldSendStart $newSendStart 'Playback diagnostics client attempt event'
+}
+$streamingRequestText = $streamingRequestText.Replace(
+    '"Skipping client since user is not logged in: " + clientType' + [Environment]::NewLine + '                        + " videoId: " + videoId',
+    '"PlaybackDiag event=spoof_client_skipped reason=auth_required_header_absent client=" + clientType'
+)
+$streamingRequestText = $streamingRequestText.Replace(
+    '"Fetching video streams for: " + videoId + " using client: " + clientType',
+    '"PlaybackDiag event=spoof_client_request_sent client=" + clientType'
+)
+$oldResponseCode = '            final int responseCode = connection.getResponseCode();'
+$newResponseCode = @'
+            final int responseCode = connection.getResponseCode();
+            Logger.printDebug(() -> "PlaybackDiag event=spoof_http_response client=" + clientType + " status=" + responseCode);
+'@
+if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_http_response')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldResponseCode $newResponseCode 'Playback diagnostics HTTP response event'
+}
+$oldSendFinally = '            Logger.printDebug(() -> "video: " + videoId + " took: " + (System.currentTimeMillis() - startTime) + "ms");'
+$newSendFinally = '            Logger.printDebug(() -> "PlaybackDiag event=spoof_client_attempt_complete client=" + clientType + " duration_ms=" + (System.currentTimeMillis() - startTime));'
+$streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldSendFinally $newSendFinally 'Remove video ID from request timing log'
+$oldFetchStart = @'
+        // Retry with different client if empty response body is received.
+        int i = 0;
+'@
+$newFetchStart = @'
+        // Retry with different client if empty response body is received.
+        Logger.printDebug(() -> "PlaybackDiag event=spoof_fetch_started client_count=" + clientOrderToUse.length);
+        int i = 0;
+'@
+if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_fetch_started')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldFetchStart $newFetchStart 'Playback diagnostics client sequence start'
+}
+$oldClientSuccess = @'
+                if (playerResponseBuffer != null) {
+                    lastSpoofedClientType = clientType;
+
+                    return playerResponseBuffer;
+                }
+'@
+$newClientSuccess = @'
+                if (playerResponseBuffer != null) {
+                    lastSpoofedClientType = clientType;
+                    Logger.printDebug(() -> "PlaybackDiag event=spoof_fetch_result result=success client=" + clientType
+                            + " response_bytes=" + playerResponseBuffer.length);
+                    return playerResponseBuffer;
+                }
+'@
+if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_fetch_result result=success')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldClientSuccess $newClientSuccess 'Playback diagnostics client sequence success'
+}
+$oldAllClientFailure = '        lastSpoofedClientType = null;' + [Environment]::NewLine + '        handleConnectionError("Could not fetch any client streams", null, true);'
+$newAllClientFailure = '        lastSpoofedClientType = null;' + [Environment]::NewLine + '        Logger.printDebug(() -> "PlaybackDiag event=spoof_fetch_result result=all_clients_failed");' + [Environment]::NewLine + '        handleConnectionError("Could not fetch any client streams", null, true);'
+if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_fetch_result result=all_clients_failed')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldAllClientFailure $newAllClientFailure 'Playback diagnostics all client failure'
+}
+$oldEmptyBody = @'
+        if (connection.getContentLength() == 0) {
+            handleDebugToast("Debug: Ignoring empty spoof stream client (%s)", clientType);
+'@
+$newEmptyBody = @'
+        if (connection.getContentLength() == 0) {
+            Logger.printDebug(() -> "PlaybackDiag event=spoof_response_ignored reason=empty_body client=" + clientType);
+            handleDebugToast("Debug: Ignoring empty spoof stream client (%s)", clientType);
+'@
+if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_response_ignored reason=empty_body')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldEmptyBody $newEmptyBody 'Playback diagnostics empty response'
+}
+$oldUnplayable = '            if (playabilityStatus.getStatus() != PlayerResponseOuterClass.Status.OK) {'
+$newUnplayable = @'
+            if (playabilityStatus.getStatus() != PlayerResponseOuterClass.Status.OK) {
+                Logger.printDebug(() -> "PlaybackDiag event=spoof_response_ignored reason=unplayable client=" + clientType
+                        + " status=" + playabilityStatus.getStatus()
+                        + " reason_present=" + isNotEmpty(playabilityStatus.getReason()));
+'@
+if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_response_ignored reason=unplayable')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldUnplayable $newUnplayable 'Playback diagnostics unplayable response'
+}
+$oldNoStreamData = '            if (!playerResponse.hasStreamingData()) {'
+$newNoStreamData = @'
+            if (!playerResponse.hasStreamingData()) {
+                Logger.printDebug(() -> "PlaybackDiag event=spoof_response_ignored reason=streaming_data_absent client=" + clientType);
+'@
+if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_response_ignored reason=streaming_data_absent')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldNoStreamData $newNoStreamData 'Playback diagnostics missing streaming data'
+}
+$oldNoAdaptive = '            if (streamingData.getAdaptiveFormatsCount() == 0) {'
+$newNoAdaptive = @'
+            if (streamingData.getAdaptiveFormatsCount() == 0) {
+                Logger.printDebug(() -> "PlaybackDiag event=spoof_response_ignored reason=adaptive_formats_empty client=" + clientType);
+'@
+if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_response_ignored reason=adaptive_formats_empty')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldNoAdaptive $newNoAdaptive 'Playback diagnostics empty adaptive formats'
+}
+$oldResponseReturn = '            return responseBuilder.build().toByteArray();'
+$newResponseReturn = @'
+            PlayerResponse completedResponse = responseBuilder.build();
+            byte[] completedBytes = completedResponse.toByteArray();
+            Logger.printDebug(() -> "PlaybackDiag event=spoof_response_usable client=" + clientType
+                    + " adaptive_format_count=" + completedResponse.getStreamingData().getAdaptiveFormatsCount()
+                    + " response_bytes=" + completedBytes.length);
+            return completedBytes;
+'@
+if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_response_usable')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldResponseReturn $newResponseReturn 'Playback diagnostics usable response'
+}
+$oldFutureGet = '            return future.get(MAX_MILLISECONDS_TO_WAIT_FOR_FETCH, TimeUnit.MILLISECONDS);'
+$newFutureGet = @'
+            byte[] stream = future.get(MAX_MILLISECONDS_TO_WAIT_FOR_FETCH, TimeUnit.MILLISECONDS);
+            Logger.printDebug(() -> "PlaybackDiag event=spoof_future_result result="
+                    + (stream == null ? "empty" : "bytes") + " bytes=" + (stream == null ? 0 : stream.length));
+            return stream;
+'@
+if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_future_result')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldFutureGet $newFutureGet 'Playback diagnostics final Future result'
+}
+$streamingRequestText = $streamingRequestText.Replace(
+    '        } catch (TimeoutException ex) {' + [Environment]::NewLine + '            Logger.printInfo(() -> "getStream timed out", ex);',
+    '        } catch (TimeoutException ex) {' + [Environment]::NewLine + '            Logger.printDebug(() -> "PlaybackDiag event=spoof_future_result result=timeout");' + [Environment]::NewLine + '            Logger.printInfo(() -> "getStream timed out", ex);'
+)
+if ($streamingRequestText -notmatch 'PlaybackDiag event=spoof_http_response' -or
+    $streamingRequestText -notmatch 'PlaybackDiag event=spoof_response_usable' -or
+    $streamingRequestText -notmatch 'PlaybackDiag event=spoof_future_result' -or
+    $streamingRequestText -match 'Fetching video streams for: " \+ videoId' -or
+    $streamingRequestText -match 'videoId: " \+ videoId') {
+    throw 'Playback diagnostics StreamingDataRequest source verification failed.'
+}
+Write-Utf8NoBom $streamingRequestPath $streamingRequestText
+Add-Report "PLAYBACK_DIAGNOSTICS_STREAMING_REQUEST=$relativeStreamingRequest"
+Add-Report "PLAYBACK_DIAGNOSTICS_STREAMING_REQUEST_SHA256=$(Get-Hash $streamingRequestPath)"
+Add-Report 'PLAYBACK_DIAGNOSTICS_STREAMING_REQUEST_SOURCE_VERIFIED=True'
+
 # The playback-start descriptor flag is an optional workaround. Newer YouTube
 # targets may no longer contain the historical 45665455L method fingerprint.
 # Catch only the known no-match IllegalArgumentException; other patch failures
@@ -696,7 +1083,7 @@ $sourceStatus = Read-Git $PortRoot @('status','--porcelain','--untracked-files=a
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_BEGIN'
 Add-Report $sourceStatus
 Add-Report 'SOURCE_STATUS_BEFORE_BUILD_END'
-foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch)) {
+foreach ($relative in @($restoreTargets[0],$restoreTargets[1],$restoreTargets[2],$relativeAccount,$relativeGms,$relativeYoutubeSpoof,$relativeFingerprints,$relativeSpoofPatch,$relativeYoutubeDebug,$relativeDebugFingerprints,$relativeSharedDebug,$relativeSpoofExtension,$relativeStreamingRequest)) {
     if (-not $sourceStatus.Contains($relative.Replace('\','/'))) {
         throw "Expected restored/ported source file is not dirty in isolated worktree: $relative"
     }
@@ -766,6 +1153,8 @@ if ($ValidateOnly) {
     Add-Report 'MEDIA_DATA_SOURCE_DUAL_SIGNATURE_SOURCE_CHECK=PASS'
     Add-Report 'MEDIA_DATA_SOURCE_DYNAMIC_FIELD_MAPPING_SOURCE_CHECK=PASS'
     Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_OPTIONAL_GUARD_SOURCE_CHECK=PASS'
+    Add-Report 'ENABLE_DEBUGGING_INSTANCE_ACCESSORS_SOURCE_CHECK=PASS'
+    Add-Report 'PLAYBACK_DIAGNOSTICS_SOURCE_CHECK=PASS'
     Add-Report 'SOURCE_PATCH_COMPATIBILITY_VALIDATION=PASS'
     Add-Report 'SOURCE_PATCH_BUILD_SKIPPED=True'
     [IO.File]::WriteAllLines($reportPath,$reportLines,(New-Object System.Text.UTF8Encoding($false)))
