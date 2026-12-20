@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299965'
+$MinimumInstalledVersionCode = '1561299966'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -205,6 +205,7 @@ $patchArgs = @(
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
     '-e','Spoof video streams',
+    '-e','Enable debugging',
     '-e','Change package name',
     '-OPackage name=app.revanced.android.youtube',
     '-OGmsCore vendor group ID=app.revanced',
@@ -219,7 +220,7 @@ $build = Invoke-Captured 'BUILD INDEPENDENT PACKAGE APK' $javaPath $patchArgs
 if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
     throw "Independent-package patch build failed. See $log"
 }
-foreach ($patchName in @('Vertical video swipe','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name')) {
+foreach ($patchName in @('Vertical video swipe','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
     }
 Add-Report "OUTPUT_APK=$outApk"
@@ -316,6 +317,7 @@ $updateArgs = @(
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
     '-e','Spoof video streams',
+    '-e','Enable debugging',
     '-e','Change package name',
     '-e','Change version code',
     '-OPackage name=app.revanced.android.youtube',
@@ -332,7 +334,7 @@ $updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
     throw 'Could not build the same-package versionCode increment candidate.'
 }
-foreach ($patchName in @('Vertical video swipe','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Change package name','Change version code')) {
+foreach ($patchName in @('Vertical video swipe','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
     }
@@ -420,6 +422,38 @@ if ($nativePlayerSmaliFiles.Count -gt 0 -and
 }
 Add-Report 'FINAL_DEX_OFFICIAL_SPOOF_URI_BUILDER_HOOK=VERIFIED'
 Add-Report 'FINAL_DEX_NATIVE_PLAYER_PREFETCH_HOOK=ABSENT'
+$debugHelperNames = @(
+    'patch_getBooleanFeatureFlag',
+    'patch_getDoubleFeatureFlag',
+    'patch_getLongFeatureFlag',
+    'patch_getStringFeatureFlag'
+)
+foreach ($methodName in $debugHelperNames) {
+    $invokePattern = '(?m)^\s*invoke-virtual/range\s+\{[^}]+\},\s+Lxig;->' + [regex]::Escape($methodName) + '\('
+    $invokeCount = [regex]::Matches($updateSmaliText,$invokePattern).Count
+    $declarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\('
+    $declaration = [regex]::Match($updateSmaliText,$declarationPattern)
+    if ($invokeCount -lt 1 -or -not $declaration.Success -or $declaration.Groups['flags'].Value -match '\bstatic\b') {
+        throw "Enable debugging instance helper failed final DEX verification: $methodName invoke_count=$invokeCount"
+    }
+    Add-Report "FINAL_DEX_DEBUG_HELPER_VERIFIED=$methodName invoke_virtual_range_count=$invokeCount non_static=True"
+}
+foreach ($resourceMarker in @(
+    'revanced_debug',
+    'revanced_debug_protocolbuffer',
+    'revanced_debug_stacktrace',
+    'revanced_debug_toast_on_error',
+    'revanced_debug_export_logs_to_clipboard',
+    'revanced_debug_logs_clear_buffer',
+    'revanced_debug_feature_flags_manager'
+)) {
+    if (-not $updateSmaliText.Contains($resourceMarker)) {
+        throw "Final update is missing Enable debugging settings resource: $resourceMarker"
+    }
+    Add-Report "FINAL_DEBUGGING_RESOURCE_VERIFIED=$resourceMarker"
+}
+Add-Report 'FINAL_DEX_ENABLE_DEBUGGING_INSTANCE_HOOKS=VERIFIED'
+Add-Report 'FINAL_DEBUGGING_LOG_EXPORT_CONTROLS=VERIFIED'
 Add-Report 'FINAL_DEX_VERTICAL_SWIPE_ANIMATION_AND_NAVIGATION=VERIFIED'
 Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
