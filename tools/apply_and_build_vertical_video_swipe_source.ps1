@@ -832,10 +832,18 @@ try {
     if (-not $dispatchMethodSequenceVerified) { throw 'Decoded MainActivity does not contain the exact non-clobbering MotionEvent passthrough sequence.' }
     if (-not $primesIndependentPackageAllowlistVerified) { throw 'Decoded APK is missing the exact independent package exemption in the Primes lifecycle guard.' }
     if ([string]::IsNullOrWhiteSpace($controllerSmali)) { throw 'Decoded APK is missing VerticalVideoSwipeController extension bytecode.' }
-    if ([string]::IsNullOrWhiteSpace($swipeHostSmali) -or
-        -not $swipeHostSmali.Contains('cancelTouchGestures(Landroid/view/MotionEvent;)V') -or
-        -not $swipeHostSmali.Contains('dispatchDownstreamTouchEvent(Landroid/view/MotionEvent;)V')) {
-        throw 'Decoded SwipeControlsHostActivity is missing the gesture cancellation bridge.'
+    $swipeHostClassPresent = -not [string]::IsNullOrWhiteSpace($swipeHostSmali)
+    $swipeCancelMethodPresent = $swipeHostClassPresent -and
+        $swipeHostSmali.Contains('cancelTouchGestures(Landroid/view/MotionEvent;)V')
+    # The upstream SwipeControlsHostActivity.dispatchDownstreamTouchEvent method
+    # returns Boolean (it directly returns Activity.dispatchTouchEvent).
+    $swipeDownstreamMethodPresent = $swipeHostClassPresent -and
+        $swipeHostSmali.Contains('dispatchDownstreamTouchEvent(Landroid/view/MotionEvent;)Z')
+    Write-Log "SWIPE_HOST_DEX_CLASS_PRESENT=$swipeHostClassPresent"
+    Write-Log "SWIPE_HOST_CANCEL_METHOD_VOID_PRESENT=$swipeCancelMethodPresent"
+    Write-Log "SWIPE_HOST_DOWNSTREAM_METHOD_BOOLEAN_PRESENT=$swipeDownstreamMethodPresent"
+    if (-not $swipeHostClassPresent -or -not $swipeCancelMethodPresent -or -not $swipeDownstreamMethodPresent) {
+        throw "Decoded SwipeControlsHostActivity gesture bridge mismatch: class=$swipeHostClassPresent cancelVoid=$swipeCancelMethodPresent downstreamBoolean=$swipeDownstreamMethodPresent."
     }
     foreach ($marker in @('arbi', 'aqzt', 'iL', 'iM', 'setTranslationY')) {
         if (-not $controllerSmali.Contains($marker)) {
