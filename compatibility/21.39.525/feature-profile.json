@@ -441,7 +441,7 @@
         "20.40.45"
       ],
       "target_action": "Port the target ExperimentFlagUtil instance-method fingerprints and invoke-virtual hooks; then independently apply to the exact 21.39.525 stock APK. Include only after explicit patch success and final DEX/settings-resource verification.",
-      "target_port_status": "SOURCE_PORTED_PENDING_RVP_COMPILE_AND_ISOLATED_APPLY",
+      "target_port_status": "INSTANCE_METHOD_SOURCE_PORT_ADDED_TO_BUILD; RVP_AND_FINAL_APK_VERIFICATION_PENDING",
       "target_dex_evidence": {
         "actions_run_id": "49353583127",
         "marker_owner": "Lxig;",
@@ -574,7 +574,7 @@
     "resources": "all referenced resources and preference keys resolve",
     "package_identity": "app.revanced.android.youtube",
     "signing": "certificate matches established update identity",
-    "update": "versionCode >= 1561299956; same-signer in-place update only; app data retained",
+    "update": "versionCode >= 1561299967; same-signer in-place update only; app data retained",
     "runtime": "each feature verified on a real device",
     "playback": "ordinary videos across multiple IDs; fetch success alone is insufficient",
     "release": "CI/static build success is not real-device runtime certification"
