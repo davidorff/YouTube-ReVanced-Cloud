@@ -20,6 +20,7 @@ on:
       - work/revanced-spoof-prefetch-crash-isolation-20261218
       # Register-safe native Player prefetch candidate; build on Windows Server 2025.
       - work/revanced-spoof-native-player-prefetch-register-bridge-20261219
+      - work/revanced-source-port-minimal-20261220
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -291,7 +292,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REVANCED_GRADLE_INFO: "1"
-          REVANCED_VIDEO_INFORMATION_PRODUCTION: "1"
         run: |
           $ErrorActionPreference = "Stop"
           $syntaxPaths = @(
