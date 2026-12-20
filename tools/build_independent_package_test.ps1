@@ -384,7 +384,7 @@ foreach ($marker in @(
     'VerticalVideoSwipeController;->registerNavigationCallbacks(Ljava/lang/Object;)V',
     'VerticalVideoSwipeController;->dispatchTouchEventOrContinue(Landroid/app/Activity;Landroid/view/MotionEvent;)Landroid/view/MotionEvent;',
     'cancelTouchGestures(Landroid/view/MotionEvent;)V',
-    'dispatchDownstreamTouchEvent(Landroid/view/MotionEvent;)V',
+    'dispatchDownstreamTouchEvent(Landroid/view/MotionEvent;)Z',
     'GmsCoreSupport;->checkGmsCore(Landroid/app/Activity;)V',
     'blockInitPlaybackRequest(Ljava/lang/String;)Ljava/lang/String;',
     'blockGetWatchRequest(Landroid/net/Uri;)Landroid/net/Uri;',
