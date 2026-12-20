@@ -13,10 +13,6 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1' -and $env:REVANCED_VIDEO_INFORMATION_PRODUCTION -eq '1') {
-    throw 'Select either the report-only Video Information smoke entry or the production Video information entry, not both.'
-}
-
 $ExpectedBranch = 'port/youtube-21.39.525'
 $ExpectedHead = '5590017e457db37e5eddd69c8f8efc465da87155'
 $ExpectedAutoCaptionsHash = '7997df5f4750283f1726b329d337b71ad38001444b0b313c3336c13cd4600722'
@@ -35,27 +31,6 @@ $RelativeGmsCompliancePatch = 'patches/src/main/kotlin/app/revanced/patches/yout
 $RelativeAccountCredentials = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/AccountCredentialsInvalidTextPatch.kt'
 $RelativeSharedSpoofFingerprints = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/Fingerprints.kt'
 $RelativeSharedSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/spoof/SpoofVideoStreamsPatch.kt'
-$RelativeClientType = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/ClientType.java'
-$RelativeSpoofSideEffectsPreference = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/SpoofVideoStreamsSideEffectsPreference.java'
-$RelativeSpoofClientArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
-$RelativeVideoIdFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/videoid/Fingerprints.kt'
-$RelativeHideAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt'
-$RelativeHideAdsFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/Fingerprints.kt'
-$RelativePlayerControlsFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/playercontrols/Fingerprints.kt'
-$RelativeAdsFilter = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/AdsFilter.java'
-$RelativeVideoAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
-$RelativeClientContextFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt'
-$RelativeClientContextHook = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt'
-$RelativeVideoInformationPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt'
-$RelativeVideoInformationMatcherSmokePatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationMatcherSmokePatch.kt'
-$RelativeVideoInformationFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt'
-$RelativePlayerControlsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/playercontrols/PlayerControlsPatch.kt'
-$RelativeAnnouncementsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/announcements/AnnouncementsPatch.kt'
-$RelativePauseOnAudioInterruptPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/audiofocus/PauseOnAudioInterruptPatch.kt'
-$RelativeSpoofDeviceDimensionsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/dimensions/spoof/SpoofDeviceDimensionsPatch.kt'
-$RelativeCheckWatchDnsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/dns/CheckWatchHistoryDomainNameResolutionPatch.kt'
-$RelativeOpenLinksExternallyPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/links/OpenLinksExternallyPatch.kt'
-$RelativeSanitizeSharingLinksPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/privacy/SanitizeSharingLinksPatch.kt'
 $RelativeYoutubeSpoof = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt'
 $RelativeSwipeControls = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/swipecontrols/SwipeControlsPatch.kt'
 $RelativeSwipeHostActivity = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/SwipeControlsHostActivity.kt'
@@ -164,7 +139,7 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
         $sourceHash = Get-Hash $source
         $destinationHash = Get-Hash $destination
         if ($sourceHash -ne $destinationHash) {
-            if ($DestinationRelative -notin @($RelativeController, $RelativePatch, $RelativeVideoInformationPatch, $RelativeVideoInformationMatcherSmokePatch, $RelativeVideoInformationFingerprints, $RelativeClientContextFingerprints, $RelativeClientContextHook)) {
+            if ($DestinationRelative -notin @($RelativeController, $RelativePatch)) {
                 throw "Refusing to overwrite a differing existing source file: $destination"
             }
             Copy-Item -LiteralPath $source -Destination $destination -Force
@@ -212,7 +187,7 @@ try {
     }
 
     $expectedUserPaths = @($RelativeAutoCaptions, $RelativeFingerprints, $RelativeSettingsPatch)
-    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt','patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt',$RelativeSharedSpoofPatch,$RelativeClientType,$RelativeSpoofSideEffectsPreference,$RelativeSpoofClientArrays,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,'patches/src/main/kotlin/app/revanced/patches/youtube/layout/thumbnails/AlternativeThumbnailsPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt','patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',$RelativeVideoIdFingerprints,$RelativeVideoInformationPatch,$RelativeVideoInformationMatcherSmokePatch,$RelativeVideoInformationFingerprints,$RelativePlayerControlsPatch,$RelativeAnnouncementsPatch,$RelativePauseOnAudioInterruptPatch,$RelativeSpoofDeviceDimensionsPatch,$RelativeCheckWatchDnsPatch,$RelativeOpenLinksExternallyPatch,$RelativeSanitizeSharingLinksPatch,$RelativeHideAdsPatch,$RelativeHideAdsFingerprints,$RelativePlayerControlsFingerprints,$RelativeAdsFilter,$RelativeVideoAdsPatch,$RelativeClientContextFingerprints,$RelativeClientContextHook,'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/PlayerRoutes.java','extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java','extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java')
+    $allowedFeaturePaths = @($RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,$RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,$RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,$RelativeSharedSpoofPatch,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity)
     $statusPaths = @()
     foreach ($entry in $statusLines) {
         if ($entry.Length -lt 4) { throw "Unexpected git status entry: $entry" }
@@ -249,246 +224,6 @@ try {
         }
     }
 
-    # Video ads keeps the exact isolated version-gate-only change.
-    # Hide ads uses a reviewed, target-specific DEX port. Pin its complete
-    # transformed source hash so no unreviewed edits can pass this gate.
-    if ($RelativeVideoAdsPatch -notin $statusPaths) {
-        throw "Missing expected isolated ad-patch version gate change: $RelativeVideoAdsPatch"
-    }
-    $videoAdsDiff = @(Read-Git @('diff','--unified=0','HEAD','--',$RelativeVideoAdsPatch))
-    $addedVideoAdsLines = @($videoAdsDiff | Where-Object { $_.StartsWith('+') -and -not $_.StartsWith('+++') })
-    $removedVideoAdsLines = @($videoAdsDiff | Where-Object { $_.StartsWith('-') -and -not $_.StartsWith('---') })
-    if ($addedVideoAdsLines.Count -ne 2 -or $removedVideoAdsLines.Count -ne 1 -or
-        $addedVideoAdsLines[0] -ne '+            "20.40.45",' -or
-        $addedVideoAdsLines[1] -ne '+            "21.39.525"' -or
-        $removedVideoAdsLines[0] -ne '-            "20.40.45"') {
-        throw "Video ads source contains edits beyond the exact isolated 21.39.525 version-gate addition: $RelativeVideoAdsPatch"
-    }
-    Write-Log "VIDEO_ADS_SOURCE_CHANGE_EXACT_VERSION_GATE_ONLY=$RelativeVideoAdsPatch"
-
-    $hideAdsPatchPortHash = Get-Hash (Join-Path $PortRoot $RelativeHideAdsPatch)
-    $expectedHideAdsPatchPortHash = '99c92f5da967d9a25d002611132e312d3910bd12f89d2dfe340c98e7ee8308fa'
-    if ($RelativeHideAdsPatch -notin $statusPaths -or $hideAdsPatchPortHash -ne $expectedHideAdsPatchPortHash) {
-        throw "Hide ads target-specific port source hash mismatch: $hideAdsPatchPortHash"
-    }
-    Write-Log "HIDE_ADS_TARGET_PORT_SOURCE_HASH=$hideAdsPatchPortHash"
-
-    # Repair the upstream fullscreen-ad hook for YouTube 21.39.525.
-    # The original p1 byte[] parameter is reassigned to Optional before the
-    # delayed dialog hook. Preserve the byte[] in a dedicated local first.
-    $hideAdsPatchPath = Join-Path $PortRoot $RelativeHideAdsPatch
-    $hideAdsPatchText = [IO.File]::ReadAllText($hideAdsPatchPath)
-    $oldFullscreenAdHook = @'
-        lithoDialogBuilderMethodMatch.let {
-            it.method.apply {
-                // Find the class name of the custom dialog
-                val dialogClass = getInstruction(it[0]).methodReference!!.definingClass
-
-                // The dialog can be closed after dialog.show(),
-                // and it is better to close the dialog after the layout of the dialog has changed
-                val insertIndex = indexOfFirstInstructionReversedOrThrow {
-                    opcode == Opcode.IPUT_OBJECT && fieldReference?.type == dialogClass
-                }
-                val insertRegister =
-                    getInstruction<TwoRegisterInstruction>(insertIndex).registerA
-                val freeRegister = findFreeRegister(insertIndex, insertRegister)
-
-                addInstructionsAtControlFlowLabel(
-                    insertIndex,
-                    """
-                        move-object/from16 v$freeRegister, p1
-                        invoke-static { v$insertRegister, v$freeRegister }, ${EXTENSION_CLASS_DESCRIPTOR}->closeFullscreenAd(Ljava/lang/Object;[B)V
-                    """
-                )
-            }
-        }
-'@
-    $newFullscreenAdHook = @'
-        lithoDialogBuilderMethodMatch.let {
-            val originalMethod = it.method
-            check(
-                originalMethod.parameterTypes.size == 2 &&
-                    originalMethod.parameterTypes.first() == "[B" &&
-                    originalMethod.parameterTypes[1].startsWith("L")
-            ) { "Fullscreen ad hook target no longer has byte[] and dialog-object parameters." }
-
-            val parameterCopyInstructionCount = originalMethod.numberOfParameterRegistersLogical
-            val parameterRegisterCount = originalMethod.numberOfParameterRegisters
-            check(parameterCopyInstructionCount == 3 && parameterRegisterCount == 3) {
-                "Fullscreen ad hook target parameter register layout changed."
-            }
-
-            val originalRegisterCount = originalMethod.implementation!!.registerCount
-            val preservedBufferRegister = originalRegisterCount
-            check(preservedBufferRegister <= 255) {
-                "Fullscreen ad preserved-buffer register exceeds move-object/from16 destination range."
-            }
-
-            // Resolve the dialog class before cloning changes the instruction indexes.
-            val dialogClass = originalMethod.getInstruction(it[0]).methodReference!!.definingClass
-
-            // Add the parameter-copy locals plus one dedicated local for the original byte[].
-            val clonedMethod = originalMethod.cloneMutable(
-                additionalRegisters = parameterRegisterCount + 1
-            )
-            check(
-                clonedMethod.implementation!!.registerCount ==
-                    originalRegisterCount + parameterRegisterCount + 1
-            ) { "Fullscreen ad hook clone register count is inconsistent." }
-
-            clonedMethod.classDef.methods.apply {
-                check(remove(originalMethod)) { "Could not replace original fullscreen-ad hook method." }
-                add(clonedMethod)
-            }
-
-            // cloneMutable copies this/p1/p2 into the former parameter slots first.
-            // Capture the original byte[] before the body can reuse p1 as Optional.
-            clonedMethod.addInstructions(
-                parameterCopyInstructionCount,
-                "move-object/from16 v$preservedBufferRegister, p1"
-            )
-
-            clonedMethod.apply {
-                // Keep the original timing: close the dialog after its field is set.
-                val insertIndex = indexOfFirstInstructionReversedOrThrow {
-                    opcode == Opcode.IPUT_OBJECT && fieldReference?.type == dialogClass
-                }
-                val insertRegister =
-                    getInstruction<TwoRegisterInstruction>(insertIndex).registerA
-                val freeRegister = findFreeRegister(
-                    insertIndex,
-                    insertRegister,
-                    preservedBufferRegister
-                )
-                check(insertRegister < 16 && freeRegister < 16) {
-                    "Fullscreen ad hook arguments do not fit the invoke-static register format."
-                }
-
-                addInstructionsAtControlFlowLabel(
-                    insertIndex,
-                    """
-                        move-object/from16 v$freeRegister, v$preservedBufferRegister
-                        invoke-static { v$insertRegister, v$freeRegister }, ${EXTENSION_CLASS_DESCRIPTOR}->closeFullscreenAd(Ljava/lang/Object;[B)V
-                    """
-                )
-            }
-        }
-'@
-
-    foreach ($requiredImport in @(
-        'import app.revanced.patcher.classDef',
-        'import app.revanced.patcher.extensions.addInstructions',
-        'import app.revanced.util.cloneMutable',
-        'import app.revanced.util.numberOfParameterRegisters',
-        'import app.revanced.util.numberOfParameterRegistersLogical'
-    )) {
-        $exactImportPattern = '(?m)^' + [regex]::Escape($requiredImport) + '\s*$'
-        if ($hideAdsPatchText -notmatch $exactImportPattern) {
-            $importAnchor = 'import app.revanced.patcher.extensions.addInstructionsWithLabels'
-            if (-not $hideAdsPatchText.Contains($importAnchor)) {
-                throw "Cannot add safe fullscreen-ad register imports; anchor missing: $importAnchor"
-            }
-            $hideAdsPatchText = $hideAdsPatchText.Replace(
-                $importAnchor,
-                $importAnchor + [Environment]::NewLine + $requiredImport
-            )
-        }
-    }
-
-    $hideAdsPatchText = Apply-ExactOnce $hideAdsPatchText $oldFullscreenAdHook $newFullscreenAdHook 'Preserve fullscreen ad byte[] register until closeFullscreenAd'
-    if (-not $hideAdsPatchText.Contains('move-object/from16 v$preservedBufferRegister, p1') -or
-        -not $hideAdsPatchText.Contains('move-object/from16 v$freeRegister, v$preservedBufferRegister') -or
-        $hideAdsPatchText.Contains('move-object/from16 v$freeRegister, p1')) {
-        throw 'Fullscreen ad hook does not use the dedicated preserved byte[] register.'
-    }
-    Write-Utf8NoBom $hideAdsPatchPath $hideAdsPatchText
-    Write-Log "HIDE_ADS_FULLSCREEN_SAFE_SOURCE_SHA256=$(Get-Hash $hideAdsPatchPath)"
-    Write-Log 'HIDE_ADS_FULLSCREEN_BYTE_ARRAY_REGISTER_PRESERVED=True'
-
-    $expectedAdPortHashes = @{
-        $RelativeHideAdsFingerprints = '0d60af3d4369c835d264c7f2a3a4a3a5044a16414dbe543adba8dda285a07743'
-        $RelativePlayerControlsFingerprints = 'e4e5a5d3c6af11103c437092a27b06031361ad472cd97e6514db7984d4778966'
-        $RelativePlayerControlsPatch = '5bb09fc545fab270eecab862ed9bf8b75821da8fabc7e466b676056e0654fe55'
-        $RelativeAdsFilter = 'eb094b3fc61020726500e9120fe6df4a565cdde9596c5f6a1394ecc786f337b3'
-    }
-    foreach ($relativePortPath in $expectedAdPortHashes.Keys) {
-        if ($relativePortPath -notin $statusPaths) {
-            throw "Missing expected target-specific ad/player source port: $relativePortPath"
-        }
-        $actualPortHash = Get-Hash (Join-Path $PortRoot $relativePortPath)
-        if ($actualPortHash -ne $expectedAdPortHashes[$relativePortPath]) {
-            throw "Target-specific ad/player port hash mismatch for ${relativePortPath}: $actualPortHash"
-        }
-        Write-Log "AD_PLAYER_TARGET_PORT_HASH_VERIFIED=$relativePortPath SHA256=$actualPortHash"
-    }
-
-    if ($RelativeClientType -notin $statusPaths) {
-        throw 'Versioned Spoof ClientType source modification is missing.'
-    }
-    if ($RelativeSpoofSideEffectsPreference -notin $statusPaths) {
-        throw 'Versioned Spoof side-effects preference source modification is missing.'
-    }
-    $spoofSideEffectsSourcePath = Join-Path $PortRoot $RelativeSpoofSideEffectsPreference
-    $spoofSideEffectsSourceText = [IO.File]::ReadAllText($spoofSideEffectsSourcePath)
-    if (-not $spoofSideEffectsSourceText.Contains('case VISIONOS, VISIONOS_1_02, VISIONOS_1_06 ->') -or
-        -not $spoofSideEffectsSourceText.Contains('case VISIONOS_1_03, VISIONOS_1_06_AV1 ->')) {
-        throw 'Versioned Spoof side-effects preference cases are missing or incomplete.'
-    }
-    Write-Log 'SPOOF_VERSIONED_CLIENT_SIDE_EFFECTS_PREFERENCE_VERIFIED=True'
-    $clientTypeSourcePath = Join-Path $PortRoot $RelativeClientType
-    $clientTypeSourceText = [IO.File]::ReadAllText($clientTypeSourcePath)
-    foreach ($profileName in @('VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000')) {
-        $profileDeclarationPattern = '(?m)^\s*' + [regex]::Escape($profileName) + '\s*\('
-        $profileDeclarationCount = ([regex]::Matches($clientTypeSourceText, $profileDeclarationPattern)).Count
-        if ($profileDeclarationCount -ne 1) {
-            throw "Expected exactly one ClientType enum declaration for $profileName; found $profileDeclarationCount."
-        }
-    }
-    Write-Log 'SPOOF_CLIENT_TYPE_ENUM_DECLARATIONS_VERIFIED=True'
-    if ($RelativeSpoofClientArrays -notin $statusPaths) {
-        throw 'Versioned Spoof client settings arrays modification is missing.'
-    }
-    $spoofClientArraysPath = Join-Path $PortRoot $RelativeSpoofClientArrays
-    $spoofClientArraysText = [IO.File]::ReadAllText($spoofClientArraysPath)
-    $clientEntriesMatch = [regex]::Match($spoofClientArraysText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entries"\s*>(.*?)</string-array>')
-    $clientValuesMatch = [regex]::Match($spoofClientArraysText, '(?s)<string-array\s+name="revanced_spoof_video_streams_client_type_entry_values"\s*>(.*?)</string-array>')
-    if (-not $clientEntriesMatch.Success -or -not $clientValuesMatch.Success) {
-        throw 'Spoof client display/value string arrays are missing or malformed.'
-    }
-    $clientEntryItems = @([regex]::Matches($clientEntriesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
-    $clientValueItems = @([regex]::Matches($clientValuesMatch.Groups[1].Value, '<item>(.*?)</item>') | ForEach-Object { $_.Groups[1].Value.Trim() })
-    $expectedClientEntryItems = @('Android Reel','Android Reel (no auth)','Android VR 1.43.32','Android VR 1.64.34 (DASH)','Android Creator 26.10.000','visionOS (legacy 0.1)','visionOS 1.02','visionOS 1.03 (AV1)','visionOS Experimental 1.06','visionOS Experimental 1.06 (AV1)')
-    $expectedClientValueItems = @('ANDROID_REEL','ANDROID_REEL_NO_AUTH','ANDROID_VR_1_43_32','ANDROID_VR_1_64_34','ANDROID_CREATOR_26_10_000','VISIONOS','VISIONOS_1_02','VISIONOS_1_03','VISIONOS_1_06','VISIONOS_1_06_AV1')
-    if ($clientEntryItems.Count -ne $expectedClientEntryItems.Count -or $clientValueItems.Count -ne $expectedClientValueItems.Count -or $clientEntryItems.Count -ne $clientValueItems.Count) {
-        throw "Spoof client settings array item counts do not match: entries=$($clientEntryItems.Count), values=$($clientValueItems.Count)."
-    }
-    for ($arrayIndex = 0; $arrayIndex -lt $expectedClientValueItems.Count; $arrayIndex++) {
-        if ($clientEntryItems[$arrayIndex] -ne $expectedClientEntryItems[$arrayIndex] -or $clientValueItems[$arrayIndex] -ne $expectedClientValueItems[$arrayIndex]) {
-            throw "Spoof client settings entry/value mismatch at index $arrayIndex."
-        }
-    }
-    Write-Log 'SPOOF_CLIENT_SETTINGS_ARRAY_ENTRY_VALUE_COUNT_AND_ORDER_VERIFIED=True'
-
-    # Validate the newly allowed Video ID source change precisely. The settings
-    # Fingerprints.kt path above remains a protected user edit; this is a distinct
-    # official videoid/Fingerprints.kt file with a deterministic target-only port.
-    if ($RelativeVideoIdFingerprints -notin $statusPaths) {
-        throw 'Target Video ID fingerprint source modification is missing.'
-    }
-    $videoIdFingerprintSource = Join-Path $PortRoot $RelativeVideoIdFingerprints
-    $videoIdFingerprintText = [IO.File]::ReadAllText($videoIdFingerprintSource)
-    foreach ($marker in @('is_21_08_or_greater','name("j")','parameterTypes("Laqmi;")','Laknl;->M()Ljava/lang/String;','immutableClassDef.type == "Larca;"','immutableClassDef.methods.count() == 26')) {
-        if (-not $videoIdFingerprintText.Contains($marker)) {
-            throw "Target Video ID fingerprint is missing required marker: $marker"
-        }
-    }
-    if (-not $videoIdFingerprintText.Contains('videoIdBackgroundPlayMethodMatch') -or
-        -not $videoIdFingerprintText.Contains('Opcode.MONITOR_EXIT()')) {
-        throw 'Original background-play Video ID fingerprint was not preserved.'
-    }
-    Write-Log 'VIDEO_ID_TARGET_FINGERPRINT_SOURCE_VERIFIED=True'
-    Write-Log 'VIDEO_ID_BACKGROUND_PLAY_FINGERPRINT_PRESERVED=True'
-
     # settings.gradle.kts is an expected, narrowly-scoped GitHub Packages
     # authentication edit from the GmsCore source-recovery stage. Verify its
     # exact credentials and preemptive BasicAuthentication configuration.
@@ -498,14 +233,9 @@ try {
         throw 'Expected GitHub Packages settings.gradle.kts modification is missing.'
     }
     $gradleSettingsText = [IO.File]::ReadAllText($gradleSettingsPath)
-    if (-not $gradleSettingsText.Contains('username = System.getenv("ORG_GRADLE_PROJECT_githubPackagesUsername")') -or
-        -not $gradleSettingsText.Contains('password = System.getenv("ORG_GRADLE_PROJECT_githubPackagesPassword")') -or
+    if (-not $gradleSettingsText.Contains('credentials(PasswordCredentials::class)') -or
         -not $gradleSettingsText.Contains('create<org.gradle.authentication.http.BasicAuthentication>("basic")')) {
-        throw 'settings.gradle.kts does not contain explicit GitHub Packages environment credentials and preemptive Basic authentication.'
-    }
-    if ([string]::IsNullOrWhiteSpace($env:ORG_GRADLE_PROJECT_githubPackagesUsername) -or
-        [string]::IsNullOrWhiteSpace($env:ORG_GRADLE_PROJECT_githubPackagesPassword)) {
-        throw 'Gradle GitHub Packages credentials are unavailable to the source build process.'
+        throw 'settings.gradle.kts does not contain the required GitHub Packages preemptive Basic authentication.'
     }
     Write-Log 'GITHUB_PACKAGES_PREEMPTIVE_BASIC_AUTH_SOURCE_VERIFIED=True'
     foreach ($requiredUserPath in $expectedUserPaths) {
@@ -523,140 +253,17 @@ try {
     Write-Log "USER_FINGERPRINTS_PATCH_SOURCE_PRESERVED=True"
     Write-Log "USER_SETTINGS_PATCH_SOURCE_PRESERVED=True"
 
-    # Copy the target-specific overlays. The PlayerControls source compatibility edit is applied and hash-checked by the recovery script.
+    # Copy only the two new, target-specific source files. No existing official source file is replaced.
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java' $RelativeController
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt' $RelativePatch
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckFingerprint.kt' $RelativeGmsComplianceFingerprint
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckPatch.kt' $RelativeGmsCompliancePatch
-    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt' $RelativeVideoInformationPatch
-    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt' $RelativeVideoInformationFingerprints
-    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt'
-    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt' $RelativeClientContextFingerprints
-    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt' $RelativeClientContextHook
 
-    # The target-specific ClientContext files must be byte-identical to the reviewed
-    # overlays; this prevents a broad upstream/source edit from slipping into the port.
-    foreach ($clientContextOverlay in @(
-        @{ Overlay = 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/Fingerprints.kt'; Destination = $RelativeClientContextFingerprints },
-        @{ Overlay = 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/contexthook/ClientContextHookPatch.kt'; Destination = $RelativeClientContextHook }
-    )) {
-        $overlayPath = Join-Path $workspace $clientContextOverlay.Overlay
-        $destinationPath = Join-Path $PortRoot $clientContextOverlay.Destination
-        if (-not (Test-Path -LiteralPath $overlayPath -PathType Leaf) -or
-            -not (Test-Path -LiteralPath $destinationPath -PathType Leaf)) {
-            throw "ClientContext overlay or destination is missing: $($clientContextOverlay.Destination)"
-        }
-        $overlayHash = Get-Hash $overlayPath
-        $destinationHash = Get-Hash $destinationPath
-        if ($overlayHash -ne $destinationHash) {
-            throw "ClientContext source differs from its reviewed 21.39.525 overlay: $($clientContextOverlay.Destination)"
-        }
-        Write-Log "CLIENT_CONTEXT_OVERLAY_HASH_VERIFIED=$($clientContextOverlay.Destination):$overlayHash"
-    }
-    $clientContextFingerprintsText = [IO.File]::ReadAllText((Join-Path $PortRoot $RelativeClientContextFingerprints))
-    foreach ($marker in @(
-        'clientContextBuilderMethod',
-        'definingClass == "Lakoo;" && name == "H"',
-        'reelItemWatchEndpointConstructorMethod',
-        'reelWatchSequenceEndpointConstructorMethod'
-    )) {
-        if (-not $clientContextFingerprintsText.Contains($marker)) {
-            throw "ClientContext 21.39.525 fingerprint overlay is missing required marker: $marker"
-        }
-    }
-    if ($clientContextFingerprintsText.Contains('authenticationChangeListenerMethod') -or
-        $clientContextFingerprintsText.Contains('reelCreateItemsEndpointConstructorMethod') -or
-        $clientContextFingerprintsText.Contains('reel/create_reel_items')) {
-        throw 'ClientContext fingerprint overlay still contains an obsolete authentication or Reel create-items matcher.'
-    }
-    $clientContextHookText = [IO.File]::ReadAllText((Join-Path $PortRoot $RelativeClientContextHook))
-    if (-not $clientContextHookText.Contains('messageLiteBuilderMethod = clientContextBuilderMethod') -or
-        $clientContextHookText.Contains('authenticationChangeListenerMethod') -or
-        $clientContextHookText.Contains('reelCreateItemsEndpointConstructorMethod')) {
-        throw 'ClientContext hook overlay does not use the verified direct builder method and 21.39.525 Reel endpoints.'
-    }
-    Write-Log 'CLIENT_CONTEXT_21_39_525_SOURCE_PORT_VERIFIED=True'
-
-
-    # The target-specific time literal and playback-speed factory resolver are
-    # production inputs, not smoke-only test code. Fail before Gradle if they drift.
-    $timeFingerprintPath = Join-Path $PortRoot $RelativeVideoInformationFingerprints
-    $timeFingerprintText = [IO.File]::ReadAllText($timeFingerprintPath)
-    $expectedTimeFingerprint = @'
-internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodMatch by
-composingFirstMethod("Media progress reported outside media playback: %s") {
-    opcodes(
-        Opcode.INVOKE_DIRECT_RANGE,
-        Opcode.IGET_OBJECT,
-    )
-}
-'@
-    if (-not $timeFingerprintText.Contains($expectedTimeFingerprint) -or
-        ([regex]::Matches($timeFingerprintText, 'playerControllerSetTimeReferenceMethodMatch')).Count -ne 1) {
-        throw 'YouTube 21.39.525 time-hook fingerprint does not preserve the exact target literal and opcode pair.'
-    }
-    Write-Log 'VIDEO_INFORMATION_TIMEHOOK_FINGERPRINT_SOURCE_VERIFIED=True'
-
-    $videoInformationPatchPath = Join-Path $PortRoot $RelativeVideoInformationPatch
-    $videoInformationPatchText = [IO.File]::ReadAllText($videoInformationPatchPath)
-    foreach ($marker in @(
-        'val playbackSpeedFactoryClass = firstClassDef("Lqjf;")',
-        'val playbackSpeedFactoryCandidates = playbackSpeedFactoryClass.methods.filter',
-        'method.definingClass == "Lqjf;"',
-        '(method.accessFlags and AccessFlags.PUBLIC.value) != 0',
-        '(method.accessFlags and AccessFlags.STATIC.value) != 0',
-        'method.returnType == "Lqjf;"',
-        'method.parameterTypes == listOf("Lcf;", "Ljava/lang/String;")',
-        'playbackSpeedFactoryReturnObjectCount(method) == 2',
-        'playbackSpeedFactoryClassMethodCount == 8',
-        'playbackSpeedFactoryHasOnItemClick',
-        'playbackSpeedFactoryCandidatesMatching.size != 1',
-        'DEX candidate diagnostics',
-        'returnObjectIndices.size != 2',
-        'returnObjectIndices.asReversed().forEach'
-    )) {
-        if (-not $videoInformationPatchText.Contains($marker)) {
-            throw "Target playback-speed factory DEX resolver is missing required exact guard: $marker"
-        }
-    }
-    $factoryResolverIndex = $videoInformationPatchText.IndexOf('// Resolve the audited factory by its full DEX descriptor and class shape.')
-    $overrideInsertionIndex = $videoInformationPatchText.IndexOf('// Add override playback speed method.')
-    if ($factoryResolverIndex -lt 0 -or $overrideInsertionIndex -lt 0 -or $factoryResolverIndex -ge $overrideInsertionIndex) {
-        throw 'Playback-speed factory DEX validation must run before overridePlaybackSpeed mutates the Lqjf class.'
-    }
-    Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_VALIDATION_PRECEDES_OVERRIDE_INJECTION=True'
-    Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_SOURCE_VERIFIED=True'
-    foreach ($marker in @(
-        'val returnObjectIndices = instructions.mapIndexedNotNull',
-        'returnObjectIndices.size != 2',
-        'returnObjectIndices.asReversed().forEach'
-    )) {
-        if (-not $videoInformationPatchText.Contains($marker)) {
-            throw "Target playback-speed factory return-path guard missing: $marker"
-        }
-    }
-    Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_TWO_RETURN_PATHS_GUARDED=True'
-
-    $videoInformationFeaturePath = Join-Path $PortRoot 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationFeaturePatch.kt'
-    $videoInformationFeatureText = [IO.File]::ReadAllText($videoInformationFeaturePath)
-    if (-not $videoInformationFeatureText.Contains('name = "Video information"') -or
-        -not $videoInformationFeatureText.Contains('dependsOn(videoInformationPatch)')) {
-        throw 'Production Video information entry point must select the verified videoInformationPatch dependency.'
-    }
-    Write-Log 'VIDEO_INFORMATION_PRODUCTION_ENTRYPOINT_SOURCE_VERIFIED=True'
-
-    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
-        Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationMatcherSmokePatch.kt' $RelativeVideoInformationMatcherSmokePatch
-        Write-Log 'VIDEO_INFORMATION_MATCHER_SMOKE_SOURCE_COPIED=True'
-    }
-
-    # Expose the actual gesture detector cancellation point from the official
-    # ReVanced host. The baseline does not provide this API; add a narrow bridge
-    # that resets GestureDetector with ACTION_CANCEL and cancels the downstream
-    # YouTube view stream without re-entering MainActivity.dispatchTouchEvent.
+    # Cancel ReVanced's gesture detector and downstream player touch stream
+    # when the vertical gesture controller takes ownership of a drag.
     $swipeHostPath = Join-Path $PortRoot $RelativeSwipeHostActivity
     if (-not (Test-Path -LiteralPath $swipeHostPath -PathType Leaf)) {
-        throw "Official ReVanced swipe host source is missing: $swipeHostPath"
+        throw "SwipeControlsHostActivity source is missing: $swipeHostPath"
     }
     $swipeHostText = [IO.File]::ReadAllText($swipeHostPath)
     $cancelMethodPattern = '(?m)^    fun cancelTouchGestures\(event: MotionEvent\)'
@@ -668,7 +275,7 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
         $dispatchMethodPattern = '(?s)    override fun dispatchTouchEvent\(ev: MotionEvent\?\): Boolean \{.*?^    \}'
         $dispatchMethodMatch = [regex]::Match($swipeHostText, $dispatchMethodPattern, [System.Text.RegularExpressions.RegexOptions]::Multiline)
         if (-not $dispatchMethodMatch.Success) {
-            throw 'Could not identify the exact SwipeControlsHostActivity.dispatchTouchEvent method.'
+            throw 'Could not identify SwipeControlsHostActivity.dispatchTouchEvent.'
         }
         $cancelMethodLines = @(
             '    /**',
@@ -692,10 +299,11 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     } else {
         if (-not $swipeHostText.Contains('gesture.submitTouchEvent(event)') -or
             -not $swipeHostText.Contains('dispatchDownstreamTouchEvent(event)')) {
-            throw 'Existing SwipeControlsHostActivity.cancelTouchGestures implementation does not match the required cancellation bridge.'
+            throw 'Existing SwipeControlsHostActivity.cancelTouchGestures does not match the required bridge.'
         }
         Write-Log "SOURCE_ALREADY_PRESENT=$RelativeSwipeHostActivity API=cancelTouchGestures(MotionEvent)"
     }
+
 
     # Add a separate setting. The legacy SWIPE_CHANGE_VIDEO remains untouched and disabled.
     $settingsPath = Join-Path $PortRoot $RelativeSettings
@@ -842,13 +450,6 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     }
     Write-Log 'GMSCORE_DEVICE_COMPLIANCE_FINGERPRINT_SOURCE_VERIFIED=True'
     Write-Log 'GMSCORE_DEVICE_COMPLIANCE_PATCH_SOURCE_VERIFIED=True'
-    $swipeHostFinalText = [IO.File]::ReadAllText($swipeHostPath)
-    if (-not $swipeHostFinalText.Contains('fun cancelTouchGestures(event: MotionEvent)') -or
-        -not $swipeHostFinalText.Contains('gesture.submitTouchEvent(event)') -or
-        -not $swipeHostFinalText.Contains('dispatchDownstreamTouchEvent(event)')) {
-        throw 'SwipeControlsHostActivity gesture-cancellation bridge source verification failed.'
-    }
-    Write-Log 'SWIPE_CONTROLS_HOST_GESTURE_CANCELLATION_BRIDGE=VERIFIED'
 
     $controllerText = [IO.File]::ReadAllText($controllerSource)
     foreach ($forbiddenMarker in @('VideoInformation', 'PlayerType', 'onVideoIdChange')) {
@@ -879,7 +480,7 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     Write-Log 'FINGERPRINTS_USER_CHANGE_TOUCHED=False'
     Write-Log 'SETTINGS_PATCH_USER_CHANGE_TOUCHED=False'
 
-    # Configure the pinned JDK 17 and Android SDK on Linux or Windows.
+# Configure the pinned JDK 17 and Android SDK on Linux or Windows.
     $isWindowsRunner = $env:OS -eq 'Windows_NT'
     $javaRelativeCandidates = if ($isWindowsRunner) { @('bin/java.exe','bin/java') } else { @('bin/java','bin/java.exe') }
     $javaPath = $null
@@ -937,38 +538,18 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
                 $gradleArguments += '--info'
                 Write-Log 'GRADLE_DIAGNOSTIC_INFO=ENABLED'
             }
-            $buildExit = 1
-            $maximumGradleAttempts = 3
-            for ($gradleAttempt = 1; $gradleAttempt -le $maximumGradleAttempts; $gradleAttempt++) {
-                Write-Log "GRADLE_BUILD_ATTEMPT=$gradleAttempt/$maximumGradleAttempts"
-                $gradleOutput = @(& $gradlew @gradleArguments 2>&1)
-                $buildExit = $LASTEXITCODE
-                foreach ($line in $gradleOutput) { Write-Log ('GRADLE ' + [string]$line) }
-                Write-Log "GRADLE_BUILD_ATTEMPT_EXIT=$buildExit"
-                if ($buildExit -eq 0) { break }
-
-                $gradleAttemptText = ($gradleOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
-                $transientRepositoryFailure = $gradleAttemptText -match '(?i)(HTTP(?:/1\.1)?\s+429|Too Many Requests|HTTP(?:/1\.1)?\s+50[234]|temporarily unavailable|temporary failure in name resolution|connection reset|read timed out|connect timed out)'
-                if (-not $transientRepositoryFailure) {
-                    Write-Log 'GRADLE_RETRY_SKIPPED=NON_TRANSIENT_BUILD_FAILURE'
-                    break
-                }
-                if ($gradleAttempt -lt $maximumGradleAttempts) {
-                    $retryDelaySeconds = 30 * $gradleAttempt
-                    Write-Log "GRADLE_RETRY_REASON=TRANSIENT_REPOSITORY_FAILURE"
-                    Write-Log "GRADLE_RETRY_DELAY_SECONDS=$retryDelaySeconds"
-                    Start-Sleep -Seconds $retryDelaySeconds
-                }
-            }
+            $gradleOutput = @(& $gradlew @gradleArguments 2>&1)
+            $buildExit = $LASTEXITCODE
         } finally {
             $ErrorActionPreference = $oldPreference
         }
     } finally {
         Pop-Location
     }
+    foreach ($line in $gradleOutput) { Write-Log ('GRADLE ' + [string]$line) }
     Write-Log "GRADLE_BUILD_ANDROID_EXIT=$buildExit"
     if ($buildExit -ne 0) {
-        throw "Gradle :patches:buildAndroid failed with exit code $buildExit after up to $maximumGradleAttempts attempts."
+        throw "Gradle :patches:buildAndroid failed with exit code $buildExit."
     }
 
     if (-not (Test-Path -LiteralPath $libs -PathType Container)) {
@@ -991,6 +572,7 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     if ((Get-Hash $rvpCopy) -ne $rvpHash) { throw 'Copied RVP SHA-256 mismatch.' }
 
     Write-Log '=== SOURCE BUILD VERIFICATION ==='
+    Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
     Write-Log "RVP_SOURCE=$($selectedRvp.FullName)"
     Write-Log "RVP_COPY=$rvpCopy"
     Write-Log "RVP_SHA256=$rvpHash"
@@ -1021,6 +603,14 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     }
     if ($catalogText -notmatch '(?i)GmsCore support') {
         throw 'The freshly built RVP does not expose the official GmsCore support patch.'
+    }
+    if ($catalogText -notmatch '(?i)Swipe controls') {
+        throw 'The freshly built RVP does not expose the official Swipe controls patch.'
+    }
+    $swipeControlsCatalogEntry = Get-CatalogEntry $catalogText 'Swipe controls' 'com.google.android.youtube'
+    if ($swipeControlsCatalogEntry -notmatch '(?m)^\s*Enabled:\s*true\s*$' -or
+        $swipeControlsCatalogEntry -notmatch '(?m)^\s*21\.39\.525\s*$') {
+        throw 'The YouTube Swipe controls catalog entry does not explicitly include 21.39.525.'
     }
     if ($catalogText -notmatch '(?i)Suppress GmsCore uncertified-device screen') {
         throw 'The freshly built RVP does not expose the GmsCore device-compliance suppression patch.'
@@ -1056,10 +646,11 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     $outApk = Join-Path $OutputRoot 'youtube-21.39.525-revanced-vertical-swipe.apk'
     if (Test-Path -LiteralPath $outApk -PathType Leaf) { Remove-Item -LiteralPath $outApk -Force }
     Write-Log '=== APPLY REQUIRED VERTICAL SWIPE, GMSCORE, SPOOF, AND PACKAGE PATCHES ==='
-    $patchArguments = @(
+    $patchResult = Invoke-Native $javaPath @(
         '-jar', $cliPath, 'patch', '-b', '-p', $selectedRvp.FullName,
         '--exclusive',
         '-e', 'Vertical video swipe',
+        '-e', 'Swipe controls',
         '-e', 'GmsCore support',
         '-e', 'Suppress GmsCore uncertified-device screen',
         '-e', 'Spoof video streams',
@@ -1072,56 +663,29 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
         '--keystore-entry-alias', 'ReVanced Key',
         '-o', $outApk, $stockPath
     )
-    if ($env:REVANCED_VIDEO_INFORMATION_PRODUCTION -eq '1') {
-        $patchArguments += @('-e', 'Video information')
-        Write-Log 'VIDEO_INFORMATION_PRODUCTION_PATCH_REQUESTED=True'
-    }
-    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
-        $patchArguments += @('-e', 'Video information matcher smoke')
-        Write-Log 'VIDEO_INFORMATION_MATCHER_SMOKE_REQUESTED=True'
-    }
-    $patchResult = Invoke-Native $javaPath $patchArguments
     Write-Log "SIGNING_KEY_SHA256=$SigningKeyHash"
     Write-Log "CLI_PATCH_EXIT=$($patchResult.ExitCode)"
     foreach ($line in $patchResult.Output) { Write-Log ('CLI_PATCH ' + [string]$line) }
     $patchOutputText = ($patchResult.Output | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
-    if ($patchOutputText -notmatch '(?m)PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=APPLIED' -or
-        $patchOutputText -match '(?m)PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=SKIPPED_NO_MATCH') {
-        throw 'Spoof video streams did not apply the playback-start feature-flag workaround. Refusing to distribute an APK that can remain on the loading spinner.'
-    }
-    Write-Log 'PLAYBACK_START_DESCRIPTOR_FLAG_HOOK=VERIFIED'
     $requiredPatchSuccess = @(
         @{ Name='Vertical video swipe'; Pattern='(?i)"Vertical video swipe"\s+succeeded' },
+        @{ Name='Swipe controls'; Pattern='(?i)"Swipe controls"\s+succeeded' },
         @{ Name='GmsCore support'; Pattern='(?i)"GmsCore support"\s+succeeded' },
         @{ Name='Suppress GmsCore uncertified-device screen'; Pattern='(?i)"Suppress GmsCore uncertified-device screen"\s+succeeded' },
         @{ Name='Spoof video streams'; Pattern='(?i)"Spoof video streams"\s+succeeded' },
         @{ Name='Change package name'; Pattern='(?i)"Change package name"\s+succeeded' }
     )
-    if ($env:REVANCED_VIDEO_INFORMATION_PRODUCTION -eq '1') {
-        $requiredPatchSuccess += @{
-            Name='Video information'
-            Pattern='(?i)"Video information"\s+succeeded'
-        }
-    }
-    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
-        $requiredPatchSuccess += @{
-            Name='Video information matcher smoke'
-            Pattern='(?i)"Video information matcher smoke"\s+succeeded'
-        }
-    }
     foreach ($requiredPatch in $requiredPatchSuccess) {
         if ($patchOutputText -notmatch $requiredPatch.Pattern) {
             throw "Official ReVanced CLI did not confirm required patch success: $($requiredPatch.Name). Refusing to validate or distribute this APK."
         }
         Write-Log "REQUIRED_PATCH_SUCCESS=$($requiredPatch.Name)"
     }
-    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1') {
-        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_PATCH_APPLIED=True'
-    }
     if ($patchResult.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
         throw 'Official ReVanced CLI failed or did not produce an APK. Refusing to validate or distribute a partial patch run.'
     }
     Write-Log 'VERTICAL_VIDEO_SWIPE_PATCH_RESULT=SUCCESS_CONFIRMED'
+    Write-Log 'SWIPE_CONTROLS_PATCH_RESULT=SUCCESS_CONFIRMED'
     Write-Log 'GMSCORE_SUPPORT_PATCH_RESULT=SUCCESS_CONFIRMED'
     Write-Log 'GMSCORE_DEVICE_COMPLIANCE_PATCH_RESULT=SUCCESS_CONFIRMED'
     Write-Log 'SPOOF_VIDEO_STREAMS_PATCH_RESULT=SUCCESS_CONFIRMED'
@@ -1211,22 +775,9 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     $gmsCoreStartupHookFound = $false
     $gmsCoreExtensionFound = $false
     $controllerSmali = $null
-    $videoInformationTimeHookInvokeCount = 0
-    $videoInformationLengthHookInvokeCount = 0
-    $playbackSpeedFactoryClassContents = [System.Collections.Generic.List[string]]::new()
+    $swipeHostSmali = $null
     foreach ($file in $smaliFiles) {
         $content = [IO.File]::ReadAllText($file.FullName)
-        $videoInformationTimeHookInvokeCount += [regex]::Matches(
-            $content,
-            '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->setVideoTime\(J\)V\s*$'
-        ).Count
-        $videoInformationLengthHookInvokeCount += [regex]::Matches(
-            $content,
-            '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->setVideoLength\(J\)V\s*$'
-        ).Count
-        if ($content -match '(?m)^\.class\s+.*\s+Lqjf;\r?$') {
-            $playbackSpeedFactoryClassContents.Add($content)
-        }
         if ($content.Contains('VerticalVideoSwipeController;->registerNavigationCallbacks(Ljava/lang/Object;)V')) {
             $registrationHookFound = $true
         }
@@ -1268,6 +819,9 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
         if ($file.Name -eq 'VerticalVideoSwipeController.smali') {
             $controllerSmali = $content
         }
+        if ($file.Name -eq 'SwipeControlsHostActivity.smali') {
+            $swipeHostSmali = $content
+        }
     }
     if (-not $gmsCoreStartupHookFound) { throw 'Decoded APK is missing the GmsCore startup check hook.' }
     if (-not $gmsCoreExtensionFound) { throw 'Decoded APK is missing the GmsCore support extension class.' }
@@ -1278,83 +832,26 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     if (-not $dispatchMethodSequenceVerified) { throw 'Decoded MainActivity does not contain the exact non-clobbering MotionEvent passthrough sequence.' }
     if (-not $primesIndependentPackageAllowlistVerified) { throw 'Decoded APK is missing the exact independent package exemption in the Primes lifecycle guard.' }
     if ([string]::IsNullOrWhiteSpace($controllerSmali)) { throw 'Decoded APK is missing VerticalVideoSwipeController extension bytecode.' }
+    if ([string]::IsNullOrWhiteSpace($swipeHostSmali) -or
+        -not $swipeHostSmali.Contains('cancelTouchGestures(Landroid/view/MotionEvent;)V') -or
+        -not $swipeHostSmali.Contains('dispatchDownstreamTouchEvent(Landroid/view/MotionEvent;)V')) {
+        throw 'Decoded SwipeControlsHostActivity is missing the gesture cancellation bridge.'
+    }
     foreach ($marker in @('arbi', 'aqzt', 'iL', 'iM', 'setTranslationY')) {
         if (-not $controllerSmali.Contains($marker)) {
             throw "Decoded extension controller is missing native navigation marker: $marker"
         }
     }
     Write-Log "DECODED_SMALI_FILE_COUNT=$($smaliFiles.Count)"
-    Write-Log "PLAYBACK_SPEED_FACTORY_CLASS_DECLARATION_MATCH_COUNT=$($playbackSpeedFactoryClassContents.Count)"
     Write-Log 'LOCf_NAVIGATION_CALLBACK_REGISTRATION_HOOK=VERIFIED'
     Write-Log 'MAIN_ACTIVITY_TOUCH_DISPATCH_HOOK=VERIFIED'
     Write-Log 'MAIN_ACTIVITY_PASSTHROUGH_SEQUENCE=VERIFIED'
     Write-Log 'PRIMES_INDEPENDENT_PACKAGE_ALLOWLIST=VERIFIED'
     Write-Log 'NATIVE_LARBI_NEXT_PREVIOUS_CALLS=VERIFIED'
     Write-Log 'VERTICAL_SWIPE_EXTENSION_BYTECODE=VERIFIED'
+    Write-Log 'SWIPE_CONTROLS_HOST_CANCELLATION_BRIDGE=VERIFIED'
 
     Write-Log '=== FINAL APK BUILD VERIFICATION ==='
-    if ($env:REVANCED_VIDEO_INFORMATION_SMOKE -eq '1' -or $env:REVANCED_VIDEO_INFORMATION_PRODUCTION -eq '1') {
-        if ($videoInformationTimeHookInvokeCount -lt 1) {
-            throw 'Decoded APK is missing the VideoInformation.setVideoTime(J)V invocation.'
-        }
-        if ($videoInformationLengthHookInvokeCount -lt 1) {
-            throw 'Decoded APK is missing the VideoInformation.setVideoLength(J)V invocation.'
-        }
-        if ($playbackSpeedFactoryClassContents.Count -ne 1) {
-            throw "Expected exactly one decoded Lqjf class for playback-speed factory verification; found $($playbackSpeedFactoryClassContents.Count)."
-        }
-
-        $factoryMethodMatches = [regex]::Matches(
-            $playbackSpeedFactoryClassContents[0],
-            '(?s)\.method\s+public\s+static\s+aW\(Lcf;Ljava/lang/String;\)Lqjf;\s*(.*?)\.end method'
-        )
-        if ($factoryMethodMatches.Count -ne 1) {
-            throw "Expected exactly one decoded Lqjf.aW(Context, String) factory method; found $($factoryMethodMatches.Count)."
-        }
-
-        $factoryInstructionLines = @(
-            $factoryMethodMatches[0].Groups[1].Value -split '\r?\n' |
-                ForEach-Object { $_.Trim() } |
-                Where-Object {
-                    $_ -and
-                    -not $_.StartsWith('#') -and
-                    -not $_.StartsWith('.') -and
-                    -not $_.StartsWith(':')
-                }
-        )
-        $factoryReturnIndices = @()
-        $factoryStoreCount = 0
-        for ($instructionIndex = 0; $instructionIndex -lt $factoryInstructionLines.Count; $instructionIndex++) {
-            $instruction = $factoryInstructionLines[$instructionIndex]
-            if ($instruction -match '^return-object\s+[vp]\d+\s*$') {
-                $factoryReturnIndices += $instructionIndex
-            }
-            if ($instruction -match '^sput-object\s+[vp]\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
-                $factoryStoreCount++
-            }
-        }
-        if ($factoryReturnIndices.Count -ne 2) {
-            throw "Expected exactly two Lqjf.aW return-object instructions after patching; found $($factoryReturnIndices.Count)."
-        }
-        if ($factoryStoreCount -ne 2) {
-            throw "Expected exactly two playbackSpeedClass extension stores inside Lqjf.aW; found $factoryStoreCount."
-        }
-        foreach ($returnIndex in $factoryReturnIndices) {
-            if ($returnIndex -eq 0 -or
-                $factoryInstructionLines[$returnIndex - 1] -notmatch '^sput-object\s+[vp]\d+,\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->playbackSpeedClass:Lqjf;\s*$') {
-                throw "A Lqjf.aW return-object path is missing its immediately preceding playbackSpeedClass extension store (instruction index $returnIndex)."
-            }
-        }
-
-        Write-Log "VIDEO_INFORMATION_TIMEHOOK_DEX_INVOKE_COUNT=$videoInformationTimeHookInvokeCount"
-        Write-Log 'VIDEO_INFORMATION_TIMEHOOK_DEX_INJECTION=VERIFIED'
-        Write-Log "VIDEO_INFORMATION_LENGTH_HOOK_DEX_INVOKE_COUNT=$videoInformationLengthHookInvokeCount"
-        Write-Log 'VIDEO_INFORMATION_LENGTH_HOOK_DEX_INJECTION=VERIFIED'
-        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_RETURN_OBJECT_COUNT=$($factoryReturnIndices.Count)"
-        Write-Log "VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_EXTENSION_STORE_COUNT=$factoryStoreCount"
-        Write-Log 'VIDEO_INFORMATION_PLAYBACK_SPEED_FACTORY_BOTH_RETURN_PATHS_PATCHED=VERIFIED'
-    }
-
     Write-Log 'SOURCE_BUILD_RESULT=SUCCESS'
     Write-Log 'YOUTUBE_APK_PATCHED=True'
     Write-Log 'YOUTUBE_APK_SIGNED=True'
@@ -1379,7 +876,7 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
         "- Patched APK: $outApk",
         "- Patched APK SHA-256: $apkHash",
         "- Patched APK size: $($apkInfo.Length)",
-        '- Target APK patched: Yes (Vertical video swipe + GmsCore support + Spoof video streams + Change package name)',
+        '- Target APK patched: Yes (Vertical video swipe + Swipe controls + GmsCore support + Spoof video streams + Change package name)',
         '- APK signature: Verified by apksigner',
         '- APK bytecode: Decoded and hook markers verified',
         '- Device install/runtime test: Not performed',
