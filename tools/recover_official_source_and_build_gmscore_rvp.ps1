@@ -399,7 +399,7 @@ internal fun ClassDef.getExperimentalStringFeatureFlagMethod() = firstMethodDecl
     parameterTypes("J", "Ljava/lang/String;")
     custom { !AccessFlags.STATIC.isSet(accessFlags) }
 }
-'@@
+'@
 Write-Utf8NoBom $debugFingerprintsPath $debugFingerprintsText
 $debugOwnerBound = $debugFingerprintsText.Contains('definingClass("Lxig;")')
 $debugHasBoolean = $debugFingerprintsText.Contains('parameterTypes("J", "Z")')
