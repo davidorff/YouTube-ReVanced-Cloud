@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299969'
+$MinimumInstalledVersionCode = '1561299970'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -468,7 +468,9 @@ foreach ($marker in @(
     'PlaybackDiag event=spoof_format_summary',
     'PlaybackDiag event=media_datasource_request',
     'PlaybackDiag event=videoplayback_post_body_removed',
-    'PlaybackDiag event=playback_start_flag_forced_off'
+    'PlaybackDiag event=playback_start_flag_forced_off',
+    'Spoof stream initplayback route: native URL preserved',
+    'Spoof stream get_watch route: intercepted for Player fallback'
 )) {
     if (-not $updateSmaliText.Contains($marker)) {
         throw "Final update DEX is missing a required playback runtime diagnostic marker: $marker"
@@ -476,6 +478,8 @@ foreach ($marker in @(
     Add-Report "FINAL_DEX_PLAYBACK_DIAGNOSTIC_MARKER=$marker"
 }
 Add-Report 'FINAL_DEX_PLAYBACK_START_FLAG_OVERRIDE=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_INITPLAYBACK_NATIVE_URL_PASSTHROUGH=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_GET_WATCH_PLAYER_FALLBACK=VERIFIED'
 
 $debuggingResourceFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.xml' -File -Recurse)
 $debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
