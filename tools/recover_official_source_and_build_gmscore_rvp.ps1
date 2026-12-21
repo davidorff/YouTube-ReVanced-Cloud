@@ -1023,6 +1023,7 @@ Add-Report 'SPOOF_GET_WATCH_ROUTE=INTERCEPTED_FOR_PLAYER_FALLBACK'
 if (-not $spoofExtensionText.Contains('lastAppliedPlaybackDiagRequestId')) {
     $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText 'public class SpoofVideoStreamsPatch {' @'
 public class SpoofVideoStreamsPatch {
+    private static final long MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 1_000L;
     private static volatile long lastAppliedPlaybackDiagRequestId = 0;
 '@ 'Playback diagnostics last applied request sequence'
 }
@@ -1149,14 +1150,47 @@ if (-not $spoofExtensionText.Contains('PlaybackDiag event=fetchStreams_queue')) 
 
 $oldCacheLookup = '                StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);'
 $newCacheLookup = @'
+                final long requestWaitStartedAt = System.currentTimeMillis();
+                final boolean requestLookupOnMainThread = Utils.isCurrentlyOnMainThread();
                 StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);
+                final boolean initialCacheMiss = request == null;
+                Logger.printDebug(() -> "PlaybackDiag event=stream_cache_lookup initial_result="
+                        + (initialCacheMiss ? "miss" : "hit"));
+                while (request == null && !requestLookupOnMainThread
+                        && System.currentTimeMillis() - requestWaitStartedAt < MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION) {
+                    try {
+                        Thread.sleep(25);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                    request = StreamingDataRequest.getRequestForVideoId(videoId);
+                }
+                final long requestLookupWaitMs = System.currentTimeMillis() - requestWaitStartedAt;
+                final boolean cacheMissAfterWait = request == null;
+                final long diagnosticRequestId = request == null ? 0 : request.getDiagnosticRequestId();
+                final boolean requestFetchCompleted = request != null && request.fetchCompleted();
+                final String cacheLookupResult = cacheMissAfterWait ? "miss" : "hit";
+                Logger.printDebug(() -> "PlaybackDiag event=stream_cache_registration_wait result="
+                        + cacheLookupResult + " wait_ms=" + requestLookupWaitMs
+                        + " main_thread=" + requestLookupOnMainThread);
                 Logger.printDebug(() -> "PlaybackDiag event=stream_cache_lookup result="
-                        + (request == null ? "miss" : "hit")
-                        + " request_id=" + (request == null ? 0 : request.getDiagnosticRequestId())
-                        + " fetch_completed=" + (request != null && request.fetchCompleted()));
+                        + cacheLookupResult + " request_id=" + diagnosticRequestId
+                        + " fetch_completed=" + requestFetchCompleted);
+                if (request == null) {
+                    Logger.printDebug(() -> "PlaybackDiag event=stream_cache_miss unauthenticated_retry=skipped");
+                    return null;
+                }
+                final boolean completedBeforeWait = request.fetchCompleted();
+                final long waitStartedAt = System.currentTimeMillis();
 '@
 if (-not $spoofExtensionText.Contains('PlaybackDiag event=stream_cache_lookup')) {
     $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldCacheLookup $newCacheLookup 'Playback diagnostics stream cache lookup'
+}
+$oldCompletedCheck = 'if (BaseSettings.DEBUG.get() && !request.fetchCompleted() && Utils.isCurrentlyOnMainThread()) {'
+$newCompletedCheck = 'if (BaseSettings.DEBUG.get() && !completedBeforeWait && Utils.isCurrentlyOnMainThread()) {'
+if (-not $spoofExtensionText.Contains('!completedBeforeWait')) {
+    $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldCompletedCheck $newCompletedCheck 'Use captured Future completion state after registration wait'
 }
 $oldApplyStream = @'
                     var stream = request.getStream();
@@ -1167,6 +1201,16 @@ $oldApplyStream = @'
 '@
 $newApplyStream = @'
                     var stream = request.getStream();
+                    final long streamWaitDurationMs = System.currentTimeMillis() - waitStartedAt;
+                    if (stream == null) {
+                        final boolean completedAfterWait = request.fetchCompleted();
+                        Logger.printDebug(() -> "PlaybackDiag event=stream_replacement_wait result=null future_completed="
+                                + completedAfterWait + " wait_ms=" + streamWaitDurationMs);
+                    } else {
+                        final int returnedStreamBytes = stream.length;
+                        Logger.printDebug(() -> "PlaybackDiag event=stream_replacement_wait result=bytes bytes="
+                                + returnedStreamBytes + " wait_ms=" + streamWaitDurationMs);
+                    }
                     if (stream != null) {
                         lastAppliedPlaybackDiagRequestId = request.getDiagnosticRequestId();
                         Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=applied request_id=" + request.getDiagnosticRequestId() + " bytes=" + stream.length);
@@ -1193,6 +1237,13 @@ if (-not $spoofExtensionText.Contains('Spoof stream initplayback route: native U
     -not $spoofExtensionText.Contains('return originalUrlString;') -or
     -not $spoofExtensionText.Contains('Spoof stream get_watch route: intercepted for Player fallback')) {
     throw 'Spoof native initplayback / get_watch route source verification failed.'
+}
+if (-not $spoofExtensionText.Contains('MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 1_000L') -or
+    -not $spoofExtensionText.Contains('Thread.sleep(25);') -or
+    -not $spoofExtensionText.Contains('PlaybackDiag event=stream_cache_registration_wait result=') -or
+    -not $spoofExtensionText.Contains('PlaybackDiag event=stream_cache_miss unauthenticated_retry=skipped') -or
+    $spoofExtensionText.Contains('Collections.emptyMap()')) {
+    throw 'Spoof one-second cache-registration wait / no-unauthenticated-retry source verification failed.'
 }
 Write-Utf8NoBom $spoofExtensionPath $spoofExtensionText
 Add-Report "PLAYBACK_DIAGNOSTICS_SPOOF_EXTENSION=$relativeSpoofExtension"
@@ -1548,6 +1599,14 @@ if ($ValidateOnly) {
     }
     Add-Report 'SPOOF_INITPLAYBACK_NATIVE_URL_PASSTHROUGH_SOURCE_CHECK=PASS'
     Add-Report 'SPOOF_GET_WATCH_PLAYER_FALLBACK_SOURCE_CHECK=PASS'
+    if (-not $validatedSharedSpoofExtensionText.Contains('MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 1_000L') -or
+        -not $validatedSharedSpoofExtensionText.Contains('Thread.sleep(25);') -or
+        -not $validatedSharedSpoofExtensionText.Contains('PlaybackDiag event=stream_cache_miss unauthenticated_retry=skipped') -or
+        $validatedSharedSpoofExtensionText.Contains('Collections.emptyMap()')) {
+        throw 'ValidateOnly: one-second background cache registration wait / no unauthenticated retry is missing.'
+    }
+    Add-Report 'SPOOF_CACHE_REGISTRATION_WAIT_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_CACHE_MISS_UNAUTHENTICATED_RETRY=DISABLED'
     if (-not $validatedSettingsText.Contains('create<org.gradle.authentication.http.BasicAuthentication>("basic")') -or
         -not $validatedSettingsText.Contains('credentials(PasswordCredentials::class)')) {
         throw 'ValidateOnly: GitHub Packages repository is missing preemptive Basic authentication.'
