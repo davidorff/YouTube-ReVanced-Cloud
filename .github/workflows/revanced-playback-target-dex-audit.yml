@@ -1,0 +1,54 @@
+name: YouTube Playback Target DEX Audit
+
+on:
+  push:
+    branches:
+      - work/revanced-playback-target-dex-audit-20261222
+    paths:
+      - .github/workflows/revanced-playback-target-dex-audit.yml
+      - tools/audit_playback_target_dex.ps1
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: revanced-playback-target-dex-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Checkout audit source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          architecture: x64
+
+      - name: Decode pinned stock YouTube 21.39.525 and audit DEX
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $java = Join-Path $env:JAVA_HOME "bin/java.exe"
+          $work = Join-Path $env:RUNNER_TEMP "PlaybackTargetDexAudit"
+          $report = Join-Path $env:GITHUB_WORKSPACE "playback-target-dex-audit.txt"
+          pwsh -NoLogo -NoProfile -File "tools/audit_playback_target_dex.ps1" -WorkRoot $work -JavaPath $java -ReportPath $report
+          if ($LASTEXITCODE -ne 0) { throw "Playback target DEX audit failed: $LASTEXITCODE" }
+          if (!(Test-Path -LiteralPath $report -PathType Leaf)) { throw "Audit report was not created." }
+          Get-Content -LiteralPath $report
+
+      - name: Upload small audit report (1-day retention)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
+        with:
+          name: Playback-Target-DEX-Audit
+          path: playback-target-dex-audit.txt
+          if-no-files-found: error
+          retention-days: 1
