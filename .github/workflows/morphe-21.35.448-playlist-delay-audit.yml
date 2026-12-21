@@ -1,0 +1,171 @@
+name: Morphe 21.35.448 - Playlist delay source audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: morphe-playlist-delay-audit
+  cancel-in-progress: false
+
+jobs:
+  apk-audit:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - name: Checkout audit workflow
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          architecture: x64
+
+      - name: Download and reconstruct the original Morphe APK
+        shell: pwsh
+        env:
+          MORPHE_APK_PART01_URL: ${{ secrets.MORPHE_APK_PART01_URL }}
+          MORPHE_APK_PART02_URL: ${{ secrets.MORPHE_APK_PART02_URL }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:MORPHE_APK_PART01_URL) -or
+              [string]::IsNullOrWhiteSpace($env:MORPHE_APK_PART02_URL)) {
+            throw "Set repository Actions secrets MORPHE_APK_PART01_URL and MORPHE_APK_PART02_URL before running this workflow."
+          }
+
+          $root = Join-Path $env:RUNNER_TEMP "Morphe-21.35.448"
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          $part1 = Join-Path $root "source.part01"
+          $part2 = Join-Path $root "source.part02"
+          $apk = Join-Path $root "youtube-morphe-v21.35.448-all.apk"
+
+          function Get-DownloadUri([string]$value) {
+            if ($value.Contains("?")) { return "$value&download=1" }
+            return "$value?download=1"
+          }
+
+          Invoke-WebRequest -Uri (Get-DownloadUri $env:MORPHE_APK_PART01_URL) -OutFile $part1 -MaximumRedirection 10
+          Invoke-WebRequest -Uri (Get-DownloadUri $env:MORPHE_APK_PART02_URL) -OutFile $part2 -MaximumRedirection 10
+
+          $size1 = (Get-Item -LiteralPath $part1).Length
+          $size2 = (Get-Item -LiteralPath $part2).Length
+          if ($size1 -ne 83886080) { throw "Part 1 byte count mismatch: $size1" }
+          if ($size2 -ne 64655202) { throw "Part 2 byte count mismatch: $size2" }
+
+          $output = [IO.File]::Open($apk, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+          try {
+            foreach ($inputPath in @($part1, $part2)) {
+              $input = [IO.File]::OpenRead($inputPath)
+              try { $input.CopyTo($output) } finally { $input.Dispose() }
+            }
+          } finally {
+            $output.Dispose()
+          }
+
+          $actualSize = (Get-Item -LiteralPath $apk).Length
+          if ($actualSize -ne 148541282) { throw "Reconstructed APK size mismatch: $actualSize" }
+          $hash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = "bbb442eb6b815b775dcdd2e7297e39572f1980f66d05082a4924fd66f496ebb7"
+          if ($hash -ne $expected) { throw "Reconstructed APK SHA-256 mismatch: $hash" }
+
+          "MORPHE_SOURCE_APK=$apk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "MORPHE_SOURCE_BYTES=$actualSize"
+          Write-Host "MORPHE_SOURCE_SHA256=$hash"
+          Write-Host "MORPHE_SOURCE_REASSEMBLY=PASS"
+
+      - name: Download pinned Apktool
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $apktool = Join-Path $env:RUNNER_TEMP "apktool_2.11.1.jar"
+          Invoke-WebRequest -Uri "https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar" -OutFile $apktool
+          if ((Get-Item -LiteralPath $apktool).Length -lt 1000000) {
+            throw "Apktool JAR download is unexpectedly small."
+          }
+          "MORPHE_APKTOOL_JAR=$apktool" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "APKTOOL_BYTES=$((Get-Item -LiteralPath $apktool).Length)"
+
+      - name: Decode APK and audit playlist/autoplay hooks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $decoded = Join-Path $env:RUNNER_TEMP "Morphe-21.35.448-decoded"
+          $report = Join-Path $env:RUNNER_TEMP "Morphe-21.35.448-audit.txt"
+          & java -jar $env:MORPHE_APKTOOL_JAR d -f $env:MORPHE_SOURCE_APK -o $decoded
+          if ($LASTEXITCODE -ne 0) { throw "Apktool decode failed: $LASTEXITCODE" }
+
+          $manifestPath = Join-Path $decoded "AndroidManifest.xml"
+          if (!(Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Decoded AndroidManifest.xml is missing." }
+          [xml]$manifest = Get-Content -LiteralPath $manifestPath -Raw
+          $androidNs = "http://schemas.android.com/apk/res/android"
+          $package = $manifest.manifest.GetAttribute("package")
+          $versionName = $manifest.manifest.GetAttribute("versionName", $androidNs)
+          $versionCode = $manifest.manifest.GetAttribute("versionCode", $androidNs)
+
+          $lines = [System.Collections.Generic.List[string]]::new()
+          $lines.Add("Morphe APK audit")
+          $lines.Add("Package: $package")
+          $lines.Add("Version name: $versionName")
+          $lines.Add("Version code: $versionCode")
+          $lines.Add("Source SHA-256: bbb442eb6b815b775dcdd2e7297e39572f1980f66d05082a4924fd66f496ebb7")
+          $lines.Add("")
+
+          $smaliDirs = @(Get-ChildItem -LiteralPath $decoded -Directory | Where-Object { $_.Name -like "smali*" })
+          $smaliFiles = @($smaliDirs | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Recurse -Filter "*.smali" -File })
+          $lines.Add("Smali directories: $($smaliDirs.Count)")
+          $lines.Add("Smali files: $($smaliFiles.Count)")
+          $lines.Add("")
+          $patterns = @(
+            "shouldSkipPlaylistAutoplay",
+            "DisablePlaylistAutoplayPatch",
+            "AutoplayControlPatch",
+            "morphe_disable_playlist_autoplay",
+            "morphe_autoplay_control"
+          )
+          foreach ($pattern in $patterns) {
+            $lines.Add("## $pattern")
+            $matches = @($smaliFiles | Select-String -Pattern $pattern -SimpleMatch)
+            if ($matches.Count -eq 0) {
+              $lines.Add("NOT FOUND")
+            } else {
+              foreach ($match in ($matches | Select-Object -First 30)) {
+                $relative = $match.Path.Substring($decoded.Length).TrimStart("\","/")
+                $lines.Add("$relative:$($match.LineNumber): $($match.Line.Trim())")
+              }
+            }
+            $lines.Add("")
+          }
+
+          $prefs = Get-ChildItem -LiteralPath (Join-Path $decoded "res") -Recurse -File -Filter "*.xml" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match "\\xml\\" -or $_.Name -match "strings.xml" }
+          $lines.Add("## Preference and string resource references")
+          $resourceHits = @($prefs | Select-String -Pattern "morphe_disable_playlist_autoplay|morphe_autoplay_control|PLAYER_AUTOPLAY" -ErrorAction SilentlyContinue)
+          foreach ($hit in ($resourceHits | Select-Object -First 100)) {
+            $relative = $hit.Path.Substring($decoded.Length).TrimStart("\","/")
+            $lines.Add("$relative:$($hit.LineNumber): $($hit.Line.Trim())")
+          }
+          if ($resourceHits.Count -eq 0) { $lines.Add("No matching resource strings found in selected XML files.") }
+
+          [IO.File]::WriteAllLines($report, $lines, [Text.UTF8Encoding]::new($false))
+          Write-Host "APK_PACKAGE=$package"
+          Write-Host "APK_VERSION_NAME=$versionName"
+          Write-Host "APK_VERSION_CODE=$versionCode"
+          Write-Host "SMALI_DIRS=$($smaliDirs.Count)"
+          Write-Host "SMALI_FILES=$($smaliFiles.Count)"
+          Write-Host "AUDIT_REPORT=$report"
+          Get-Content -LiteralPath $report
+
+      - name: Upload small audit report for one day
+        uses: actions/upload-artifact@v4
+        with:
+          name: morphe-21.35.448-playlist-audit
+          path: ${{ runner.temp }}/Morphe-21.35.448-audit.txt
+          if-no-files-found: error
+          retention-days: 1
