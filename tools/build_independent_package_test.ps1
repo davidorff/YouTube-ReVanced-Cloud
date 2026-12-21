@@ -448,15 +448,17 @@ if ($helperMatches.Count -ne 1) {
     throw "Expected exactly one final patch_setStreamingData helper; found $($helperMatches.Count)."
 }
 $helperText = $helperMatches[0].Value
-$hookCall = 'invoke-static { }, ' + $sharedSpoofDescriptor + '->logStreamingDataHook()V'
+$hookCallPattern = 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($sharedSpoofDescriptor) + '->logStreamingDataHook\(\)V'
 $getStreamCallPattern = 'invoke-static\s+\{[^}]+\},\s+' + [regex]::Escape($sharedSpoofDescriptor) + '->getStreamingData\(Ljava/lang/String;\)\[B'
 $fieldStorePattern = '(?m)^\s*iput-object\s+v\d+,\s*p0,\s+'
-$appliedCall = 'invoke-static { }, ' + $sharedSpoofDescriptor + '->logStreamingDataApplied()V'
-$hookPosition = $helperText.IndexOf($hookCall,[StringComparison]::Ordinal)
+$appliedCallPattern = 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($sharedSpoofDescriptor) + '->logStreamingDataApplied\(\)V'
+$hookMatch = [regex]::Match($helperText,$hookCallPattern)
 $getStreamMatch = [regex]::Match($helperText,$getStreamCallPattern)
 $fieldStoreMatch = [regex]::Match($helperText,$fieldStorePattern)
-$appliedPosition = $helperText.IndexOf($appliedCall,[StringComparison]::Ordinal)
-if ($hookPosition -lt 0 -or -not $getStreamMatch.Success -or -not $fieldStoreMatch.Success -or $appliedPosition -lt 0 -or
+$appliedMatch = [regex]::Match($helperText,$appliedCallPattern)
+$hookPosition = if ($hookMatch.Success) { $hookMatch.Index } else { -1 }
+$appliedPosition = if ($appliedMatch.Success) { $appliedMatch.Index } else { -1 }
+if (-not $hookMatch.Success -or -not $getStreamMatch.Success -or -not $fieldStoreMatch.Success -or -not $appliedMatch.Success -or
     -not ($hookPosition -lt $getStreamMatch.Index -and $getStreamMatch.Index -lt $fieldStoreMatch.Index -and $fieldStoreMatch.Index -lt $appliedPosition)) {
     throw 'Final DEX does not preserve helper entry -> getStreamingData -> protobuf field assignment -> applied marker order.'
 }
