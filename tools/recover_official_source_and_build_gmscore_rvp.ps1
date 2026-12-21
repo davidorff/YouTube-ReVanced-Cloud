@@ -1229,8 +1229,45 @@ $oldResponseReturn = '            return responseBuilder.build().toByteArray();'
 $newResponseReturn = @'
             PlayerResponse completedResponse = responseBuilder.build();
             byte[] completedBytes = completedResponse.toByteArray();
+
+            // Report only aggregate format metadata. Never emit media URLs,
+            // signatureCipher values, quality labels, or request identifiers.
+            int videoFormatCount = 0;
+            int audioFormatCount = 0;
+            int directUrlCount = 0;
+            int signatureCipherCount = 0;
+            int avcFormatCount = 0;
+            int vp9FormatCount = 0;
+            int av1FormatCount = 0;
+            for (var format : completedResponse.getStreamingData().getAdaptiveFormatsList()) {
+                String mimeType = format.getMimeType();
+                if (mimeType.startsWith("video/")) videoFormatCount++;
+                if (mimeType.startsWith("audio/")) audioFormatCount++;
+                if (isNotEmpty(format.getUrl())) directUrlCount++;
+                if (isNotEmpty(format.getSignatureCipher())) signatureCipherCount++;
+                if (mimeType.contains("avc1")) avcFormatCount++;
+                if (mimeType.contains("vp9")) vp9FormatCount++;
+                if (mimeType.contains("av01")) av1FormatCount++;
+            }
+            final int adaptiveFormatCount = completedResponse.getStreamingData().getAdaptiveFormatsCount();
+            final int videoFormats = videoFormatCount;
+            final int audioFormats = audioFormatCount;
+            final int directUrls = directUrlCount;
+            final int signatureCiphers = signatureCipherCount;
+            final int avcFormats = avcFormatCount;
+            final int vp9Formats = vp9FormatCount;
+            final int av1Formats = av1FormatCount;
+            Logger.printDebug(() -> "PlaybackDiag event=spoof_format_summary client=" + clientType
+                    + " adaptive=" + adaptiveFormatCount
+                    + " video=" + videoFormats
+                    + " audio=" + audioFormats
+                    + " direct_url=" + directUrls
+                    + " signature_cipher=" + signatureCiphers
+                    + " avc=" + avcFormats
+                    + " vp9=" + vp9Formats
+                    + " av1=" + av1Formats);
             Logger.printDebug(() -> "PlaybackDiag event=spoof_response_usable client=" + clientType
-                    + " adaptive_format_count=" + completedResponse.getStreamingData().getAdaptiveFormatsCount()
+                    + " adaptive_format_count=" + adaptiveFormatCount
                     + " response_bytes=" + completedBytes.length);
             return completedBytes;
 '@
@@ -1253,6 +1290,9 @@ $streamingRequestText = $streamingRequestText.Replace(
 )
 if ($streamingRequestText -notmatch 'PlaybackDiag event=spoof_http_response' -or
     $streamingRequestText -notmatch 'PlaybackDiag event=spoof_response_usable' -or
+    $streamingRequestText -notmatch 'PlaybackDiag event=spoof_format_summary' -or
+    $streamingRequestText -notmatch 'signatureCipherCount' -or
+    $streamingRequestText -notmatch 'format\.getSignatureCipher\(\)' -or
     $streamingRequestText -notmatch 'PlaybackDiag event=spoof_future_result' -or
     $streamingRequestText -match 'Fetching video streams for: " \+ videoId' -or
     $streamingRequestText -match 'videoId: " \+ videoId') {
