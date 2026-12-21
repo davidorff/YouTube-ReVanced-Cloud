@@ -421,6 +421,25 @@ Add-Report 'ENABLE_DEBUGGING_INSTANCE_ACCESSORS_SOURCE_VERIFIED=True'
 $relativeSharedDebug = 'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt'
 $sharedDebugPath = Join-Path $PortRoot $relativeSharedDebug
 $sharedDebugText = [IO.File]::ReadAllText($sharedDebugPath)
+
+# The stock 21.39.525 DEX probe uniquely identifies the actual instance
+# ExperimentFlagUtil class as Lxig;. The upstream "marker method" accessor
+# cannot resolve this instance-only class layout, so bind the official patch
+# directly to the verified class descriptor rather than walking through a
+# nullable static marker method.
+$oldOwnerReference = 'experimentalFeatureFlagUtilMethod.immutableClassDef'
+$ownerReferenceCount = ([regex]::Matches($sharedDebugText,[regex]::Escape($oldOwnerReference))).Count
+if ($ownerReferenceCount -ne 4) {
+    throw "Enable debugging owner reference count changed: expected 4, found $ownerReferenceCount."
+}
+$sharedDebugText = $sharedDebugText.Replace($oldOwnerReference,'classDef("Lxig;")')
+if ($sharedDebugText.Contains($oldOwnerReference) -or
+    ([regex]::Matches($sharedDebugText,'classDef\("Lxig;"\)')).Count -ne 4) {
+    throw 'Enable debugging direct Lxig class binding verification failed.'
+}
+Add-Report 'ENABLE_DEBUGGING_OWNER_BINDING=DIRECT_CLASSDEF_Lxig'
+Add-Report 'ENABLE_DEBUGGING_OWNER_REFERENCE_REPLACEMENTS=4'
+
 $staticFourWordCall = 'invoke-static { p0, p1, p2, p3 }, $helperMethod'
 $staticFiveWordCall = 'invoke-static/range { p0 .. p4 }, $helperMethod'
 $fourWordCount = ([regex]::Matches($sharedDebugText,[regex]::Escape($staticFourWordCall))).Count
