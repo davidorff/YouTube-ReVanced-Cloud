@@ -345,65 +345,88 @@ $debugFingerprintsPath = Join-Path $PortRoot $relativeDebugFingerprints
 $debugFingerprintsText = @'
 package app.revanced.patches.shared.misc.debugging
 
+import app.revanced.com.android.tools.smali.dexlib2.mutable.MutableMethod
 import app.revanced.patcher.gettingFirstClassDefDeclaratively
-import app.revanced.patcher.firstMethodDeclaratively
-import app.revanced.patcher.accessFlags
-import app.revanced.patcher.custom
-import app.revanced.patcher.parameterTypes
-import app.revanced.patcher.patch.BytecodePatchContext
-import app.revanced.patcher.returnType
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.ClassDef
 
-// Exact YouTube 21.39.525 ExperimentFlagUtil owner, verified from the
-// pinned stock DEX probe. Resolve by descriptor, not by a marker-method fingerprint.
+// Resolve the exact obfuscated owner used by YouTube 21.39.525.
 internal val BytecodePatchContext.experimentalFeatureFlagUtilClass by gettingFirstClassDefDeclaratively("Lxig;")
 
-context(_: BytecodePatchContext)
-internal fun ClassDef.getExperimentalBooleanFeatureFlagMethod() = firstMethodDeclaratively {
-    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
-    returnType("Z")
-    parameterTypes("J", "Z")
-    custom { !AccessFlags.STATIC.isSet(accessFlags) }
+// The owner is already a MutableClassDef in BytecodePatchContext. Search its
+// mutable method collection directly instead of going through
+// firstMethodDeclaratively, which re-resolves the immutable match by signature
+// and returned null for the verified secondary-DEX Boolean accessor.
+private fun ClassDef.requireInstanceFeatureFlagAccessor(
+    expectedName: String,
+    expectedParameterTypes: List<String>,
+    expectedReturnType: String
+): MutableMethod {
+    require(type == "Lxig;") {
+        "Unexpected ExperimentFlagUtil owner while resolving " + expectedName + ": " + type
+    }
+
+    val matches = methods.filter { method ->
+        method.name == expectedName &&
+            method.parameterTypes.map { it.toString() } == expectedParameterTypes &&
+            method.returnType == expectedReturnType
+    }
+    val inventory = methods
+        .filter { it.name == expectedName }
+        .joinToString("; ") { method ->
+            method.name + "(" + method.parameterTypes.joinToString(",") + ")" +
+                method.returnType + " flags=" + method.accessFlags
+        }
+
+    require(matches.size == 1) {
+        "Expected exactly one " + expectedName + "(" +
+            expectedParameterTypes.joinToString(",") + ")" + expectedReturnType +
+            " in " + type + "; found " + matches.size + ". Same-name methods: " + inventory
+    }
+
+    val method = matches.single()
+    require(
+        AccessFlags.PUBLIC.isSet(method.accessFlags) &&
+            AccessFlags.FINAL.isSet(method.accessFlags) &&
+            !AccessFlags.STATIC.isSet(method.accessFlags)
+    ) {
+        "ExperimentFlagUtil accessor has unexpected access flags: " +
+            type + "->" + method.name + "(" + method.parameterTypes.joinToString(",") +
+            ")" + method.returnType + " flags=" + method.accessFlags
+    }
+
+    // MutableClassDef lazily wraps all methods as MutableMethod. Returning the
+    // member itself is important: a detached copy would not patch the live DEX.
+    return method as? MutableMethod
+        ?: error("ExperimentFlagUtil owner " + type + " returned a non-mutable method for " + expectedName + ".")
 }
 
-context(_: BytecodePatchContext)
-internal fun ClassDef.getExperimentalDoubleFeatureFlagMethod() = firstMethodDeclaratively {
-    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
-    returnType("D")
-    parameterTypes("J", "D")
-    custom { !AccessFlags.STATIC.isSet(accessFlags) }
-}
+internal fun ClassDef.getExperimentalBooleanFeatureFlagMethod() =
+    requireInstanceFeatureFlagAccessor("w", listOf("J", "Z"), "Z")
 
-context(_: BytecodePatchContext)
-internal fun ClassDef.getExperimentalLongFeatureFlagMethod() = firstMethodDeclaratively {
-    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
-    returnType("J")
-    parameterTypes("J", "J")
-    custom { !AccessFlags.STATIC.isSet(accessFlags) }
-}
+internal fun ClassDef.getExperimentalDoubleFeatureFlagMethod() =
+    requireInstanceFeatureFlagAccessor("m", listOf("J", "D"), "D")
 
-context(_: BytecodePatchContext)
-internal fun ClassDef.getExperimentalStringFeatureFlagMethod() = firstMethodDeclaratively {
-    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
-    returnType("Ljava/lang/String;")
-    parameterTypes("J", "Ljava/lang/String;")
-    custom { !AccessFlags.STATIC.isSet(accessFlags) }
-}
+internal fun ClassDef.getExperimentalLongFeatureFlagMethod() =
+    requireInstanceFeatureFlagAccessor("o", listOf("J", "J"), "J")
+
+internal fun ClassDef.getExperimentalStringFeatureFlagMethod() =
+    requireInstanceFeatureFlagAccessor("u", listOf("J", "Ljava/lang/String;"), "Ljava/lang/String;")
 '@
 Write-Utf8NoBom $debugFingerprintsPath $debugFingerprintsText
 $debugOwnerBound = $debugFingerprintsText.Contains('gettingFirstClassDefDeclaratively("Lxig;")')
-$debugHasBoolean = $debugFingerprintsText.Contains('parameterTypes("J", "Z")')
-$debugHasDouble = $debugFingerprintsText.Contains('parameterTypes("J", "D")')
-$debugHasLong = $debugFingerprintsText.Contains('parameterTypes("J", "J")')
-$debugHasString = $debugFingerprintsText.Contains('parameterTypes("J", "Ljava/lang/String;")')
-$debugPublicFinalChecks = ([regex]::Matches($debugFingerprintsText,'accessFlags\(AccessFlags\.PUBLIC, AccessFlags\.FINAL\)')).Count
-$debugNonStaticChecks = ([regex]::Matches($debugFingerprintsText,'!AccessFlags\.STATIC\.isSet\(accessFlags\)')).Count
-Add-Report "ENABLE_DEBUGGING_FINGERPRINT_CHECKS owner_Lxig=$debugOwnerBound boolean=$debugHasBoolean double=$debugHasDouble long=$debugHasLong string=$debugHasString public_final_checks=$debugPublicFinalChecks non_static_checks=$debugNonStaticChecks expected=4"
+$debugHasBoolean = $debugFingerprintsText.Contains('requireInstanceFeatureFlagAccessor("w", listOf("J", "Z"), "Z")')
+$debugHasDouble = $debugFingerprintsText.Contains('requireInstanceFeatureFlagAccessor("m", listOf("J", "D"), "D")')
+$debugHasLong = $debugFingerprintsText.Contains('requireInstanceFeatureFlagAccessor("o", listOf("J", "J"), "J")')
+$debugHasString = $debugFingerprintsText.Contains('requireInstanceFeatureFlagAccessor("u", listOf("J", "Ljava/lang/String;"), "Ljava/lang/String;")')
+$debugPublicChecks = ([regex]::Matches($debugFingerprintsText,'AccessFlags\.PUBLIC\.isSet\(method\.accessFlags\)')).Count
+$debugFinalChecks = ([regex]::Matches($debugFingerprintsText,'AccessFlags\.FINAL\.isSet\(method\.accessFlags\)')).Count
+$debugNonStaticChecks = ([regex]::Matches($debugFingerprintsText,'!AccessFlags\.STATIC\.isSet\(method\.accessFlags\)')).Count
+Add-Report "ENABLE_DEBUGGING_FINGERPRINT_CHECKS owner_Lxig=$debugOwnerBound boolean=$debugHasBoolean double=$debugHasDouble long=$debugHasLong string=$debugHasString public_checks=$debugPublicChecks final_checks=$debugFinalChecks non_static_checks=$debugNonStaticChecks expected=4"
 if (-not $debugOwnerBound -or -not $debugHasBoolean -or -not $debugHasDouble -or
-    -not $debugHasLong -or -not $debugHasString -or $debugPublicFinalChecks -ne 4 -or
-    $debugNonStaticChecks -ne 4) {
-    throw 'Enable debugging instance fingerprints failed source verification.'
+    -not $debugHasLong -or -not $debugHasString -or
+    $debugPublicChecks -ne 1 -or $debugFinalChecks -ne 1 -or $debugNonStaticChecks -ne 1) {
+    throw 'Enable debugging direct instance-accessor source verification failed.'
 }
 Add-Report "ENABLE_DEBUGGING_INSTANCE_FINGERPRINTS=$relativeDebugFingerprints"
 Add-Report "ENABLE_DEBUGGING_INSTANCE_FINGERPRINTS_SHA256=$(Get-Hash $debugFingerprintsPath)"
@@ -1231,6 +1254,25 @@ if ($ValidateOnly) {
     Add-Report 'MEDIA_DATA_SOURCE_DUAL_SIGNATURE_SOURCE_CHECK=PASS'
     Add-Report 'MEDIA_DATA_SOURCE_DYNAMIC_FIELD_MAPPING_SOURCE_CHECK=PASS'
     Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_OPTIONAL_GUARD_SOURCE_CHECK=PASS'
+    $validatedDebugFingerprintsText = [IO.File]::ReadAllText($debugFingerprintsPath)
+    foreach ($debugAccessorSource in @(
+        'requireInstanceFeatureFlagAccessor("w", listOf("J", "Z"), "Z")',
+        'requireInstanceFeatureFlagAccessor("m", listOf("J", "D"), "D")',
+        'requireInstanceFeatureFlagAccessor("o", listOf("J", "J"), "J")',
+        'requireInstanceFeatureFlagAccessor("u", listOf("J", "Ljava/lang/String;"), "Ljava/lang/String;")'
+    )) {
+        if (-not $validatedDebugFingerprintsText.Contains($debugAccessorSource)) {
+            throw "ValidateOnly: direct 21.39.525 Enable debugging accessor resolver is incomplete: $debugAccessorSource"
+        }
+    }
+    if (-not $validatedDebugFingerprintsText.Contains('method.parameterTypes.map { it.toString() } == expectedParameterTypes') -or
+        -not $validatedDebugFingerprintsText.Contains('AccessFlags.PUBLIC.isSet(method.accessFlags)') -or
+        -not $validatedDebugFingerprintsText.Contains('AccessFlags.FINAL.isSet(method.accessFlags)') -or
+        -not $validatedDebugFingerprintsText.Contains('!AccessFlags.STATIC.isSet(method.accessFlags)') -or
+        -not $validatedDebugFingerprintsText.Contains('return method as? MutableMethod')) {
+        throw 'ValidateOnly: direct mutable Enable debugging accessor checks are incomplete.'
+    }
+    Add-Report 'ENABLE_DEBUGGING_INSTANCE_ACCESSORS_DIRECT_MUTABLE_SOURCE_CHECK=PASS'
     Add-Report 'ENABLE_DEBUGGING_INSTANCE_ACCESSORS_SOURCE_CHECK=PASS'
     Add-Report 'PLAYBACK_DIAGNOSTICS_SOURCE_CHECK=PASS'
     Add-Report 'SOURCE_PATCH_COMPATIBILITY_VALIDATION=PASS'
