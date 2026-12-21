@@ -22,6 +22,7 @@ on:
       - work/revanced-spoof-native-player-prefetch-register-bridge-20261219
       - work/revanced-source-port-minimal-20261220
       - work/revanced-streaming-data-runtime-diagnostics-20261221
+      - work/revanced-streaming-data-correlated-diagnostics-20261222
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -444,7 +445,7 @@ jobs:
           $versionMatch = [regex]::Match($packageReportText,'(?m)^UPDATE_CANDIDATE_VERSION_CODE=(\d+)\s*$')
           if (!$versionMatch.Success) { throw "The package report has no verified update-candidate versionCode." }
           $updateVersionCode = $versionMatch.Groups[1].Value
-          if ([int]$updateVersionCode -lt 1561299968) { throw "Release versionCode is below the required in-place update floor: $updateVersionCode" }
+          if ([int]$updateVersionCode -lt 1561299969) { throw "Release versionCode is below the required in-place update floor: $updateVersionCode" }
           $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($sumPath)
           $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
           $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
@@ -459,7 +460,7 @@ jobs:
           Signing certificate SHA-256: 3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595
           The existing signing identity was restored from the private GitHub Actions secret and verified by SHA-256. The keystore is not included in this Release or the Actions artifact.
           Verified enabled patches: Spoof video streams, Enable debugging, Vertical video swipe, Swipe controls, GmsCore support, GmsCore uncertified-device-screen suppression, package identity and version-code update.
-          Enable debugging adds the ReVanced diagnostic log buffer and export-to-clipboard controls. PlaybackDiag events are gated by the user's ReVanced Debug setting and record endpoint classification, header-presence booleans, request outcomes, client HTTP statuses, cache lookup and replacement byte counts. This diagnostic build additionally distinguishes entry into the streamingData helper from successful protobuf field assignment, records aggregate adaptive format counts by audio/video, direct URL/signature-cipher presence and codec family, and records arrival at videoplayback media datasource creation plus whether a POST body was removed. Only counts and booleans are logged; request URLs, video IDs, cookies, Authorization values, Visitor values, signatures, media URLs and signatureCipher contents are never logged.
+          Enable debugging adds the ReVanced diagnostic log buffer and export-to-clipboard controls. PlaybackDiag events are gated by the user's ReVanced Debug setting. This correlated diagnostic build adds opaque per-process request sequence IDs to connect accepted Player requests, VISIONOS client attempts and HTTP results, cache replacement, StreamingData helper lookups/waits, format summaries and protobuf field assignment. It also classifies request endpoints using a fixed allow-list and records sanitized media-request HTTPS/googlevideo booleans plus the most recently applied StreamingData sequence. Only sequence IDs, counts, endpoint classes and booleans are logged; request URLs, video IDs, cookies, Authorization values, Visitor values, signatures, media URLs and signatureCipher contents are never logged.
           The official Spoof URI-builder hook remains in use. No custom native Player prefetch hook, media URL/DASH/segment rewrite, separate Android Reel fallback, or Spoof-disable workaround is included.
           The update APK and pinned source RVP are accompanied by build reports and a SHA256SUMS manifest. The update APK retains the existing signing certificate and package identity.
           Install this APK as an in-place update. Do not uninstall the existing app or clear app data.

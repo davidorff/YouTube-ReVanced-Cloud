@@ -951,6 +951,12 @@ Add-Report "PLAYBACK_DIAGNOSTICS_STREAMING_DATA_HELPER_PATCH_SHA256=$(Get-Hash $
 $relativeSpoofExtension = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java'
 $spoofExtensionPath = Join-Path $PortRoot $relativeSpoofExtension
 $spoofExtensionText = [IO.File]::ReadAllText($spoofExtensionPath)
+if (-not $spoofExtensionText.Contains('lastAppliedPlaybackDiagRequestId')) {
+    $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText 'public class SpoofVideoStreamsPatch {' @'
+public class SpoofVideoStreamsPatch {
+    private static volatile long lastAppliedPlaybackDiagRequestId = 0;
+'@ 'Playback diagnostics last applied request sequence'
+}
 
 $oldRemoveVideoPlaybackPostBody = @'
     public static byte[] removeVideoPlaybackPostBody(Uri uri, int method, byte[] postData) {
@@ -979,12 +985,17 @@ $newRemoveVideoPlaybackPostBody = @'
                 String path = uri.getPath();
                 if (path != null && path.contains("videoplayback")) {
                     final int bodyBytes = postData == null ? 0 : postData.length;
+                    final long lastAppliedRequestId = lastAppliedPlaybackDiagRequestId;
                     Logger.printDebug(() -> "PlaybackDiag event=media_datasource_request"
                             + " method_post=" + (method == methodPost)
                             + " post_body_present=" + (postData != null)
-                            + " post_body_bytes=" + bodyBytes);
+                            + " post_body_bytes=" + bodyBytes
+                            + " secure_scheme=" + "https".equalsIgnoreCase(uri.getScheme())
+                            + " googlevideo_host=" + (uri.getHost() != null
+                                && (uri.getHost().equals("googlevideo.com") || uri.getHost().endsWith(".googlevideo.com")))
+                            + " last_applied_request_id=" + lastAppliedRequestId);
                     if (method == methodPost) {
-                        Logger.printDebug(() -> "PlaybackDiag event=videoplayback_post_body_removed bytes=" + bodyBytes);
+                        Logger.printDebug(() -> "PlaybackDiag event=videoplayback_post_body_removed bytes=" + bodyBytes + " last_applied_request_id=" + lastAppliedRequestId);
                         return null;
                     }
                 }
@@ -1025,7 +1036,17 @@ $newFetchStreamsStart = @'
             try {
                 Uri uri = Uri.parse(url);
                 String path = uri.getPath();
+                String endpointClass = path == null ? "unknown"
+                        : path.contains("player") ? "player"
+                        : path.contains("get_watch") ? "get_watch"
+                        : path.contains("initplayback") ? "initplayback"
+                        : path.contains("att/get") ? "att_get"
+                        : path.contains("next") ? "next"
+                        : path.contains("browse") ? "browse"
+                        : path.contains("account") ? "account"
+                        : path.contains("search") ? "search" : "other";
                 Logger.printDebug(() -> "PlaybackDiag event=fetchStreams_hook_invoked"
+                        + " endpoint_class=" + endpointClass
                         + " player_path=" + (path != null && path.contains("player"))
                         + " authorization_header_present=" + (requestHeaders != null && requestHeaders.containsKey("Authorization"))
                         + " visitor_header_present=" + (requestHeaders != null && requestHeaders.containsKey("X-Goog-Visitor-Id")));
@@ -1062,6 +1083,7 @@ $newCacheLookup = @'
                 StreamingDataRequest request = StreamingDataRequest.getRequestForVideoId(videoId);
                 Logger.printDebug(() -> "PlaybackDiag event=stream_cache_lookup result="
                         + (request == null ? "miss" : "hit")
+                        + " request_id=" + (request == null ? 0 : request.getDiagnosticRequestId())
                         + " fetch_completed=" + (request != null && request.fetchCompleted()));
 '@
 if (-not $spoofExtensionText.Contains('PlaybackDiag event=stream_cache_lookup')) {
@@ -1077,7 +1099,8 @@ $oldApplyStream = @'
 $newApplyStream = @'
                     var stream = request.getStream();
                     if (stream != null) {
-                        Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=applied bytes=" + stream.length);
+                        lastAppliedPlaybackDiagRequestId = request.getDiagnosticRequestId();
+                        Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=applied request_id=" + request.getDiagnosticRequestId() + " bytes=" + stream.length);
                         return stream;
                     }
                     Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=empty");
@@ -1105,6 +1128,47 @@ Add-Report 'PLAYBACK_DIAGNOSTICS_SPOOF_EXTENSION_SOURCE_VERIFIED=True'
 $relativeStreamingRequest = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
 $streamingRequestPath = Join-Path $PortRoot $relativeStreamingRequest
 $streamingRequestText = [IO.File]::ReadAllText($streamingRequestPath)
+if (-not $streamingRequestText.Contains('playbackDiagRequestSequence')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText '    private static volatile boolean preferMultipleAvcQualities;' @'
+    private static volatile boolean preferMultipleAvcQualities;
+    private static long playbackDiagRequestSequence = 0;
+'@ 'Playback diagnostics request sequence field'
+}
+if (-not $streamingRequestText.Contains('playbackDiagRequestId')) {
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText '    private final Future<byte[]> future;' @'
+    private final Future<byte[]> future;
+    private final long playbackDiagRequestId;
+
+    private static synchronized long nextPlaybackDiagRequestId() {
+        return ++playbackDiagRequestSequence;
+    }
+
+    public long getDiagnosticRequestId() {
+        return playbackDiagRequestId;
+    }
+'@ 'Playback diagnostics request ID accessor'
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText '        this.videoId = videoId;
+        this.future = Utils.submitOnBackgroundThread(() -> fetch(videoId, playerHeaders));' @'
+        this.videoId = videoId;
+        this.playbackDiagRequestId = nextPlaybackDiagRequestId();
+        this.future = Utils.submitOnBackgroundThread(() -> fetch(videoId, playerHeaders, playbackDiagRequestId));
+'@ 'Playback diagnostics request ID constructor'
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText 'private static HttpURLConnection send(ClientType clientType,
+                                          String videoId,
+                                          Map<String, String> playerHeaders,
+                                          boolean showErrorToasts)' 'private static HttpURLConnection send(ClientType clientType,
+                                          String videoId,
+                                          Map<String, String> playerHeaders,
+                                          boolean showErrorToasts,
+                                          long requestId)' 'Playback diagnostics send request ID parameter'
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText 'private static byte[] fetch(String videoId, Map<String, String> playerHeaders)' 'private static byte[] fetch(String videoId, Map<String, String> playerHeaders, long requestId)' 'Playback diagnostics fetch request ID parameter'
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText 'private static byte[] buildPlayerResponseBuffer(ClientType clientType,
+                                                    HttpURLConnection connection)' 'private static byte[] buildPlayerResponseBuffer(ClientType clientType,
+                                                    HttpURLConnection connection,
+                                                    long requestId)' 'Playback diagnostics parse request ID parameter'
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText 'HttpURLConnection connection = send(clientType, videoId, playerHeaders, showErrorToast);' 'HttpURLConnection connection = send(clientType, videoId, playerHeaders, showErrorToast, requestId);' 'Playback diagnostics send request ID call'
+    $streamingRequestText = Replace-ExactlyOnce $streamingRequestText 'byte[] playerResponseBuffer = buildPlayerResponseBuffer(clientType, connection);' 'byte[] playerResponseBuffer = buildPlayerResponseBuffer(clientType, connection, requestId);' 'Playback diagnostics parse request ID call'
+}
 $oldFetchRequest = @'
     public static void fetchRequest(String videoId, Map<String, String> fetchHeaders) {
         // Always fetch, even if there is an existing request for the same video.
@@ -1114,10 +1178,14 @@ $oldFetchRequest = @'
 $newFetchRequest = @'
     public static void fetchRequest(String videoId, Map<String, String> fetchHeaders) {
         // Always fetch, even if there is an existing request for the same video.
+        StreamingDataRequest request = new StreamingDataRequest(videoId, fetchHeaders);
+        StreamingDataRequest previous = cache.put(videoId, request);
         Logger.printDebug(() -> "PlaybackDiag event=fetch_request_queued"
+                + " request_id=" + request.getDiagnosticRequestId()
+                + " replaced_request_id=" + (previous == null ? 0 : previous.getDiagnosticRequestId())
+                + " replaced_pending=" + (previous != null && !previous.fetchCompleted())
                 + " authorization_header_present=" + (fetchHeaders != null && fetchHeaders.containsKey(AUTHORIZATION_HEADER))
                 + " visitor_header_present=" + (fetchHeaders != null && fetchHeaders.containsKey("X-Goog-Visitor-Id")));
-        cache.put(videoId, new StreamingDataRequest(videoId, fetchHeaders));
     }
 '@
 if (-not $streamingRequestText.Contains('PlaybackDiag event=fetch_request_queued')) {
@@ -1125,7 +1193,7 @@ if (-not $streamingRequestText.Contains('PlaybackDiag event=fetch_request_queued
 }
 $oldSendStart = '        final long startTime = System.currentTimeMillis();'
 $newSendStart = @'
-        Logger.printDebug(() -> "PlaybackDiag event=spoof_client_attempt client=" + clientType
+        Logger.printDebug(() -> "PlaybackDiag event=spoof_client_attempt request_id=" + requestId + " client=" + clientType
                 + " authorization_header_present=" + playerHeaders.containsKey(AUTHORIZATION_HEADER)
                 + " visitor_header_present=" + playerHeaders.containsKey("X-Goog-Visitor-Id"));
         final long startTime = System.currentTimeMillis();
@@ -1144,13 +1212,13 @@ $streamingRequestText = $streamingRequestText.Replace(
 $oldResponseCode = '            final int responseCode = connection.getResponseCode();'
 $newResponseCode = @'
             final int responseCode = connection.getResponseCode();
-            Logger.printDebug(() -> "PlaybackDiag event=spoof_http_response client=" + clientType + " status=" + responseCode);
+            Logger.printDebug(() -> "PlaybackDiag event=spoof_http_response request_id=" + requestId + " client=" + clientType + " status=" + responseCode);
 '@
 if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_http_response')) {
     $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldResponseCode $newResponseCode 'Playback diagnostics HTTP response event'
 }
 $oldSendFinally = '            Logger.printDebug(() -> "video: " + videoId + " took: " + (System.currentTimeMillis() - startTime) + "ms");'
-$newSendFinally = '            Logger.printDebug(() -> "PlaybackDiag event=spoof_client_attempt_complete client=" + clientType + " duration_ms=" + (System.currentTimeMillis() - startTime));'
+$newSendFinally = '            Logger.printDebug(() -> "PlaybackDiag event=spoof_client_attempt_complete request_id=" + requestId + " client=" + clientType + " duration_ms=" + (System.currentTimeMillis() - startTime));'
 $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldSendFinally $newSendFinally 'Remove video ID from request timing log'
 $oldFetchStart = @'
         // Retry with different client if empty response body is received.
@@ -1158,7 +1226,7 @@ $oldFetchStart = @'
 '@
 $newFetchStart = @'
         // Retry with different client if empty response body is received.
-        Logger.printDebug(() -> "PlaybackDiag event=spoof_fetch_started client_count=" + clientOrderToUse.length);
+        Logger.printDebug(() -> "PlaybackDiag event=spoof_fetch_started request_id=" + requestId + " client_count=" + clientOrderToUse.length);
         int i = 0;
 '@
 if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_fetch_started')) {
@@ -1174,7 +1242,7 @@ $oldClientSuccess = @'
 $newClientSuccess = @'
                 if (playerResponseBuffer != null) {
                     lastSpoofedClientType = clientType;
-                    Logger.printDebug(() -> "PlaybackDiag event=spoof_fetch_result result=success client=" + clientType
+                    Logger.printDebug(() -> "PlaybackDiag event=spoof_fetch_result request_id=" + requestId + " result=success client=" + clientType
                             + " response_bytes=" + playerResponseBuffer.length);
                     return playerResponseBuffer;
                 }
@@ -1183,7 +1251,7 @@ if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_fetch_result r
     $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldClientSuccess $newClientSuccess 'Playback diagnostics client sequence success'
 }
 $oldAllClientFailure = '        lastSpoofedClientType = null;' + [Environment]::NewLine + '        handleConnectionError("Could not fetch any client streams", null, true);'
-$newAllClientFailure = '        lastSpoofedClientType = null;' + [Environment]::NewLine + '        Logger.printDebug(() -> "PlaybackDiag event=spoof_fetch_result result=all_clients_failed");' + [Environment]::NewLine + '        handleConnectionError("Could not fetch any client streams", null, true);'
+$newAllClientFailure = '        lastSpoofedClientType = null;' + [Environment]::NewLine + '        Logger.printDebug(() -> "PlaybackDiag event=spoof_fetch_result request_id=" + requestId + " result=all_clients_failed");' + [Environment]::NewLine + '        handleConnectionError("Could not fetch any client streams", null, true);'
 if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_fetch_result result=all_clients_failed')) {
     $streamingRequestText = Replace-ExactlyOnce $streamingRequestText $oldAllClientFailure $newAllClientFailure 'Playback diagnostics all client failure'
 }
@@ -1257,7 +1325,7 @@ $newResponseReturn = @'
             final int avcFormats = avcFormatCount;
             final int vp9Formats = vp9FormatCount;
             final int av1Formats = av1FormatCount;
-            Logger.printDebug(() -> "PlaybackDiag event=spoof_format_summary client=" + clientType
+            Logger.printDebug(() -> "PlaybackDiag event=spoof_format_summary request_id=" + requestId + " client=" + clientType
                     + " adaptive=" + adaptiveFormatCount
                     + " video=" + videoFormats
                     + " audio=" + audioFormats
@@ -1266,7 +1334,7 @@ $newResponseReturn = @'
                     + " avc=" + avcFormats
                     + " vp9=" + vp9Formats
                     + " av1=" + av1Formats);
-            Logger.printDebug(() -> "PlaybackDiag event=spoof_response_usable client=" + clientType
+            Logger.printDebug(() -> "PlaybackDiag event=spoof_response_usable request_id=" + requestId + " client=" + clientType
                     + " adaptive_format_count=" + adaptiveFormatCount
                     + " response_bytes=" + completedBytes.length);
             return completedBytes;
@@ -1276,9 +1344,15 @@ if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_response_usabl
 }
 $oldFutureGet = '            return future.get(MAX_MILLISECONDS_TO_WAIT_FOR_FETCH, TimeUnit.MILLISECONDS);'
 $newFutureGet = @'
+            final long waitStart = System.currentTimeMillis();
+            Logger.printDebug(() -> "PlaybackDiag event=spoof_future_wait request_id=" + playbackDiagRequestId
+                    + " completed_before_wait=" + future.isDone()
+                    + " wait_limit_ms=" + MAX_MILLISECONDS_TO_WAIT_FOR_FETCH);
             byte[] stream = future.get(MAX_MILLISECONDS_TO_WAIT_FOR_FETCH, TimeUnit.MILLISECONDS);
-            Logger.printDebug(() -> "PlaybackDiag event=spoof_future_result result="
-                    + (stream == null ? "empty" : "bytes") + " bytes=" + (stream == null ? 0 : stream.length));
+            Logger.printDebug(() -> "PlaybackDiag event=spoof_future_result request_id=" + playbackDiagRequestId
+                    + " result=" + (stream == null ? "empty" : "bytes")
+                    + " bytes=" + (stream == null ? 0 : stream.length)
+                    + " wait_duration_ms=" + (System.currentTimeMillis() - waitStart));
             return stream;
 '@
 if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_future_result')) {
@@ -1286,9 +1360,11 @@ if (-not $streamingRequestText.Contains('PlaybackDiag event=spoof_future_result'
 }
 $streamingRequestText = $streamingRequestText.Replace(
     '        } catch (TimeoutException ex) {' + [Environment]::NewLine + '            Logger.printInfo(() -> "getStream timed out", ex);',
-    '        } catch (TimeoutException ex) {' + [Environment]::NewLine + '            Logger.printDebug(() -> "PlaybackDiag event=spoof_future_result result=timeout");' + [Environment]::NewLine + '            Logger.printInfo(() -> "getStream timed out", ex);'
+    '        } catch (TimeoutException ex) {' + [Environment]::NewLine + '            Logger.printDebug(() -> "PlaybackDiag event=spoof_future_result request_id=" + playbackDiagRequestId + " result=timeout");' + [Environment]::NewLine + '            Logger.printInfo(() -> "getStream timed out", ex);'
 )
-if ($streamingRequestText -notmatch 'PlaybackDiag event=spoof_http_response' -or
+if ($streamingRequestText -notmatch 'playbackDiagRequestId' -or
+    $streamingRequestText -notmatch 'PlaybackDiag event=spoof_future_wait' -or
+    $streamingRequestText -notmatch 'PlaybackDiag event=spoof_http_response' -or
     $streamingRequestText -notmatch 'PlaybackDiag event=spoof_response_usable' -or
     $streamingRequestText -notmatch 'PlaybackDiag event=spoof_format_summary' -or
     $streamingRequestText -notmatch 'signatureCipherCount' -or
