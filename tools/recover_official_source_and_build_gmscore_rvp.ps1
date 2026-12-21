@@ -346,6 +346,7 @@ $debugFingerprintsText = @'
 package app.revanced.patches.shared.misc.debugging
 
 import app.revanced.com.android.tools.smali.dexlib2.mutable.MutableMethod
+import app.revanced.patcher.patch.BytecodePatchContext
 import app.revanced.patcher.gettingFirstClassDefDeclaratively
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.ClassDef
