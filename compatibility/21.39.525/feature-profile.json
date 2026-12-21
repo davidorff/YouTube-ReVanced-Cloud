@@ -33,13 +33,13 @@
     "feature_scope_note": "Run #178 removed the synthetic empty-header retry, but restored the initplayback rewrite to the connectivity-check URI. The user reports immediate infinite loading after installing it. The new device log captures only an account/get_setting hook call (with Authorization and Visitor present), not a Player endpoint call. Source review identifies initplayback URI rewriting as a plausible regression because the earlier startup-improved build preserved the native URL. Next candidate tests native initplayback URL passthrough, retains the no-auth synthetic retry removal and adds a safe get_watch interception marker. This is a targeted hypothesis test, not a confirmed playback fix."
   },
   "update_version_policy": {
-    "current_highest_daily_use_version_code": "1561299965",
-    "minimum_next_update_version_code": "1561299966",
-    "minimum_installed_version_code_for_builder": "1561299965",
-    "previous_full_feature_update_version_code": "1561299965",
+    "current_highest_daily_use_version_code": "1561299970",
+    "minimum_next_update_version_code": "1561299971",
+    "minimum_installed_version_code_for_builder": "1561299970",
+    "previous_full_feature_update_version_code": "1561299970",
     "update_strategy": "in_place_update_only",
     "uninstall_or_clear_data": false,
-    "current_highest_built_candidate_version_code": "1561299965"
+    "current_highest_built_candidate_version_code": "1561299970"
   },
   "identity_and_preservation": {
     "signer_certificate_sha256": "3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595",
@@ -1014,5 +1014,33 @@
     "release_policy": "CI success and static DEX gates are not device runtime proof. Distribute only after build gates; retain device playback as a separate user verification.",
     "status": "TARGET_PATCH_PROBES_AND_INTEGRATED_BUILD_PENDING",
     "explicit_non_goal": "Do not block media traffic or change stream URL handling as an ad-blocking shortcut."
+  },
+  "latest_build_state": {
+    "date": "2026-12-22",
+    "previous_run": 240,
+    "previous_version_code": "1561299970",
+    "previous_commit": "e701d6ec1469b55ed752c5bdede5495dda3aa9d5",
+    "user_confirmed_playback_result": "normal video remains unable to start on device",
+    "historical_comparison": {
+      "run_188_version_code": "1561299961",
+      "behavior": "normal video starts after approximately 2-3 seconds but stalls into infinite loading around 10 seconds",
+      "source_route": "native initplayback URL passthrough; get_watch intercepted for Player fallback"
+    },
+    "regression_found": {
+      "location": "tools/recover_official_source_and_build_gmscore_rvp.ps1",
+      "cause_candidate": "Run 240 omitted the Run 188 initplayback passthrough overlay, leaving the pinned upstream rewrite to https://www.google.com/gen_204 active",
+      "evidence": "Run 188 source explicitly returned originalUrlString for initplayback; Run 240 generated shared Spoof extension had no such override",
+      "confidence": "source-level regression confirmed; causal effect on device playback not yet confirmed"
+    },
+    "next_candidate": {
+      "branch": "work/revanced-initplayback-native-url-restore-20261222",
+      "version_code": "1561299971",
+      "changes": [
+        "restore native initplayback URL passthrough",
+        "retain get_watch-to-Player fallback marker",
+        "keep synthetic empty-header retry disabled",
+        "preserve PlaybackDiag, Spoof, GmsCore, vertical swipe and same-signer update"
+      ]
+    }
   }
 }
