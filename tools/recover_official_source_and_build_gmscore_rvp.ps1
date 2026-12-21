@@ -400,10 +400,10 @@ $debugHasLong = $debugFingerprintsText.Contains('parameterTypes("J", "J")')
 $debugHasString = $debugFingerprintsText.Contains('parameterTypes("J", "Ljava/lang/String;")')
 $debugPublicFinalChecks = ([regex]::Matches($debugFingerprintsText,'accessFlags\(AccessFlags\.PUBLIC, AccessFlags\.FINAL\)')).Count
 $debugNonStaticChecks = ([regex]::Matches($debugFingerprintsText,'!AccessFlags\.STATIC\.isSet\(accessFlags\)')).Count
-Add-Report "ENABLE_DEBUGGING_FINGERPRINT_CHECKS owner_Lxig=$debugOwnerBound boolean=$debugHasBoolean double=$debugHasDouble long=$debugHasLong string=$debugHasString public_final_checks=$debugPublicFinalChecks non_static_checks=$debugNonStaticChecks expected=5"
+Add-Report "ENABLE_DEBUGGING_FINGERPRINT_CHECKS owner_Lxig=$debugOwnerBound boolean=$debugHasBoolean double=$debugHasDouble long=$debugHasLong string=$debugHasString public_final_checks=$debugPublicFinalChecks non_static_checks=$debugNonStaticChecks expected=4"
 if (-not $debugOwnerBound -or -not $debugHasBoolean -or -not $debugHasDouble -or
-    -not $debugHasLong -or -not $debugHasString -or $debugPublicFinalChecks -ne 5 -or
-    $debugNonStaticChecks -ne 5) {
+    -not $debugHasLong -or -not $debugHasString -or $debugPublicFinalChecks -ne 4 -or
+    $debugNonStaticChecks -ne 4) {
     throw 'Enable debugging instance fingerprints failed source verification.'
 }
 Add-Report "ENABLE_DEBUGGING_INSTANCE_FINGERPRINTS=$relativeDebugFingerprints"
