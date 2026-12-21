@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299966'
+$MinimumInstalledVersionCode = '1561299967'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -302,7 +302,7 @@ Add-Report 'BASELINE_APK_STAGED_FOR_AUDIT_ONLY=True'
 # Build a second APK as an update candidate for the version above. It must keep
 # the same package ID and signing identity while increasing only versionCode.
 $UpdateVersionCode = ([int]$MinimumInstalledVersionCode + 1).ToString()
-if ([int]$UpdateVersionCode -lt 1561299966 -or [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
+if ([int]$UpdateVersionCode -lt 1561299967 -or [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
     throw 'Update candidate versionCode must be greater than both the prior base APK and the currently installed candidate.'
 }
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
@@ -422,6 +422,206 @@ if ($nativePlayerSmaliFiles.Count -gt 0 -and
 }
 Add-Report 'FINAL_DEX_OFFICIAL_SPOOF_URI_BUILDER_HOOK=VERIFIED'
 Add-Report 'FINAL_DEX_NATIVE_PLAYER_PREFETCH_HOOK=ABSENT'
+
+# Verify the actual runtime handoff: helper entry, parsed streamingData field
+# assignment, and privacy-safe media datasource diagnostics must be in the APK.
+$sharedSpoofDescriptor = 'Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;'
+$sharedSpoofFiles = @($updateSmaliFiles | Where-Object {
+    $fileText = [IO.File]::ReadAllText($_.FullName)
+    $fileText -match ('(?m)^\s*\.class\b[^\r\n]*\s' + [regex]::Escape($sharedSpoofDescriptor) + '\s*$debuggingResourceFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.xml' -File -Recurse)
+$debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+$debugHelperNames = @(
+    'patch_getBooleanFeatureFlag',
+    'patch_getDoubleFeatureFlag',
+    'patch_getLongFeatureFlag',
+    'patch_getStringFeatureFlag'
+)
+foreach ($methodName in $debugHelperNames) {
+    $invokePattern = '(?m)^\s*invoke-virtual/range\s+\{[^}]+\},\s+Lxig;->' + [regex]::Escape($methodName) + '\('
+    $invokeCount = [regex]::Matches($updateSmaliText,$invokePattern).Count
+    $declarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\('
+    $declaration = [regex]::Match($updateSmaliText,$declarationPattern)
+    if ($invokeCount -lt 1 -or -not $declaration.Success -or $declaration.Groups['flags'].Value -match '\bstatic\b') {
+        throw "Enable debugging instance helper failed final DEX verification: $methodName invoke_count=$invokeCount"
+    }
+    Add-Report "FINAL_DEX_DEBUG_HELPER_VERIFIED=$methodName invoke_virtual_range_count=$invokeCount non_static=True"
+}
+foreach ($resourceMarker in @(
+    'revanced_debug',
+    'revanced_debug_protocolbuffer',
+    'revanced_debug_stacktrace',
+    'revanced_debug_toast_on_error',
+    'revanced_debug_export_logs_to_clipboard',
+    'revanced_debug_logs_clear_buffer',
+    'revanced_debug_feature_flags_manager'
+)) {
+    if (-not $debuggingResourceText.Contains($resourceMarker) -and -not $updateSmaliText.Contains($resourceMarker)) {
+        throw "Final update is missing Enable debugging settings resource: $resourceMarker"
+    }
+    Add-Report "FINAL_DEBUGGING_RESOURCE_VERIFIED=$resourceMarker"
+}
+Add-Report 'FINAL_DEX_ENABLE_DEBUGGING_INSTANCE_HOOKS=VERIFIED'
+Add-Report 'FINAL_DEBUGGING_LOG_EXPORT_CONTROLS=VERIFIED'
+Add-Report 'FINAL_DEX_VERTICAL_SWIPE_ANIMATION_AND_NAVIGATION=VERIFIED'
+Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
+
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
+Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
+)
+})
+if ($sharedSpoofFiles.Count -ne 1) {
+    throw "Expected exactly one shared SpoofVideoStreamsPatch DEX class; found $($sharedSpoofFiles.Count)."
+}
+$sharedSpoofText = [IO.File]::ReadAllText($sharedSpoofFiles[0].FullName)
+foreach ($methodName in @('logStreamingDataHook','logStreamingDataApplied')) {
+    $methodPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\(\)V\s*$debuggingResourceFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.xml' -File -Recurse)
+$debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+$debugHelperNames = @(
+    'patch_getBooleanFeatureFlag',
+    'patch_getDoubleFeatureFlag',
+    'patch_getLongFeatureFlag',
+    'patch_getStringFeatureFlag'
+)
+foreach ($methodName in $debugHelperNames) {
+    $invokePattern = '(?m)^\s*invoke-virtual/range\s+\{[^}]+\},\s+Lxig;->' + [regex]::Escape($methodName) + '\('
+    $invokeCount = [regex]::Matches($updateSmaliText,$invokePattern).Count
+    $declarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\('
+    $declaration = [regex]::Match($updateSmaliText,$declarationPattern)
+    if ($invokeCount -lt 1 -or -not $declaration.Success -or $declaration.Groups['flags'].Value -match '\bstatic\b') {
+        throw "Enable debugging instance helper failed final DEX verification: $methodName invoke_count=$invokeCount"
+    }
+    Add-Report "FINAL_DEX_DEBUG_HELPER_VERIFIED=$methodName invoke_virtual_range_count=$invokeCount non_static=True"
+}
+foreach ($resourceMarker in @(
+    'revanced_debug',
+    'revanced_debug_protocolbuffer',
+    'revanced_debug_stacktrace',
+    'revanced_debug_toast_on_error',
+    'revanced_debug_export_logs_to_clipboard',
+    'revanced_debug_logs_clear_buffer',
+    'revanced_debug_feature_flags_manager'
+)) {
+    if (-not $debuggingResourceText.Contains($resourceMarker) -and -not $updateSmaliText.Contains($resourceMarker)) {
+        throw "Final update is missing Enable debugging settings resource: $resourceMarker"
+    }
+    Add-Report "FINAL_DEBUGGING_RESOURCE_VERIFIED=$resourceMarker"
+}
+Add-Report 'FINAL_DEX_ENABLE_DEBUGGING_INSTANCE_HOOKS=VERIFIED'
+Add-Report 'FINAL_DEBUGGING_LOG_EXPORT_CONTROLS=VERIFIED'
+Add-Report 'FINAL_DEX_VERTICAL_SWIPE_ANIMATION_AND_NAVIGATION=VERIFIED'
+Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
+
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
+Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
+
+    $methodMatch = [regex]::Match($sharedSpoofText,$methodPattern)
+    if (-not $methodMatch.Success -or $methodMatch.Groups['flags'].Value -notmatch '\bstatic\b') {
+        throw "Final DEX is missing static runtime marker method: $methodName"
+    }
+    Add-Report "FINAL_DEX_SPOOF_RUNTIME_MARKER_METHOD=$methodName STATIC=True"
+}
+$helperPattern = '(?ms)^\s*\.method[^\r\n]*\bpatch_setStreamingData\([^\r\n]*\r?\n.*?^\s*\.end method\s*$debuggingResourceFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.xml' -File -Recurse)
+$debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+$debugHelperNames = @(
+    'patch_getBooleanFeatureFlag',
+    'patch_getDoubleFeatureFlag',
+    'patch_getLongFeatureFlag',
+    'patch_getStringFeatureFlag'
+)
+foreach ($methodName in $debugHelperNames) {
+    $invokePattern = '(?m)^\s*invoke-virtual/range\s+\{[^}]+\},\s+Lxig;->' + [regex]::Escape($methodName) + '\('
+    $invokeCount = [regex]::Matches($updateSmaliText,$invokePattern).Count
+    $declarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\('
+    $declaration = [regex]::Match($updateSmaliText,$declarationPattern)
+    if ($invokeCount -lt 1 -or -not $declaration.Success -or $declaration.Groups['flags'].Value -match '\bstatic\b') {
+        throw "Enable debugging instance helper failed final DEX verification: $methodName invoke_count=$invokeCount"
+    }
+    Add-Report "FINAL_DEX_DEBUG_HELPER_VERIFIED=$methodName invoke_virtual_range_count=$invokeCount non_static=True"
+}
+foreach ($resourceMarker in @(
+    'revanced_debug',
+    'revanced_debug_protocolbuffer',
+    'revanced_debug_stacktrace',
+    'revanced_debug_toast_on_error',
+    'revanced_debug_export_logs_to_clipboard',
+    'revanced_debug_logs_clear_buffer',
+    'revanced_debug_feature_flags_manager'
+)) {
+    if (-not $debuggingResourceText.Contains($resourceMarker) -and -not $updateSmaliText.Contains($resourceMarker)) {
+        throw "Final update is missing Enable debugging settings resource: $resourceMarker"
+    }
+    Add-Report "FINAL_DEBUGGING_RESOURCE_VERIFIED=$resourceMarker"
+}
+Add-Report 'FINAL_DEX_ENABLE_DEBUGGING_INSTANCE_HOOKS=VERIFIED'
+Add-Report 'FINAL_DEBUGGING_LOG_EXPORT_CONTROLS=VERIFIED'
+Add-Report 'FINAL_DEX_VERTICAL_SWIPE_ANIMATION_AND_NAVIGATION=VERIFIED'
+Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
+
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
+Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
+
+$helperMatches = [regex]::Matches($updateSmaliText,$helperPattern)
+if ($helperMatches.Count -ne 1) {
+    throw "Expected exactly one final patch_setStreamingData helper; found $($helperMatches.Count)."
+}
+$helperText = $helperMatches[0].Value
+$hookCall = 'invoke-static { }, ' + $sharedSpoofDescriptor + '->logStreamingDataHook()V'
+$getStreamCallPattern = 'invoke-static\s+\{[^}]+\},\s+' + [regex]::Escape($sharedSpoofDescriptor) + '->getStreamingData\(Ljava/lang/String;\)\[B'
+$fieldStorePattern = '(?m)^\s*iput-object\s+v\d+,\s*p0,\s+'
+$appliedCall = 'invoke-static { }, ' + $sharedSpoofDescriptor + '->logStreamingDataApplied()V'
+$hookPosition = $helperText.IndexOf($hookCall,[StringComparison]::Ordinal)
+$getStreamMatch = [regex]::Match($helperText,$getStreamCallPattern)
+$fieldStoreMatch = [regex]::Match($helperText,$fieldStorePattern)
+$appliedPosition = $helperText.IndexOf($appliedCall,[StringComparison]::Ordinal)
+if ($hookPosition -lt 0 -or -not $getStreamMatch.Success -or -not $fieldStoreMatch.Success -or $appliedPosition -lt 0 -or
+    -not ($hookPosition -lt $getStreamMatch.Index -and $getStreamMatch.Index -lt $fieldStoreMatch.Index -and $fieldStoreMatch.Index -lt $appliedPosition)) {
+    throw 'Final DEX does not preserve helper entry -> getStreamingData -> protobuf field assignment -> applied marker order.'
+}
+Add-Report 'FINAL_DEX_SPOOF_STREAMING_DATA_HELPER_ENTRY=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_STREAMING_DATA_FIELD_ASSIGNMENT=VERIFIED'
+foreach ($marker in @(
+    'PlaybackDiag event=spoof_format_summary',
+    'PlaybackDiag event=media_datasource_request',
+    'PlaybackDiag event=videoplayback_post_body_removed'
+)) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a required playback runtime diagnostic marker: $marker"
+    }
+    Add-Report "FINAL_DEX_PLAYBACK_DIAGNOSTIC_MARKER=$marker"
+}
 $debuggingResourceFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.xml' -File -Recurse)
 $debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
 $debugHelperNames = @(
