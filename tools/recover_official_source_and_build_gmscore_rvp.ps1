@@ -1005,20 +1005,20 @@ $oldInitPlaybackRewrite = @'
 '@
 $newInitPlaybackFallback = @'
                 if (path != null && path.contains("initplayback")) {
-                    Logger.printInfo(() -> "Spoof stream initplayback route: native URL preserved");
-                    return originalUrlString;
+                    Logger.printInfo(() -> "PlaybackDiag event=initplayback_blocked_for_get_watch_fallback");
+                    return INTERNET_CONNECTION_CHECK_URI_STRING;
                 }
 '@
-if (-not $spoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved')) {
-    $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldInitPlaybackRewrite $newInitPlaybackFallback 'Restore native initplayback URL passthrough'
+if (-not $spoofExtensionText.Contains('PlaybackDiag event=initplayback_blocked_for_get_watch_fallback')) {
+    $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldInitPlaybackRewrite $newInitPlaybackFallback 'Restore initplayback-to-get_watch fallback trigger'
 }
 $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText 'Logger.printDebug(() -> "Blocking ''get_watch'' by returning internet connection check uri");' 'Logger.printInfo(() -> "Spoof stream get_watch route: intercepted for Player fallback");' 'Mark get_watch Player fallback handoff'
-if (-not $spoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved') -or
-    -not $spoofExtensionText.Contains('return originalUrlString;') -or
+if (-not $spoofExtensionText.Contains('PlaybackDiag event=initplayback_blocked_for_get_watch_fallback') -or
+    -not $spoofExtensionText.Contains('return INTERNET_CONNECTION_CHECK_URI_STRING;') -or
     -not $spoofExtensionText.Contains('Spoof stream get_watch route: intercepted for Player fallback')) {
-    throw 'Native initplayback URL passthrough / get_watch fallback source verification failed.'
+    throw 'Initplayback-to-get_watch fallback source verification failed.'
 }
-Add-Report 'SPOOF_INITPLAYBACK_ROUTE=NATIVE_URL_PASSTHROUGH'
+Add-Report 'SPOOF_INITPLAYBACK_ROUTE=BLOCKED_TO_TRIGGER_GET_WATCH_FALLBACK'
 Add-Report 'SPOOF_GET_WATCH_ROUTE=INTERCEPTED_FOR_PLAYER_FALLBACK'
 if (-not $spoofExtensionText.Contains('lastAppliedPlaybackDiagRequestId')) {
     $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText 'public class SpoofVideoStreamsPatch {' @'
@@ -1594,12 +1594,12 @@ if ($ValidateOnly) {
     $validatedSpoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
     $validatedSettingsText = [IO.File]::ReadAllText($gradleSettingsPath)
     $validatedSharedSpoofExtensionText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeSpoofExtension))
-    if (-not $validatedSharedSpoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved') -or
-        -not $validatedSharedSpoofExtensionText.Contains('return originalUrlString;') -or
+    if (-not $validatedSharedSpoofExtensionText.Contains('PlaybackDiag event=initplayback_blocked_for_get_watch_fallback') -or
+        -not $validatedSharedSpoofExtensionText.Contains('return INTERNET_CONNECTION_CHECK_URI_STRING;') -or
         -not $validatedSharedSpoofExtensionText.Contains('Spoof stream get_watch route: intercepted for Player fallback')) {
-        throw 'ValidateOnly: native initplayback URL passthrough / get_watch Player fallback is missing.'
+        throw 'ValidateOnly: initplayback-to-get_watch fallback source is missing.'
     }
-    Add-Report 'SPOOF_INITPLAYBACK_NATIVE_URL_PASSTHROUGH_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_INITPLAYBACK_FALLBACK_TRIGGER_SOURCE_CHECK=PASS'
     Add-Report 'SPOOF_GET_WATCH_PLAYER_FALLBACK_SOURCE_CHECK=PASS'
     if (-not $validatedSharedSpoofExtensionText.Contains('MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 1_000L') -or
         -not $validatedSharedSpoofExtensionText.Contains('while (request == null && !requestLookupOnMainThread') -or
