@@ -469,7 +469,7 @@ foreach ($marker in @(
     'PlaybackDiag event=media_datasource_request',
     'PlaybackDiag event=videoplayback_post_body_removed',
     'PlaybackDiag event=playback_start_flag_forced_off',
-    'Spoof stream initplayback route: native URL preserved',
+    'PlaybackDiag event=initplayback_blocked_for_get_watch_fallback',
     'Spoof stream get_watch route: intercepted for Player fallback',
     'PlaybackDiag event=stream_cache_registration_wait result=',
     'PlaybackDiag event=stream_cache_miss unauthenticated_retry=skipped'
