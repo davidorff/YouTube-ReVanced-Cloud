@@ -1200,6 +1200,7 @@ $oldApplyStream = @'
                     }
 '@
 $newApplyStream = @'
+                    final long completedRequestId = request.getDiagnosticRequestId();
                     var stream = request.getStream();
                     final long streamWaitDurationMs = System.currentTimeMillis() - waitStartedAt;
                     if (stream == null) {
@@ -1212,8 +1213,8 @@ $newApplyStream = @'
                                 + returnedStreamBytes + " wait_ms=" + streamWaitDurationMs);
                     }
                     if (stream != null) {
-                        lastAppliedPlaybackDiagRequestId = request.getDiagnosticRequestId();
-                        Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=applied request_id=" + request.getDiagnosticRequestId() + " bytes=" + stream.length);
+                        lastAppliedPlaybackDiagRequestId = completedRequestId;
+                        Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=applied request_id=" + completedRequestId + " bytes=" + stream.length);
                         return stream;
                     }
                     Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=empty");
@@ -1239,11 +1240,12 @@ if (-not $spoofExtensionText.Contains('Spoof stream initplayback route: native U
     throw 'Spoof native initplayback / get_watch route source verification failed.'
 }
 if (-not $spoofExtensionText.Contains('MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 1_000L') -or
+    -not $spoofExtensionText.Contains('while (request == null && !requestLookupOnMainThread') -or
     -not $spoofExtensionText.Contains('Thread.sleep(25);') -or
     -not $spoofExtensionText.Contains('PlaybackDiag event=stream_cache_registration_wait result=') -or
     -not $spoofExtensionText.Contains('PlaybackDiag event=stream_cache_miss unauthenticated_retry=skipped') -or
     $spoofExtensionText.Contains('Collections.emptyMap()')) {
-    throw 'Spoof one-second cache-registration wait / no-unauthenticated-retry source verification failed.'
+    throw 'Spoof one-second background cache-registration wait / no-unauthenticated-retry source verification failed.'
 }
 Write-Utf8NoBom $spoofExtensionPath $spoofExtensionText
 Add-Report "PLAYBACK_DIAGNOSTICS_SPOOF_EXTENSION=$relativeSpoofExtension"
@@ -1600,6 +1602,7 @@ if ($ValidateOnly) {
     Add-Report 'SPOOF_INITPLAYBACK_NATIVE_URL_PASSTHROUGH_SOURCE_CHECK=PASS'
     Add-Report 'SPOOF_GET_WATCH_PLAYER_FALLBACK_SOURCE_CHECK=PASS'
     if (-not $validatedSharedSpoofExtensionText.Contains('MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 1_000L') -or
+        -not $validatedSharedSpoofExtensionText.Contains('while (request == null && !requestLookupOnMainThread') -or
         -not $validatedSharedSpoofExtensionText.Contains('Thread.sleep(25);') -or
         -not $validatedSharedSpoofExtensionText.Contains('PlaybackDiag event=stream_cache_miss unauthenticated_retry=skipped') -or
         $validatedSharedSpoofExtensionText.Contains('Collections.emptyMap()')) {
