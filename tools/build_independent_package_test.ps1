@@ -470,7 +470,9 @@ foreach ($marker in @(
     'PlaybackDiag event=videoplayback_post_body_removed',
     'PlaybackDiag event=playback_start_flag_forced_off',
     'Spoof stream initplayback route: native URL preserved',
-    'Spoof stream get_watch route: intercepted for Player fallback'
+    'Spoof stream get_watch route: intercepted for Player fallback',
+    'PlaybackDiag event=stream_cache_registration_wait result=',
+    'PlaybackDiag event=stream_cache_miss unauthenticated_retry=skipped'
 )) {
     if (-not $updateSmaliText.Contains($marker)) {
         throw "Final update DEX is missing a required playback runtime diagnostic marker: $marker"
@@ -480,6 +482,8 @@ foreach ($marker in @(
 Add-Report 'FINAL_DEX_PLAYBACK_START_FLAG_OVERRIDE=VERIFIED'
 Add-Report 'FINAL_DEX_SPOOF_INITPLAYBACK_NATIVE_URL_PASSTHROUGH=VERIFIED'
 Add-Report 'FINAL_DEX_SPOOF_GET_WATCH_PLAYER_FALLBACK=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_CACHE_REGISTRATION_WAIT=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_CACHE_MISS_UNAUTHENTICATED_RETRY=DISABLED'
 
 $debuggingResourceFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.xml' -File -Recurse)
 $debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
