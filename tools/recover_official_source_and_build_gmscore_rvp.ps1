@@ -1234,10 +1234,10 @@ if ($spoofExtensionText -notmatch 'PlaybackDiag event=fetchStreams_hook_invoked'
     $spoofExtensionText -match 'Ignoring request with no id: " \+ url') {
     throw 'Playback diagnostics Spoof extension source verification failed.'
 }
-if (-not $spoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved') -or
-    -not $spoofExtensionText.Contains('return originalUrlString;') -or
+if (-not $spoofExtensionText.Contains('PlaybackDiag event=initplayback_blocked_for_get_watch_fallback') -or
+    -not $spoofExtensionText.Contains('return INTERNET_CONNECTION_CHECK_URI_STRING;') -or
     -not $spoofExtensionText.Contains('Spoof stream get_watch route: intercepted for Player fallback')) {
-    throw 'Spoof native initplayback / get_watch route source verification failed.'
+    throw 'Spoof initplayback fallback / get_watch route source verification failed.'
 }
 if (-not $spoofExtensionText.Contains('MAX_MILLISECONDS_TO_WAIT_FOR_REQUEST_REGISTRATION = 1_000L') -or
     -not $spoofExtensionText.Contains('while (request == null && !requestLookupOnMainThread') -or
