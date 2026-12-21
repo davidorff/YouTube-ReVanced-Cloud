@@ -369,22 +369,40 @@ internal fun BytecodePatchContext.experimentalFeatureFlagUtilClass(): MutableCla
     }
 
     val exactOwner = exactOwners.single()
-    val mutableOwner = exactOwner as? MutableClassDef ?: exactOwner.toMutable()
+    if (indexedBefore === exactOwner) {
+        val mutableOwner = exactOwner as? MutableClassDef ?: classDefs.getOrReplaceMutable(exactOwner)
+        val indexedAfter = classDefs["Lxig;"]
+        require(indexedAfter === mutableOwner && indexedAfter.type == "Lxig;") {
+            "Patcher byType index did not preserve the exact live Lxig; class; " +
+                "indexed=" + (indexedAfter?.type ?: "<null>") +
+                "; exact=" + mutableOwner.type
+        }
+        return mutableOwner
+    }
 
-    // Remove/add through ClassDefs' own APIs to refresh its private byType index.
-    // This does not change the DEX descriptor or bytecode; it restores index consistency.
-    if (indexedBefore !== mutableOwner) {
-        require(classDefs.remove(exactOwner)) {
-            "Could not replace the exact live Lxig; class while refreshing the byType index."
-        }
-        require(classDefs.add(mutableOwner)) {
-            "Could not reinsert the exact live Lxig; MutableClassDef while refreshing the byType index."
-        }
+    // A MutableClassDef's hash is based on its descriptor. If setType() changed
+    // that descriptor after insertion, HashSet.remove() may no longer locate
+    // the original bucket. Rebuild the set and both private indexes from a stable
+    // snapshot, replacing only the exact owner object with its mutable instance.
+    val mutableOwner = exactOwner as? MutableClassDef ?: exactOwner.toMutable()
+    val liveSnapshot = classDefs.toList()
+    val exactIdentityCount = liveSnapshot.count { it === exactOwner }
+    require(exactIdentityCount == 1) {
+        "Exact Lxig; owner identity was not unique in the live class set: " + exactIdentityCount
+    }
+    val refreshedClasses = liveSnapshot.map { current ->
+        if (current === exactOwner) mutableOwner else current
+    }
+    classDefs.clear()
+    classDefs.addAll(refreshedClasses)
+    require(classDefs.size == refreshedClasses.size) {
+        "ClassDefs index rebuild changed the live class count: before=" +
+            refreshedClasses.size + " after=" + classDefs.size
     }
 
     val indexedAfter = classDefs["Lxig;"]
     require(indexedAfter === mutableOwner && indexedAfter.type == "Lxig;") {
-        "Patcher byType index did not resolve to the exact live Lxig; class after refresh; " +
+        "Patcher byType index did not resolve to the exact live Lxig; class after rebuild; " +
             "indexed=" + (indexedAfter?.type ?: "<null>") +
             "; exact=" + mutableOwner.type
     }
@@ -450,7 +468,7 @@ internal fun ClassDef.getExperimentalStringFeatureFlagMethod() =
 Write-Utf8NoBom $debugFingerprintsPath $debugFingerprintsText
 $debugOwnerBound = $debugFingerprintsText.Contains('fun BytecodePatchContext.experimentalFeatureFlagUtilClass(): MutableClassDef')
 $debugClassSetScan = $debugFingerprintsText.Contains('val exactOwners = classDefs.filter { it.type == "Lxig;" }')
-$debugCacheRepair = $debugFingerprintsText.Contains('classDefs.remove(exactOwner)') -and $debugFingerprintsText.Contains('classDefs.add(mutableOwner)')
+$debugCacheRepair = $debugFingerprintsText.Contains('classDefs.clear()') -and $debugFingerprintsText.Contains('classDefs.addAll(refreshedClasses)')
 $debugHasBoolean = $debugFingerprintsText.Contains('requireInstanceFeatureFlagAccessor("w", listOf("J", "Z"), "Z")')
 $debugHasDouble = $debugFingerprintsText.Contains('requireInstanceFeatureFlagAccessor("m", listOf("J", "D"), "D")')
 $debugHasLong = $debugFingerprintsText.Contains('requireInstanceFeatureFlagAccessor("o", listOf("J", "J"), "J")')
@@ -1292,8 +1310,8 @@ if ($ValidateOnly) {
     Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_OPTIONAL_GUARD_SOURCE_CHECK=PASS'
     if (-not $validatedDebugFingerprintsText.Contains('fun BytecodePatchContext.experimentalFeatureFlagUtilClass(): MutableClassDef') -or
         -not $validatedDebugFingerprintsText.Contains('val exactOwners = classDefs.filter { it.type == "Lxig;" }') -or
-        -not $validatedDebugFingerprintsText.Contains('classDefs.remove(exactOwner)') -or
-        -not $validatedDebugFingerprintsText.Contains('classDefs.add(mutableOwner)') -or
+        -not $validatedDebugFingerprintsText.Contains('classDefs.clear()') -or
+        -not $validatedDebugFingerprintsText.Contains('classDefs.addAll(refreshedClasses)') -or
         -not $validatedDebugFingerprintsText.Contains('indexedAfter === mutableOwner')) {
         throw 'ValidateOnly: exact live class-set resolver/cache resynchronization is incomplete.'
     }
