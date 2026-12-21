@@ -33,16 +33,8 @@ jobs:
 
       - name: Download and reconstruct the original Morphe APK
         shell: pwsh
-        env:
-          MORPHE_APK_PART01_URL: ${{ secrets.MORPHE_APK_PART01_URL }}
-          MORPHE_APK_PART02_URL: ${{ secrets.MORPHE_APK_PART02_URL }}
         run: |
           $ErrorActionPreference = "Stop"
-          if ([string]::IsNullOrWhiteSpace($env:MORPHE_APK_PART01_URL) -or
-              [string]::IsNullOrWhiteSpace($env:MORPHE_APK_PART02_URL)) {
-            throw "Set MORPHE_APK_PART01_URL to the .z01 share URL and MORPHE_APK_PART02_URL to the .zip share URL."
-          }
-
           $root = Join-Path $env:RUNNER_TEMP "Morphe-21.35.448"
           $extractRoot = Join-Path $root "extracted"
           New-Item -ItemType Directory -Force -Path $root,$extractRoot | Out-Null
@@ -50,40 +42,19 @@ jobs:
           $zip = Join-Path $root "youtube-morphe-v21.35.448-all.zip"
           $apk = Join-Path $extractRoot "youtube-morphe-v21.35.448-all.apk"
 
-          function Get-DownloadUri([string]$value, [string]$label) {
-            $candidate = $value.Trim()
-            $match = [regex]::Match($candidate, 'https://[^\s\]\)"<>]+')
-            if (!$match.Success) {
-              throw "$label does not contain a recognizable HTTPS share URL."
-            }
-            $candidate = $match.Value.TrimEnd('.', ',', ';')
-            $uri = $null
-            if (![Uri]::TryCreate($candidate, [UriKind]::Absolute, [ref]$uri)) {
-              throw "$label is not a valid absolute HTTPS URL."
-            }
-            if ($uri.Scheme -ne "https" -or $uri.Host -ne "1drv.ms") {
-              throw "$label must use the original HTTPS 1drv.ms share URL. Parsed host: $($uri.Host)"
-            }
-            $builder = [UriBuilder]::new($uri)
-            $query = $builder.Query.TrimStart("?")
-            if ($query -notmatch '(^|&)download=1(&|$)') {
-              if ([string]::IsNullOrEmpty($query)) { $query = "download=1" }
-              else { $query = "$query&download=1" }
-            }
-            $builder.Query = $query
-            return $builder.Uri.AbsoluteUri
-          }
-
-          $urlZ01 = Get-DownloadUri $env:MORPHE_APK_PART01_URL "MORPHE_APK_PART01_URL"
-          $urlZip = Get-DownloadUri $env:MORPHE_APK_PART02_URL "MORPHE_APK_PART02_URL"
+          # Anonymous view/download access was confirmed on these exact OneDrive items.
+          # Use the item download endpoint to avoid the 1drv.ms share-page redirect.
+          $cid = "FEED0713C8B3185B"
+          $z01Id = "FEED0713C8B3185B!s0315c2b9ff8044cbb6034f6e02423636"
+          $zipId = "FEED0713C8B3185B!s95a1678f980a454c875b3c4c2f959c8c"
+          $urlZ01 = "https://onedrive.live.com/download?cid=$cid&resid=$([Uri]::EscapeDataString($z01Id))"
+          $urlZip = "https://onedrive.live.com/download?cid=$cid&resid=$([Uri]::EscapeDataString($zipId))"
           $curl = Get-Command curl.exe -ErrorAction Stop
           $userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
-          Write-Host "MORPHE_PART01_LINK_HOST=$(([Uri]$urlZ01).Host)"
-          Write-Host "MORPHE_PART02_LINK_HOST=$(([Uri]$urlZip).Host)"
           & $curl.Source --fail --location --retry 2 --retry-all-errors --connect-timeout 30 --max-time 600 --user-agent $userAgent --header "Referer: https://onedrive.live.com/" --output $z01 $urlZ01
-          if ($LASTEXITCODE -ne 0) { throw "OneDrive .z01 download failed using curl.exe: $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "OneDrive .z01 direct download failed: $LASTEXITCODE" }
           & $curl.Source --fail --location --retry 2 --retry-all-errors --connect-timeout 30 --max-time 600 --user-agent $userAgent --header "Referer: https://onedrive.live.com/" --output $zip $urlZip
-          if ($LASTEXITCODE -ne 0) { throw "OneDrive .zip download failed using curl.exe: $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "OneDrive .zip direct download failed: $LASTEXITCODE" }
 
           $sizeZ01 = (Get-Item -LiteralPath $z01).Length
           $sizeZip = (Get-Item -LiteralPath $zip).Length
@@ -93,7 +64,6 @@ jobs:
           $sevenZip = Get-Command 7z.exe -ErrorAction Stop
           & $sevenZip.Source t $zip
           if ($LASTEXITCODE -ne 0) { throw "7-Zip multi-volume archive test failed: $LASTEXITCODE" }
-
           & $sevenZip.Source x $zip "-o$extractRoot" -y
           if ($LASTEXITCODE -ne 0) { throw "7-Zip multi-volume archive extraction failed: $LASTEXITCODE" }
           if (!(Test-Path -LiteralPath $apk -PathType Leaf)) {
