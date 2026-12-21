@@ -61,17 +61,15 @@ jobs:
             if (![Uri]::TryCreate($candidate, [UriKind]::Absolute, [ref]$uri)) {
               throw "$label is not a valid absolute HTTPS URL."
             }
-            if ($uri.Scheme -ne "https" -or ($uri.Host -ne "1drv.ms" -and $uri.Host -ne "onedrive.live.com")) {
-              throw "$label must use an HTTPS OneDrive share URL. Parsed host: $($uri.Host)"
+            if ($uri.Scheme -ne "https" -or $uri.Host -ne "1drv.ms") {
+              throw "$label must use the original HTTPS 1drv.ms share URL. Parsed host: $($uri.Host)"
             }
-            $builder = [UriBuilder]::new($uri)
-            $query = $builder.Query.TrimStart("?")
-            if ($query -notmatch '(^|&)download=1(&|$)') {
-              if ([string]::IsNullOrEmpty($query)) { $query = "download=1" }
-              else { $query = "$query&download=1" }
-            }
-            $builder.Query = $query
-            return $builder.Uri.AbsoluteUri
+
+            # Use OneDrive's content endpoint instead of the short-link redirector.
+            # Encode the full share URL as an unpadded base64url share identifier.
+            $base64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($uri.AbsoluteUri))
+            $shareId = $base64.TrimEnd('=').Replace('/', '_').Replace('+', '-')
+            return "https://api.onedrive.com/v1.0/shares/u!$shareId/root/content"
           }
 
           $urlZ01 = Get-DownloadUri $env:MORPHE_APK_PART01_URL "MORPHE_APK_PART01_URL"
