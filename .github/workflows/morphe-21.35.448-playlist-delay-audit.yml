@@ -50,13 +50,36 @@ jobs:
           $zip = Join-Path $root "youtube-morphe-v21.35.448-all.zip"
           $apk = Join-Path $extractRoot "youtube-morphe-v21.35.448-all.apk"
 
-          function Get-DownloadUri([string]$value) {
-            if ($value.Contains("?")) { return "$value&download=1" }
-            return "$value?download=1"
+          function Get-DownloadUri([string]$value, [string]$label) {
+            $candidate = $value.Trim()
+            $match = [regex]::Match($candidate, 'https://[^\s\]\)"<>]+')
+            if (!$match.Success) {
+              throw "$label does not contain a recognizable HTTPS share URL. Store only the OneDrive URL in the Actions secret."
+            }
+            $candidate = $match.Value.TrimEnd('.', ',', ';')
+            $uri = $null
+            if (![Uri]::TryCreate($candidate, [UriKind]::Absolute, [ref]$uri)) {
+              throw "$label is not a valid absolute HTTPS URL."
+            }
+            if ($uri.Scheme -ne "https" -or ($uri.Host -ne "1drv.ms" -and $uri.Host -ne "onedrive.live.com")) {
+              throw "$label must use an HTTPS OneDrive share URL. Parsed host: $($uri.Host)"
+            }
+            $builder = [UriBuilder]::new($uri)
+            $query = $builder.Query.TrimStart("?")
+            if ($query -notmatch '(^|&)download=1(&|$)') {
+              if ([string]::IsNullOrEmpty($query)) { $query = "download=1" }
+              else { $query = "$query&download=1" }
+            }
+            $builder.Query = $query
+            return $builder.Uri.AbsoluteUri
           }
 
-          Invoke-WebRequest -Uri (Get-DownloadUri $env:MORPHE_APK_PART01_URL) -OutFile $z01 -MaximumRedirection 10
-          Invoke-WebRequest -Uri (Get-DownloadUri $env:MORPHE_APK_PART02_URL) -OutFile $zip -MaximumRedirection 10
+          $urlZ01 = Get-DownloadUri $env:MORPHE_APK_PART01_URL "MORPHE_APK_PART01_URL"
+          $urlZip = Get-DownloadUri $env:MORPHE_APK_PART02_URL "MORPHE_APK_PART02_URL"
+          Write-Host "MORPHE_PART01_LINK_HOST=$(([Uri]$urlZ01).Host)"
+          Write-Host "MORPHE_PART02_LINK_HOST=$(([Uri]$urlZip).Host)"
+          Invoke-WebRequest -Uri $urlZ01 -OutFile $z01 -MaximumRedirection 10
+          Invoke-WebRequest -Uri $urlZip -OutFile $zip -MaximumRedirection 10
 
           $sizeZ01 = (Get-Item -LiteralPath $z01).Length
           $sizeZip = (Get-Item -LiteralPath $zip).Length
