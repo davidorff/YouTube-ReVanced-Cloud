@@ -345,19 +345,54 @@ $debugFingerprintsPath = Join-Path $PortRoot $relativeDebugFingerprints
 $debugFingerprintsText = @'
 package app.revanced.patches.shared.misc.debugging
 
+import app.revanced.com.android.tools.smali.dexlib2.mutable.MutableClassDef
 import app.revanced.com.android.tools.smali.dexlib2.mutable.MutableMethod
+import app.revanced.com.android.tools.smali.dexlib2.mutable.MutableClassDef.Companion.toMutable
 import app.revanced.patcher.patch.BytecodePatchContext
-import app.revanced.patcher.gettingFirstClassDefDeclaratively
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.ClassDef
 
-// Resolve the exact obfuscated owner used by YouTube 21.39.525.
-internal val BytecodePatchContext.experimentalFeatureFlagUtilClass by gettingFirstClassDefDeclaratively("Lxig;")
+// Resolve the verified owner by scanning the live class set, not Patcher's
+// byType cache. ClassDefs.get(type) trusts that cache, which can become stale
+// when a MutableClassDef's descriptor changes without reindexing.
+internal fun BytecodePatchContext.experimentalFeatureFlagUtilClass(): MutableClassDef {
+    val indexedBefore = classDefs["Lxig;"]
+    val exactOwners = classDefs.filter { it.type == "Lxig;" }
+    val ownerInventory = classDefs
+        .filter { it.type == "Lxig;" || it.type == "Lalh;" }
+        .joinToString("; ") { it.type }
 
-// The owner is already a MutableClassDef in BytecodePatchContext. Search its
-// mutable method collection directly instead of going through
-// firstMethodDeclaratively, which re-resolves the immutable match by signature
-// and returned null for the verified secondary-DEX Boolean accessor.
+    require(exactOwners.size == 1) {
+        "Expected exactly one live DEX class Lxig; but found " + exactOwners.size +
+            "; byType[Lxig;]=" + (indexedBefore?.type ?: "<null>") +
+            "; related live owners=" + ownerInventory
+    }
+
+    val exactOwner = exactOwners.single()
+    val mutableOwner = exactOwner as? MutableClassDef ?: exactOwner.toMutable()
+
+    // Remove/add through ClassDefs' own APIs to refresh its private byType index.
+    // This does not change the DEX descriptor or bytecode; it restores index consistency.
+    if (indexedBefore !== mutableOwner) {
+        require(classDefs.remove(exactOwner)) {
+            "Could not replace the exact live Lxig; class while refreshing the byType index."
+        }
+        require(classDefs.add(mutableOwner)) {
+            "Could not reinsert the exact live Lxig; MutableClassDef while refreshing the byType index."
+        }
+    }
+
+    val indexedAfter = classDefs["Lxig;"]
+    require(indexedAfter === mutableOwner && indexedAfter.type == "Lxig;") {
+        "Patcher byType index did not resolve to the exact live Lxig; class after refresh; " +
+            "indexed=" + (indexedAfter?.type ?: "<null>") +
+            "; exact=" + mutableOwner.type
+    }
+    return mutableOwner
+}
+
+// The owner is a MutableClassDef. Search its live method collection directly,
+// and never re-resolve a matched method through firstMethodDeclaratively.
 private fun ClassDef.requireInstanceFeatureFlagAccessor(
     expectedName: String,
     expectedParameterTypes: List<String>,
@@ -396,8 +431,6 @@ private fun ClassDef.requireInstanceFeatureFlagAccessor(
             ")" + method.returnType + " flags=" + method.accessFlags
     }
 
-    // MutableClassDef lazily wraps all methods as MutableMethod. Returning the
-    // member itself is important: a detached copy would not patch the live DEX.
     return method as? MutableMethod
         ?: error("ExperimentFlagUtil owner " + type + " returned a non-mutable method for " + expectedName + ".")
 }
@@ -415,7 +448,9 @@ internal fun ClassDef.getExperimentalStringFeatureFlagMethod() =
     requireInstanceFeatureFlagAccessor("u", listOf("J", "Ljava/lang/String;"), "Ljava/lang/String;")
 '@
 Write-Utf8NoBom $debugFingerprintsPath $debugFingerprintsText
-$debugOwnerBound = $debugFingerprintsText.Contains('gettingFirstClassDefDeclaratively("Lxig;")')
+$debugOwnerBound = $debugFingerprintsText.Contains('fun BytecodePatchContext.experimentalFeatureFlagUtilClass(): MutableClassDef')
+$debugClassSetScan = $debugFingerprintsText.Contains('val exactOwners = classDefs.filter { it.type == "Lxig;" }')
+$debugCacheRepair = $debugFingerprintsText.Contains('classDefs.remove(exactOwner)') -and $debugFingerprintsText.Contains('classDefs.add(mutableOwner)')
 $debugHasBoolean = $debugFingerprintsText.Contains('requireInstanceFeatureFlagAccessor("w", listOf("J", "Z"), "Z")')
 $debugHasDouble = $debugFingerprintsText.Contains('requireInstanceFeatureFlagAccessor("m", listOf("J", "D"), "D")')
 $debugHasLong = $debugFingerprintsText.Contains('requireInstanceFeatureFlagAccessor("o", listOf("J", "J"), "J")')
@@ -423,11 +458,11 @@ $debugHasString = $debugFingerprintsText.Contains('requireInstanceFeatureFlagAcc
 $debugPublicChecks = ([regex]::Matches($debugFingerprintsText,'AccessFlags\.PUBLIC\.isSet\(method\.accessFlags\)')).Count
 $debugFinalChecks = ([regex]::Matches($debugFingerprintsText,'AccessFlags\.FINAL\.isSet\(method\.accessFlags\)')).Count
 $debugNonStaticChecks = ([regex]::Matches($debugFingerprintsText,'!AccessFlags\.STATIC\.isSet\(method\.accessFlags\)')).Count
-Add-Report "ENABLE_DEBUGGING_FINGERPRINT_CHECKS owner_Lxig=$debugOwnerBound boolean=$debugHasBoolean double=$debugHasDouble long=$debugHasLong string=$debugHasString public_checks=$debugPublicChecks final_checks=$debugFinalChecks non_static_checks=$debugNonStaticChecks expected=4"
-if (-not $debugOwnerBound -or -not $debugHasBoolean -or -not $debugHasDouble -or
-    -not $debugHasLong -or -not $debugHasString -or
+Add-Report "ENABLE_DEBUGGING_FINGERPRINT_CHECKS exact_owner_function=$debugOwnerBound class_set_scan=$debugClassSetScan cache_repair=$debugCacheRepair boolean=$debugHasBoolean double=$debugHasDouble long=$debugHasLong string=$debugHasString public_checks=$debugPublicChecks final_checks=$debugFinalChecks non_static_checks=$debugNonStaticChecks expected=4"
+if (-not $debugOwnerBound -or -not $debugClassSetScan -or -not $debugCacheRepair -or
+    -not $debugHasBoolean -or -not $debugHasDouble -or -not $debugHasLong -or -not $debugHasString -or
     $debugPublicChecks -ne 1 -or $debugFinalChecks -ne 1 -or $debugNonStaticChecks -ne 1) {
-    throw 'Enable debugging direct instance-accessor source verification failed.'
+    throw 'Enable debugging exact class-set owner/cache repair source verification failed.'
 }
 Add-Report "ENABLE_DEBUGGING_INSTANCE_FINGERPRINTS=$relativeDebugFingerprints"
 Add-Report "ENABLE_DEBUGGING_INSTANCE_FINGERPRINTS_SHA256=$(Get-Hash $debugFingerprintsPath)"
@@ -450,7 +485,7 @@ if ($sharedDebugText.Contains($oldOwnerReference) -or
     ([regex]::Matches($sharedDebugText,'experimentalFeatureFlagUtilClass')).Count -ne 4) {
     throw 'Enable debugging direct Lxig class lookup verification failed.'
 }
-Add-Report 'ENABLE_DEBUGGING_OWNER_BINDING=GETTING_FIRST_CLASSDEF_Lxig'
+Add-Report 'ENABLE_DEBUGGING_OWNER_BINDING=EXACT_CLASS_SET_SCAN_Lxig_CACHE_REINDEX'
 Add-Report 'ENABLE_DEBUGGING_OWNER_REFERENCE_REPLACEMENTS=4'
 
 $oldBooleanCompositeBlock = @'
@@ -488,7 +523,7 @@ $oldBooleanCompositeBlock = @'
         }
 '@
 $newBooleanDirectBlock = @'
-        experimentalFeatureFlagUtilClass.getExperimentalBooleanFeatureFlagMethod().apply {
+        experimentalFeatureFlagUtilClass().getExperimentalBooleanFeatureFlagMethod().apply {
             // Not enough registers in the method. Clone the method and use the
             // original method as an intermediate to call extension code.
 
@@ -520,7 +555,7 @@ if ($sharedDebugText.Contains('experimentalBooleanFeatureFlagMethodMatch') -or
     -not $sharedDebugText.Contains('experimentalFeatureFlagUtilClass.getExperimentalBooleanFeatureFlagMethod().apply')) {
     throw 'Enable debugging Boolean direct method lookup verification failed.'
 }
-Add-Report 'ENABLE_DEBUGGING_BOOLEAN_LOOKUP=DIRECT_FIRST_METHOD_DECLARATIVELY'
+Add-Report 'ENABLE_DEBUGGING_BOOLEAN_LOOKUP=DIRECT_MUTABLE_CLASSDEF_METHOD_SCAN'
 
 
 $staticFourWordCall = 'invoke-static { p0, p1, p2, p3 }, $helperMethod'
@@ -1255,7 +1290,14 @@ if ($ValidateOnly) {
     Add-Report 'MEDIA_DATA_SOURCE_DUAL_SIGNATURE_SOURCE_CHECK=PASS'
     Add-Report 'MEDIA_DATA_SOURCE_DYNAMIC_FIELD_MAPPING_SOURCE_CHECK=PASS'
     Add-Report 'PLAYBACK_START_DESCRIPTOR_FLAG_OPTIONAL_GUARD_SOURCE_CHECK=PASS'
-    $validatedDebugFingerprintsText = [IO.File]::ReadAllText($debugFingerprintsPath)
+    if (-not $validatedDebugFingerprintsText.Contains('fun BytecodePatchContext.experimentalFeatureFlagUtilClass(): MutableClassDef') -or
+        -not $validatedDebugFingerprintsText.Contains('val exactOwners = classDefs.filter { it.type == "Lxig;" }') -or
+        -not $validatedDebugFingerprintsText.Contains('classDefs.remove(exactOwner)') -or
+        -not $validatedDebugFingerprintsText.Contains('classDefs.add(mutableOwner)') -or
+        -not $validatedDebugFingerprintsText.Contains('indexedAfter === mutableOwner')) {
+        throw 'ValidateOnly: exact live class-set resolver/cache resynchronization is incomplete.'
+    }
+    Add-Report 'ENABLE_DEBUGGING_EXACT_CLASS_SET_CACHE_REPAIR_SOURCE_CHECK=PASS'
     foreach ($debugAccessorSource in @(
         'requireInstanceFeatureFlagAccessor("w", listOf("J", "Z"), "Z")',
         'requireInstanceFeatureFlagAccessor("m", listOf("J", "D"), "D")',
