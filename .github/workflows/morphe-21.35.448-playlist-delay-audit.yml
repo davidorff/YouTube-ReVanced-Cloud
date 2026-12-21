@@ -1,6 +1,9 @@
 name: Morphe 21.35.448 - Playlist delay source audit
 
 on:
+  push:
+    branches:
+      - work/morphe-playlist-autoplay-1s-delay-20261222
   workflow_dispatch:
 
 permissions:
