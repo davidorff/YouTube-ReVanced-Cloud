@@ -40,36 +40,37 @@ jobs:
           $ErrorActionPreference = "Stop"
           if ([string]::IsNullOrWhiteSpace($env:MORPHE_APK_PART01_URL) -or
               [string]::IsNullOrWhiteSpace($env:MORPHE_APK_PART02_URL)) {
-            throw "Set repository Actions secrets MORPHE_APK_PART01_URL and MORPHE_APK_PART02_URL before running this workflow."
+            throw "Set MORPHE_APK_PART01_URL to the .z01 share URL and MORPHE_APK_PART02_URL to the .zip share URL."
           }
 
           $root = Join-Path $env:RUNNER_TEMP "Morphe-21.35.448"
-          New-Item -ItemType Directory -Force -Path $root | Out-Null
-          $part1 = Join-Path $root "source.part01"
-          $part2 = Join-Path $root "source.part02"
-          $apk = Join-Path $root "youtube-morphe-v21.35.448-all.apk"
+          $extractRoot = Join-Path $root "extracted"
+          New-Item -ItemType Directory -Force -Path $root,$extractRoot | Out-Null
+          $z01 = Join-Path $root "youtube-morphe-v21.35.448-all.z01"
+          $zip = Join-Path $root "youtube-morphe-v21.35.448-all.zip"
+          $apk = Join-Path $extractRoot "youtube-morphe-v21.35.448-all.apk"
 
           function Get-DownloadUri([string]$value) {
             if ($value.Contains("?")) { return "$value&download=1" }
             return "$value?download=1"
           }
 
-          Invoke-WebRequest -Uri (Get-DownloadUri $env:MORPHE_APK_PART01_URL) -OutFile $part1 -MaximumRedirection 10
-          Invoke-WebRequest -Uri (Get-DownloadUri $env:MORPHE_APK_PART02_URL) -OutFile $part2 -MaximumRedirection 10
+          Invoke-WebRequest -Uri (Get-DownloadUri $env:MORPHE_APK_PART01_URL) -OutFile $z01 -MaximumRedirection 10
+          Invoke-WebRequest -Uri (Get-DownloadUri $env:MORPHE_APK_PART02_URL) -OutFile $zip -MaximumRedirection 10
 
-          $size1 = (Get-Item -LiteralPath $part1).Length
-          $size2 = (Get-Item -LiteralPath $part2).Length
-          if ($size1 -ne 83886080) { throw "Part 1 byte count mismatch: $size1" }
-          if ($size2 -ne 64655202) { throw "Part 2 byte count mismatch: $size2" }
+          $sizeZ01 = (Get-Item -LiteralPath $z01).Length
+          $sizeZip = (Get-Item -LiteralPath $zip).Length
+          if ($sizeZ01 -ne 94371840) { throw "ZIP volume .z01 byte count mismatch: $sizeZ01" }
+          if ($sizeZip -ne 33182482) { throw "ZIP volume .zip byte count mismatch: $sizeZip" }
 
-          $output = [IO.File]::Open($apk, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
-          try {
-            foreach ($inputPath in @($part1, $part2)) {
-              $input = [IO.File]::OpenRead($inputPath)
-              try { $input.CopyTo($output) } finally { $input.Dispose() }
-            }
-          } finally {
-            $output.Dispose()
+          $sevenZip = Get-Command 7z.exe -ErrorAction Stop
+          & $sevenZip.Source t $zip
+          if ($LASTEXITCODE -ne 0) { throw "7-Zip multi-volume archive test failed: $LASTEXITCODE" }
+
+          & $sevenZip.Source x $zip "-o$extractRoot" -y
+          if ($LASTEXITCODE -ne 0) { throw "7-Zip multi-volume archive extraction failed: $LASTEXITCODE" }
+          if (!(Test-Path -LiteralPath $apk -PathType Leaf)) {
+            throw "Expected APK was not extracted from the supplied .z01/.zip volumes."
           }
 
           $actualSize = (Get-Item -LiteralPath $apk).Length
@@ -79,6 +80,8 @@ jobs:
           if ($hash -ne $expected) { throw "Reconstructed APK SHA-256 mismatch: $hash" }
 
           "MORPHE_SOURCE_APK=$apk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "MORPHE_Z01_BYTES=$sizeZ01"
+          Write-Host "MORPHE_ZIP_BYTES=$sizeZip"
           Write-Host "MORPHE_SOURCE_BYTES=$actualSize"
           Write-Host "MORPHE_SOURCE_SHA256=$hash"
           Write-Host "MORPHE_SOURCE_REASSEMBLY=PASS"
