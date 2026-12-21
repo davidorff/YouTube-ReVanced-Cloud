@@ -175,7 +175,7 @@ jobs:
             } else {
               foreach ($match in ($matches | Select-Object -First 30)) {
                 $relative = $match.Path.Substring($decoded.Length).TrimStart("\","/")
-                $lines.Add("$relative:$($match.LineNumber): $($match.Line.Trim())")
+                $lines.Add(("{0}:{1}: {2}" -f $relative, $match.LineNumber, $match.Line.Trim()))
               }
             }
             $lines.Add("")
@@ -187,7 +187,7 @@ jobs:
           $resourceHits = @($prefs | Select-String -Pattern "morphe_disable_playlist_autoplay|morphe_autoplay_control|PLAYER_AUTOPLAY" -ErrorAction SilentlyContinue)
           foreach ($hit in ($resourceHits | Select-Object -First 100)) {
             $relative = $hit.Path.Substring($decoded.Length).TrimStart("\","/")
-            $lines.Add("$relative:$($hit.LineNumber): $($hit.Line.Trim())")
+            $lines.Add(("{0}:{1}: {2}" -f $relative, $hit.LineNumber, $hit.Line.Trim()))
           }
           if ($resourceHits.Count -eq 0) { $lines.Add("No matching resource strings found in selected XML files.") }
 
