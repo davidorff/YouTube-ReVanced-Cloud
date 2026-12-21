@@ -490,7 +490,7 @@ Add-Report 'ENABLE_DEBUGGING_OWNER_REFERENCE_REPLACEMENTS=4'
 
 $oldBooleanCompositeBlock = @'
         val experimentalBooleanFeatureFlagMethodMatch =
-            experimentalFeatureFlagUtilClass.experimentalBooleanFeatureFlagMethodMatch
+            experimentalFeatureFlagUtilClass().experimentalBooleanFeatureFlagMethodMatch
 
         experimentalBooleanFeatureFlagMethodMatch.let {
             it.method.apply {
@@ -552,7 +552,7 @@ $newBooleanDirectBlock = @'
 '@
 $sharedDebugText = Replace-ExactlyOnce $sharedDebugText $oldBooleanCompositeBlock $newBooleanDirectBlock 'Enable debugging Boolean CompositeMatch to direct method lookup'
 if ($sharedDebugText.Contains('experimentalBooleanFeatureFlagMethodMatch') -or
-    -not $sharedDebugText.Contains('experimentalFeatureFlagUtilClass.getExperimentalBooleanFeatureFlagMethod().apply')) {
+    -not $sharedDebugText.Contains('experimentalFeatureFlagUtilClass().getExperimentalBooleanFeatureFlagMethod().apply')) {
     throw 'Enable debugging Boolean direct method lookup verification failed.'
 }
 Add-Report 'ENABLE_DEBUGGING_BOOLEAN_LOOKUP=DIRECT_MUTABLE_CLASSDEF_METHOD_SCAN'
