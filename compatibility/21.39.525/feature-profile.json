@@ -1028,8 +1028,8 @@
     },
     "regression_found": {
       "location": "tools/recover_official_source_and_build_gmscore_rvp.ps1",
-      "cause_candidate": "Run 240 omitted the Run 188 initplayback passthrough overlay, leaving the pinned upstream rewrite to https://www.google.com/gen_204 active",
-      "evidence": "Run 188 source explicitly returned originalUrlString for initplayback; Run 240 generated shared Spoof extension had no such override",
+      "cause_candidate": "Run 240 omitted both the Run 188 native initplayback URL passthrough and the bounded one-second background cache-registration wait, leaving the official initplayback rewrite active and removing the race-recovery window.",
+      "evidence": "Run 188 source returned originalUrlString for initplayback and waited up to 1,000ms for a real request registration off the main thread; Run 240 source had neither override. No synthetic empty-header request is restored.",
       "confidence": "source-level regression confirmed; causal effect on device playback not yet confirmed"
     },
     "next_candidate": {
@@ -1039,7 +1039,8 @@
         "restore native initplayback URL passthrough",
         "retain get_watch-to-Player fallback marker",
         "keep synthetic empty-header retry disabled",
-        "preserve PlaybackDiag, Spoof, GmsCore, vertical swipe and same-signer update"
+        "preserve PlaybackDiag, Spoof, GmsCore, vertical swipe and same-signer update",
+        "restore the 1,000ms background-only cache registration wait; return null on miss without empty-header retry"
       ]
     }
   }
