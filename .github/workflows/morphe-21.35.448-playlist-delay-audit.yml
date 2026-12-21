@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # Draft release listings are only returned to actors with push access.
+  contents: write
 
 concurrency:
   group: morphe-playlist-delay-audit
@@ -40,6 +41,7 @@ jobs:
           $root = Join-Path $env:RUNNER_TEMP "Morphe-21.35.448"
           $extractRoot = Join-Path $root "extracted"
           New-Item -ItemType Directory -Force -Path $root,$extractRoot | Out-Null
+
           $z01Name = "youtube-morphe-v21.35.448-all.z01"
           $zipName = "youtube-morphe-v21.35.448-all.zip"
           $z01 = Join-Path $root $z01Name
@@ -47,38 +49,51 @@ jobs:
           $apk = Join-Path $extractRoot "youtube-morphe-v21.35.448-all.apk"
           $tag = "morphe-source-21.35.448-input"
 
+          # Draft releases are listed only for actors with push access.
+          # This workflow grants contents:write solely so its GITHUB_TOKEN can read the private draft.
           $gh = Get-Command gh.exe -ErrorAction SilentlyContinue
           if (-not $gh) { $gh = Get-Command gh -ErrorAction Stop }
-          & $gh.Source --version
-          if ($LASTEXITCODE -ne 0) { throw "GitHub CLI availability check failed: $LASTEXITCODE" }
-
-          # Draft releases are private to repository collaborators; use the workflow token.
-          $releaseJson = & $gh.Source api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag"
-          if ($LASTEXITCODE -ne 0) { throw "Could not read the Morphe source Draft Release by tag: $tag" }
-          $release = $releaseJson | ConvertFrom-Json
+          $releaseJson = & $gh.Source api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100"
+          if ($LASTEXITCODE -ne 0) { throw "Could not list repository releases using the workflow token." }
+          $releases = @($releaseJson | ConvertFrom-Json)
+          $matchingReleases = @($releases | Where-Object { $_.tag_name -ceq $tag })
+          if ($matchingReleases.Count -ne 1) {
+            throw "Expected exactly one release with tag $tag; found $($matchingReleases.Count). Check workflow token access to draft releases."
+          }
+          $release = $matchingReleases[0]
           if (-not $release.draft) { throw "The input release is not in Draft state; refusing to use a published release." }
+          if ([int64]$release.id -ne 491771485) { throw "Unexpected input release ID: $($release.id)" }
 
           $expectedAssets = @(
-            @{ Name = $z01Name; Size = 94371840 },
-            @{ Name = $zipName; Size = 33182482 }
+            @{ Name = $z01Name; Size = 94371840; Id = 917642272 },
+            @{ Name = $zipName; Size = 33182482; Id = 917639474 }
           )
-          foreach ($expectedAsset in $expectedAssets) {
-            $asset = @($release.assets | Where-Object { $_.name -ceq $expectedAsset.Name })
-            if ($asset.Count -ne 1) { throw "Expected exactly one Draft Release asset named $($expectedAsset.Name); found $($asset.Count)." }
-            if ($asset[0].state -ne "uploaded") { throw "Draft Release asset is not fully uploaded: $($expectedAsset.Name), state=$($asset[0].state)" }
-            if ([int64]$asset[0].size -ne [int64]$expectedAsset.Size) {
-              throw "Draft Release asset size mismatch for $($expectedAsset.Name): $($asset[0].size)"
-            }
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/octet-stream"
+            "X-GitHub-Api-Version" = "2022-11-28"
           }
+          foreach ($expectedAsset in $expectedAssets) {
+            $matches = @($release.assets | Where-Object { $_.name -ceq $expectedAsset.Name })
+            if ($matches.Count -ne 1) { throw "Expected exactly one asset named $($expectedAsset.Name); found $($matches.Count)." }
+            $asset = $matches[0]
+            if ([int64]$asset.id -ne [int64]$expectedAsset.Id) { throw "Unexpected asset ID for $($expectedAsset.Name): $($asset.id)" }
+            if ($asset.state -ne "uploaded") { throw "Asset is not fully uploaded: $($expectedAsset.Name), state=$($asset.state)" }
+            if ([int64]$asset.size -ne [int64]$expectedAsset.Size) { throw "Asset size mismatch for $($expectedAsset.Name): $($asset.size)" }
 
-          & $gh.Source release download $tag --repo $env:GITHUB_REPOSITORY --pattern $z01Name --pattern $zipName --dir $root --clobber
-          if ($LASTEXITCODE -ne 0) { throw "Authenticated Draft Release asset download failed: $LASTEXITCODE" }
+            $assetUri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$($asset.id)"
+            $destination = Join-Path $root $expectedAsset.Name
+            Invoke-WebRequest -Uri $assetUri -Headers $headers -OutFile $destination -MaximumRedirection 10
+            $actualAssetSize = (Get-Item -LiteralPath $destination).Length
+            if ([int64]$actualAssetSize -ne [int64]$expectedAsset.Size) {
+              throw "Downloaded asset byte count mismatch for $($expectedAsset.Name): $actualAssetSize"
+            }
+            Write-Host "DRAFT_ASSET_DOWNLOADED=$($expectedAsset.Name)"
+            Write-Host "DRAFT_ASSET_BYTES=$actualAssetSize"
+          }
 
           $sizeZ01 = (Get-Item -LiteralPath $z01).Length
           $sizeZip = (Get-Item -LiteralPath $zip).Length
-          if ($sizeZ01 -ne 94371840) { throw "ZIP volume .z01 byte count mismatch: $sizeZ01" }
-          if ($sizeZip -ne 33182482) { throw "ZIP volume .zip byte count mismatch: $sizeZip" }
-
           $sevenZip = Get-Command 7z.exe -ErrorAction Stop
           & $sevenZip.Source t $zip
           if ($LASTEXITCODE -ne 0) { throw "7-Zip multi-volume archive test failed: $LASTEXITCODE" }
@@ -95,6 +110,7 @@ jobs:
           if ($hash -ne $expected) { throw "Reconstructed APK SHA-256 mismatch: $hash" }
 
           "MORPHE_SOURCE_APK=$apk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "MORPHE_DRAFT_RELEASE_ID=$($release.id)"
           Write-Host "MORPHE_DRAFT_RELEASE_TAG=$tag"
           Write-Host "MORPHE_Z01_BYTES=$sizeZ01"
           Write-Host "MORPHE_ZIP_BYTES=$sizeZip"
