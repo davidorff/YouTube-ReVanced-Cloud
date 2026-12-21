@@ -602,6 +602,46 @@ Add-Report "ENABLE_DEBUGGING_SHARED_PATCH_SOURCE=$relativeSharedDebug"
 Add-Report "ENABLE_DEBUGGING_SHARED_PATCH_SOURCE_SHA256=$(Get-Hash $sharedDebugPath)"
 Add-Report 'ENABLE_DEBUGGING_HELPER_INVOKE_KIND=VIRTUAL_RANGE'
 
+# The upstream ReVanced Spoof patch documents flag 45665455 as a playback-start
+# flag that can prevent playback indefinitely when stream spoofing is enabled.
+# YouTube 21.39.525 no longer matches the old standalone no-argument fingerprint,
+# but its DEX still routes this flag through the instance boolean accessor wrapped
+# by Enable debugging. Override only this single flag while Spoof Video Streams is on.
+$relativeDebuggingExtension = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/EnableDebuggingPatch.java'
+$debuggingExtensionPath = Join-Path $PortRoot $relativeDebuggingExtension
+if (-not (Test-Path -LiteralPath $debuggingExtensionPath -PathType Leaf)) {
+    throw "Enable debugging shared extension source is missing: $relativeDebuggingExtension"
+}
+$debuggingExtensionText = [IO.File]::ReadAllText($debuggingExtensionPath)
+$playbackStartFlagMarker = 'PlaybackDiag event=playback_start_flag_forced_off'
+if (-not $debuggingExtensionText.Contains($playbackStartFlagMarker)) {
+    $oldBooleanFlagEntry = @'
+    public static boolean isBooleanFeatureFlagEnabled(boolean value, long flag) {
+        if (LOG_FEATURE_FLAGS && value) {
+'@
+    $newBooleanFlagEntry = @'
+    public static boolean isBooleanFeatureFlagEnabled(boolean value, long flag) {
+        if (flag == 45665455L && BaseSettings.SPOOF_VIDEO_STREAMS.get()) {
+            if (LOG_FEATURE_FLAGS) {
+                Logger.printDebug(() -> "PlaybackDiag event=playback_start_flag_forced_off flag=45665455");
+            }
+            return false;
+        }
+
+        if (LOG_FEATURE_FLAGS && value) {
+'@
+    $debuggingExtensionText = Replace-ExactlyOnce $debuggingExtensionText $oldBooleanFlagEntry $newBooleanFlagEntry 'Targeted playback-start feature flag override'
+}
+if (-not $debuggingExtensionText.Contains('if (flag == 45665455L && BaseSettings.SPOOF_VIDEO_STREAMS.get())') -or
+    -not $debuggingExtensionText.Contains($playbackStartFlagMarker) -or
+    ([regex]::Matches($debuggingExtensionText,'PlaybackDiag event=playback_start_flag_forced_off')).Count -ne 1) {
+    throw 'Targeted playback-start flag override source verification failed.'
+}
+Write-Utf8NoBom $debuggingExtensionPath $debuggingExtensionText
+Add-Report "ENABLE_DEBUGGING_PLAYBACK_START_FLAG_GUARD_SOURCE=$relativeDebuggingExtension"
+Add-Report "ENABLE_DEBUGGING_PLAYBACK_START_FLAG_GUARD_SHA256=$(Get-Hash $debuggingExtensionPath)"
+Add-Report 'ENABLE_DEBUGGING_PLAYBACK_START_FLAG_GUARD=45665455_FORCED_FALSE_WHEN_SPOOF_ENABLED'
+
 # Targeted compatibility port for the official volume/brightness swipe feature.
 # The patch only wraps the existing MainActivity superclass, routes touch events
 # through its extension host, and injects preferences into the existing settings
