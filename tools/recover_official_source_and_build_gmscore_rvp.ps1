@@ -345,12 +345,10 @@ $debugFingerprintsPath = Join-Path $PortRoot $relativeDebugFingerprints
 $debugFingerprintsText = @'
 package app.revanced.patches.shared.misc.debugging
 
-import app.revanced.patcher.ClassDefComposing
 import app.revanced.patcher.gettingFirstClassDefDeclaratively
 import app.revanced.patcher.firstMethodDeclaratively
 import app.revanced.patcher.accessFlags
 import app.revanced.patcher.custom
-import app.revanced.patcher.definingClass
 import app.revanced.patcher.parameterTypes
 import app.revanced.patcher.patch.BytecodePatchContext
 import app.revanced.patcher.returnType
@@ -361,7 +359,8 @@ import com.android.tools.smali.dexlib2.iface.ClassDef
 // pinned stock DEX probe. Resolve by descriptor, not by a marker-method fingerprint.
 internal val BytecodePatchContext.experimentalFeatureFlagUtilClass by gettingFirstClassDefDeclaratively("Lxig;")
 
-internal val ClassDef.experimentalBooleanFeatureFlagMethodMatch by ClassDefComposing.composingFirstMethod {
+context(_: BytecodePatchContext)
+internal fun ClassDef.getExperimentalBooleanFeatureFlagMethod() = firstMethodDeclaratively {
     accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
     returnType("Z")
     parameterTypes("J", "Z")
@@ -429,6 +428,76 @@ if ($sharedDebugText.Contains($oldOwnerReference) -or
 }
 Add-Report 'ENABLE_DEBUGGING_OWNER_BINDING=GETTING_FIRST_CLASSDEF_Lxig'
 Add-Report 'ENABLE_DEBUGGING_OWNER_REFERENCE_REPLACEMENTS=4'
+
+$oldBooleanCompositeBlock = @'
+        val experimentalBooleanFeatureFlagMethodMatch =
+            experimentalFeatureFlagUtilClass.experimentalBooleanFeatureFlagMethodMatch
+
+        experimentalBooleanFeatureFlagMethodMatch.let {
+            it.method.apply {
+                // Not enough registers in the method. Clone the method and use the
+                // original method as an intermediate to call extension code.
+
+
+                // Copy the method.
+                val helperMethod = cloneMutable(name = "patch_getBooleanFeatureFlag")
+
+                // Add the method.
+                it.classDef.methods.add(helperMethod)
+
+                addInstructions(
+                    0,
+                    """
+                        # Invoke the copied method (helper method).
+                        invoke-static { p0, p1, p2, p3 }, $helperMethod
+                        move-result p0
+                        
+                        # Redefine boolean in the extension.
+                        invoke-static { p0, p1, p2 }, $EXTENSION_CLASS_DESCRIPTOR->isBooleanFeatureFlagEnabled(ZJ)Z
+                        move-result p0
+                        
+                        # Since the copied method (helper method) has already been invoked, it just returns.
+                        return p0
+                    """
+                )
+            }
+        }
+'@
+$newBooleanDirectBlock = @'
+        experimentalFeatureFlagUtilClass.getExperimentalBooleanFeatureFlagMethod().apply {
+            // Not enough registers in the method. Clone the method and use the
+            // original method as an intermediate to call extension code.
+
+            // Copy the method.
+            val helperMethod = cloneMutable(name = "patch_getBooleanFeatureFlag")
+
+            // Add the method.
+            classDef.methods.add(helperMethod)
+
+            addInstructions(
+                0,
+                """
+                    # Invoke the copied method (helper method).
+                    invoke-static { p0, p1, p2, p3 }, $helperMethod
+                    move-result p0
+                    
+                    # Redefine boolean in the extension.
+                    invoke-static { p0, p1, p2 }, $EXTENSION_CLASS_DESCRIPTOR->isBooleanFeatureFlagEnabled(ZJ)Z
+                    move-result p0
+                    
+                    # Since the copied method (helper method) has already been invoked, it just returns.
+                    return p0
+                """
+            )
+        }
+'@
+$sharedDebugText = Replace-ExactlyOnce $sharedDebugText $oldBooleanCompositeBlock $newBooleanDirectBlock 'Enable debugging Boolean CompositeMatch to direct method lookup'
+if ($sharedDebugText.Contains('experimentalBooleanFeatureFlagMethodMatch') -or
+    -not $sharedDebugText.Contains('experimentalFeatureFlagUtilClass.getExperimentalBooleanFeatureFlagMethod().apply')) {
+    throw 'Enable debugging Boolean direct method lookup verification failed.'
+}
+Add-Report 'ENABLE_DEBUGGING_BOOLEAN_LOOKUP=DIRECT_FIRST_METHOD_DECLARATIVELY'
+
 
 $staticFourWordCall = 'invoke-static { p0, p1, p2, p3 }, $helperMethod'
 $staticFiveWordCall = 'invoke-static/range { p0 .. p4 }, $helperMethod'
