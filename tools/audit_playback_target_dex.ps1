@@ -15,7 +15,10 @@ $stockApk = Join-Path $WorkRoot "youtube-21.39.525-original.apk"
 $apktoolJar = Join-Path $WorkRoot "apktool_2.11.1.jar"
 $decodeRoot = Join-Path $WorkRoot "decoded-stock"
 
+$token = [Environment]::GetEnvironmentVariable("GH_TOKEN")
+if ([string]::IsNullOrWhiteSpace($token)) { throw "GH_TOKEN is required to read the pinned APK repository." }
 $headers = @{
+    Authorization = "Bearer $token"
     Accept = "application/vnd.github+json"
     "X-GitHub-Api-Version" = "2022-11-28"
     "User-Agent" = "ReVanced-Playback-DEX-Audit"
@@ -27,6 +30,7 @@ if ($metadata.id -ne $stockAssetId -or $metadata.state -ne "uploaded" -or
     throw "Pinned stock APK metadata did not match the expected release asset."
 }
 $downloadHeaders = @{
+    Authorization = "Bearer $token"
     Accept = "application/octet-stream"
     "X-GitHub-Api-Version" = "2022-11-28"
     "User-Agent" = "ReVanced-Playback-DEX-Audit"

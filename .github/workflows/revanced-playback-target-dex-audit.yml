@@ -35,6 +35,8 @@ jobs:
 
       - name: Decode pinned stock YouTube 21.39.525 and audit DEX
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
         run: |
           $ErrorActionPreference = "Stop"
           $java = Join-Path $env:JAVA_HOME "bin/java.exe"
