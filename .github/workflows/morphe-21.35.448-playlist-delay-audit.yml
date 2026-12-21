@@ -54,7 +54,7 @@ jobs:
             $candidate = $value.Trim()
             $match = [regex]::Match($candidate, 'https://[^\s\]\)"<>]+')
             if (!$match.Success) {
-              throw "$label does not contain a recognizable HTTPS share URL. Store only the OneDrive URL in the Actions secret."
+              throw "$label does not contain a recognizable HTTPS share URL."
             }
             $candidate = $match.Value.TrimEnd('.', ',', ';')
             $uri = $null
@@ -64,20 +64,26 @@ jobs:
             if ($uri.Scheme -ne "https" -or $uri.Host -ne "1drv.ms") {
               throw "$label must use the original HTTPS 1drv.ms share URL. Parsed host: $($uri.Host)"
             }
-
-            # Use OneDrive's content endpoint instead of the short-link redirector.
-            # Encode the full share URL as an unpadded base64url share identifier.
-            $base64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($uri.AbsoluteUri))
-            $shareId = $base64.TrimEnd('=').Replace('/', '_').Replace('+', '-')
-            return "https://api.onedrive.com/v1.0/shares/u!$shareId/root/content"
+            $builder = [UriBuilder]::new($uri)
+            $query = $builder.Query.TrimStart("?")
+            if ($query -notmatch '(^|&)download=1(&|$)') {
+              if ([string]::IsNullOrEmpty($query)) { $query = "download=1" }
+              else { $query = "$query&download=1" }
+            }
+            $builder.Query = $query
+            return $builder.Uri.AbsoluteUri
           }
 
           $urlZ01 = Get-DownloadUri $env:MORPHE_APK_PART01_URL "MORPHE_APK_PART01_URL"
           $urlZip = Get-DownloadUri $env:MORPHE_APK_PART02_URL "MORPHE_APK_PART02_URL"
+          $curl = Get-Command curl.exe -ErrorAction Stop
+          $userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
           Write-Host "MORPHE_PART01_LINK_HOST=$(([Uri]$urlZ01).Host)"
           Write-Host "MORPHE_PART02_LINK_HOST=$(([Uri]$urlZip).Host)"
-          Invoke-WebRequest -Uri $urlZ01 -OutFile $z01 -MaximumRedirection 10
-          Invoke-WebRequest -Uri $urlZip -OutFile $zip -MaximumRedirection 10
+          & $curl.Source --fail --location --retry 2 --retry-all-errors --connect-timeout 30 --max-time 600 --user-agent $userAgent --header "Referer: https://onedrive.live.com/" --output $z01 $urlZ01
+          if ($LASTEXITCODE -ne 0) { throw "OneDrive .z01 download failed using curl.exe: $LASTEXITCODE" }
+          & $curl.Source --fail --location --retry 2 --retry-all-errors --connect-timeout 30 --max-time 600 --user-agent $userAgent --header "Referer: https://onedrive.live.com/" --output $zip $urlZip
+          if ($LASTEXITCODE -ne 0) { throw "OneDrive .zip download failed using curl.exe: $LASTEXITCODE" }
 
           $sizeZ01 = (Get-Item -LiteralPath $z01).Length
           $sizeZip = (Get-Item -LiteralPath $zip).Length
