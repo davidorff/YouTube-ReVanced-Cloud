@@ -513,6 +513,13 @@ if ($sharedDebugText.Contains($staticFourWordCall) -or $sharedDebugText.Contains
     ([regex]::Matches($sharedDebugText,'invoke-virtual/range \{ p0 \.\. p4 \}, \$helperMethod')).Count -ne 2) {
     throw 'Enable debugging helper clone invocation source conversion failed.'
 }
+# Normalize upstream blank-line whitespace in the generated source before git diff --check.
+$sharedDebugText = [regex]::Replace(
+    $sharedDebugText,
+    '[\t ]+(?=\r?$)',
+    '',
+    [System.Text.RegularExpressions.RegexOptions]::Multiline
+)
 Write-Utf8NoBom $sharedDebugPath $sharedDebugText
 Add-Report "ENABLE_DEBUGGING_SHARED_PATCH_SOURCE=$relativeSharedDebug"
 Add-Report "ENABLE_DEBUGGING_SHARED_PATCH_SOURCE_SHA256=$(Get-Hash $sharedDebugPath)"
