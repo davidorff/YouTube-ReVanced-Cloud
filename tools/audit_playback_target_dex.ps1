@@ -63,7 +63,7 @@ $report.Add("SMALI_FILE_COUNT=$($smaliFiles.Count)")
 
 $loggedFlagIds = [long[]]@(
     45376413, 45830298, 45659612, 461056499, 45752719,
-    45398507, 45735140, 45638960, 45759954
+    45398507, 45735140, 45638960, 45759954, 45665455
 )
 $flagCalls = [System.Collections.Generic.List[object]]::new()
 $descriptorLocations = [System.Collections.Generic.List[string]]::new()
@@ -71,6 +71,10 @@ $cronetBuilderLocations = [System.Collections.Generic.List[string]]::new()
 $callbackLocations = [System.Collections.Generic.List[string]]::new()
 $mediaConstructorLocations = [System.Collections.Generic.List[string]]::new()
 $readLocations = [System.Collections.Generic.List[string]]::new()
+$statusAwareCallbacks = [System.Collections.Generic.List[string]]::new()
+$playbackDescriptorXrefs = [System.Collections.Generic.List[string]]::new()
+$mediaSignatureCandidates = [System.Collections.Generic.List[string]]::new()
+$builderInstructionCounts = [System.Collections.Generic.List[string]]::new()
 
 foreach ($file in $smaliFiles) {
     $source = [IO.File]::ReadAllText($file.FullName)
@@ -180,6 +184,9 @@ foreach ($flagId in $loggedFlagIds) {
     } else {
         foreach ($hit in $hits) {
             $report.Add("LOGGED_FLAG_ID_DEX_MATCH id=$flagId no_arg_boolean=$($hit.NoArgBoolean) method=$($hit.Method)")
+            if ($flagId -eq 45665455) {
+                $report.Add("PLAYBACK_START_FLAG_CALLSITE id=$flagId class=$($hit.Class) file=$($hit.File) method=$($hit.Method) no_arg_boolean=$($hit.NoArgBoolean)")
+            }
         }
     }
 }
@@ -201,6 +208,18 @@ $mediaConstructorLocations | Sort-Object -Unique | ForEach-Object {
 }
 $readLocations | Sort-Object -Unique | ForEach-Object {
     $report.Add("CRONET_URLREQUEST_READ_METHOD $_")
+}
+$statusAwareCallbacks | Sort-Object -Unique | ForEach-Object {
+    $report.Add("CRONET_STATUS_AWARE_CALLBACK_METHOD $_")
+}
+$playbackDescriptorXrefs | Sort-Object -Unique | ForEach-Object {
+    $report.Add("PLAYBACK_DESCRIPTOR_TO_STRING_XREF $_")
+}
+$mediaSignatureCandidates | Sort-Object -Unique | ForEach-Object {
+    $report.Add("MEDIA_DATA_SOURCE_SIGNATURE_CANDIDATE $_")
+}
+$builderInstructionCounts | Sort-Object -Unique | ForEach-Object {
+    $report.Add("CRONET_BUILDER_INSTRUCTION_COUNT $_")
 }
 
 $report.Add("PLAYBACK_START_LEGACY_FLAG_45665455_MATCH_COUNT=$(@($uniqueFlagCalls | Where-Object { $_.Id -eq 45665455 }).Count)")
