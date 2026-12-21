@@ -480,7 +480,7 @@ $ownerReferenceCount = ([regex]::Matches($sharedDebugText,[regex]::Escape($oldOw
 if ($ownerReferenceCount -ne 4) {
     throw "Enable debugging owner reference count changed: expected 4, found $ownerReferenceCount."
 }
-$sharedDebugText = $sharedDebugText.Replace($oldOwnerReference,'experimentalFeatureFlagUtilClass')
+$sharedDebugText = $sharedDebugText.Replace($oldOwnerReference,'experimentalFeatureFlagUtilClass()')
 if ($sharedDebugText.Contains($oldOwnerReference) -or
     ([regex]::Matches($sharedDebugText,'experimentalFeatureFlagUtilClass')).Count -ne 4) {
     throw 'Enable debugging direct Lxig class lookup verification failed.'
