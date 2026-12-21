@@ -991,6 +991,35 @@ Add-Report "PLAYBACK_DIAGNOSTICS_STREAMING_DATA_HELPER_PATCH_SHA256=$(Get-Hash $
 $relativeSpoofExtension = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java'
 $spoofExtensionPath = Join-Path $PortRoot $relativeSpoofExtension
 $spoofExtensionText = [IO.File]::ReadAllText($spoofExtensionPath)
+
+# Restore the previously observed native initplayback route. The official default
+# rewrites this request to google.com/gen_204, preventing the original request from
+# continuing through the established get_watch -> Player fallback. Preserve only
+# the native URL here; do not synthesize requests or alter media URLs/segments.
+$oldInitPlaybackRewrite = @'
+                if (path != null && path.contains("initplayback")) {
+                    Logger.printDebug(() -> "Blocking 'initplayback' by returning internet connection check uri");
+
+                    return INTERNET_CONNECTION_CHECK_URI_STRING;
+                }
+'@
+$newInitPlaybackFallback = @'
+                if (path != null && path.contains("initplayback")) {
+                    Logger.printInfo(() -> "Spoof stream initplayback route: native URL preserved");
+                    return originalUrlString;
+                }
+'@
+if (-not $spoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved')) {
+    $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldInitPlaybackRewrite $newInitPlaybackFallback 'Restore native initplayback URL passthrough'
+}
+$spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText 'Logger.printDebug(() -> "Blocking ''get_watch'' by returning internet connection check uri");' 'Logger.printInfo(() -> "Spoof stream get_watch route: intercepted for Player fallback");' 'Mark get_watch Player fallback handoff'
+if (-not $spoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved') -or
+    -not $spoofExtensionText.Contains('return originalUrlString;') -or
+    -not $spoofExtensionText.Contains('Spoof stream get_watch route: intercepted for Player fallback')) {
+    throw 'Native initplayback URL passthrough / get_watch fallback source verification failed.'
+}
+Add-Report 'SPOOF_INITPLAYBACK_ROUTE=NATIVE_URL_PASSTHROUGH'
+Add-Report 'SPOOF_GET_WATCH_ROUTE=INTERCEPTED_FOR_PLAYER_FALLBACK'
 if (-not $spoofExtensionText.Contains('lastAppliedPlaybackDiagRequestId')) {
     $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText 'public class SpoofVideoStreamsPatch {' @'
 public class SpoofVideoStreamsPatch {
@@ -1159,6 +1188,11 @@ if ($spoofExtensionText -notmatch 'PlaybackDiag event=fetchStreams_hook_invoked'
     $spoofExtensionText -notmatch 'public static void logStreamingDataApplied\(\)' -or
     $spoofExtensionText -match 'Ignoring request with no id: " \+ url') {
     throw 'Playback diagnostics Spoof extension source verification failed.'
+}
+if (-not $spoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved') -or
+    -not $spoofExtensionText.Contains('return originalUrlString;') -or
+    -not $spoofExtensionText.Contains('Spoof stream get_watch route: intercepted for Player fallback')) {
+    throw 'Spoof native initplayback / get_watch route source verification failed.'
 }
 Write-Utf8NoBom $spoofExtensionPath $spoofExtensionText
 Add-Report "PLAYBACK_DIAGNOSTICS_SPOOF_EXTENSION=$relativeSpoofExtension"
@@ -1506,6 +1540,14 @@ if ($ValidateOnly) {
     $validatedFingerprintsText = [IO.File]::ReadAllText($fingerprintsPath)
     $validatedSpoofPatchText = [IO.File]::ReadAllText($spoofPatchPath)
     $validatedSettingsText = [IO.File]::ReadAllText($gradleSettingsPath)
+    $validatedSharedSpoofExtensionText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeSpoofExtension))
+    if (-not $validatedSharedSpoofExtensionText.Contains('Spoof stream initplayback route: native URL preserved') -or
+        -not $validatedSharedSpoofExtensionText.Contains('return originalUrlString;') -or
+        -not $validatedSharedSpoofExtensionText.Contains('Spoof stream get_watch route: intercepted for Player fallback')) {
+        throw 'ValidateOnly: native initplayback URL passthrough / get_watch Player fallback is missing.'
+    }
+    Add-Report 'SPOOF_INITPLAYBACK_NATIVE_URL_PASSTHROUGH_SOURCE_CHECK=PASS'
+    Add-Report 'SPOOF_GET_WATCH_PLAYER_FALLBACK_SOURCE_CHECK=PASS'
     if (-not $validatedSettingsText.Contains('create<org.gradle.authentication.http.BasicAuthentication>("basic")') -or
         -not $validatedSettingsText.Contains('credentials(PasswordCredentials::class)')) {
         throw 'ValidateOnly: GitHub Packages repository is missing preemptive Basic authentication.'
