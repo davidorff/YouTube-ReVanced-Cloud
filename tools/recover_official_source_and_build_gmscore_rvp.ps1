@@ -346,7 +346,7 @@ $debugFingerprintsText = @'
 package app.revanced.patches.shared.misc.debugging
 
 import app.revanced.patcher.ClassDefComposing
-import app.revanced.patcher.gettingFirstImmutableMethodDeclaratively
+import app.revanced.patcher.gettingFirstClassDefDeclaratively
 import app.revanced.patcher.firstMethodDeclaratively
 import app.revanced.patcher.accessFlags
 import app.revanced.patcher.custom
@@ -357,17 +357,9 @@ import app.revanced.patcher.returnType
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.iface.ClassDef
 
-// Exact YouTube 21.39.525 ExperimentFlagUtil owner and its four public-final
-// instance accessors, verified from the pinned stock DEX probe Run #12.
-internal val BytecodePatchContext.experimentalFeatureFlagUtilMethod by gettingFirstImmutableMethodDeclaratively(
-    "Unable to locate the 21.39.525 instance ExperimentFlagUtil boolean accessor in Lxig;."
-) {
-    definingClass("Lxig;")
-    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
-    returnType("Z")
-    parameterTypes("J", "Z")
-    custom { !AccessFlags.STATIC.isSet(accessFlags) }
-}
+// Exact YouTube 21.39.525 ExperimentFlagUtil owner, verified from the
+// pinned stock DEX probe. Resolve by descriptor, not by a marker-method fingerprint.
+internal val BytecodePatchContext.experimentalFeatureFlagUtilClass by gettingFirstClassDefDeclaratively("Lxig;")
 
 internal val ClassDef.experimentalBooleanFeatureFlagMethodMatch by ClassDefComposing.composingFirstMethod {
     accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
@@ -401,7 +393,7 @@ internal fun ClassDef.getExperimentalStringFeatureFlagMethod() = firstMethodDecl
 }
 '@
 Write-Utf8NoBom $debugFingerprintsPath $debugFingerprintsText
-$debugOwnerBound = $debugFingerprintsText.Contains('definingClass("Lxig;")')
+$debugOwnerBound = $debugFingerprintsText.Contains('gettingFirstClassDefDeclaratively("Lxig;")')
 $debugHasBoolean = $debugFingerprintsText.Contains('parameterTypes("J", "Z")')
 $debugHasDouble = $debugFingerprintsText.Contains('parameterTypes("J", "D")')
 $debugHasLong = $debugFingerprintsText.Contains('parameterTypes("J", "J")')
@@ -423,21 +415,19 @@ $sharedDebugPath = Join-Path $PortRoot $relativeSharedDebug
 $sharedDebugText = [IO.File]::ReadAllText($sharedDebugPath)
 
 # The stock 21.39.525 DEX probe uniquely identifies the actual instance
-# ExperimentFlagUtil class as Lxig;. The upstream "marker method" accessor
-# cannot resolve this instance-only class layout, so bind the official patch
-# directly to the verified class descriptor rather than walking through a
-# nullable static marker method.
+# Resolve the verified ExperimentFlagUtil owner directly through the patcher 22.0.0
+# class-definition API. This avoids depending on the old marker-method fingerprint.
 $oldOwnerReference = 'experimentalFeatureFlagUtilMethod.immutableClassDef'
 $ownerReferenceCount = ([regex]::Matches($sharedDebugText,[regex]::Escape($oldOwnerReference))).Count
 if ($ownerReferenceCount -ne 4) {
     throw "Enable debugging owner reference count changed: expected 4, found $ownerReferenceCount."
 }
-$sharedDebugText = $sharedDebugText.Replace($oldOwnerReference,'classDef("Lxig;")')
+$sharedDebugText = $sharedDebugText.Replace($oldOwnerReference,'experimentalFeatureFlagUtilClass')
 if ($sharedDebugText.Contains($oldOwnerReference) -or
-    ([regex]::Matches($sharedDebugText,'classDef\("Lxig;"\)')).Count -ne 4) {
-    throw 'Enable debugging direct Lxig class binding verification failed.'
+    ([regex]::Matches($sharedDebugText,'experimentalFeatureFlagUtilClass')).Count -ne 4) {
+    throw 'Enable debugging direct Lxig class lookup verification failed.'
 }
-Add-Report 'ENABLE_DEBUGGING_OWNER_BINDING=DIRECT_CLASSDEF_Lxig'
+Add-Report 'ENABLE_DEBUGGING_OWNER_BINDING=GETTING_FIRST_CLASSDEF_Lxig'
 Add-Report 'ENABLE_DEBUGGING_OWNER_REFERENCE_REPLACEMENTS=4'
 
 $staticFourWordCall = 'invoke-static { p0, p1, p2, p3 }, $helperMethod'
