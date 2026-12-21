@@ -195,6 +195,7 @@ try {
         'patches/src/main/kotlin/app/revanced/patches/youtube/misc/debugging/EnableDebuggingPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt',
         'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt',
+        'extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/EnableDebuggingPatch.java',
         'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java',
         'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
     )
