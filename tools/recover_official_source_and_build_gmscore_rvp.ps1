@@ -912,12 +912,93 @@ Add-Report "GMSCORE_URI_BUILDER_HOOK=$relativeSpoofPatch"
 Add-Report "GMSCORE_URI_BUILDER_HOOK_SHA256=$(Get-Hash $spoofPatchPath)"
 Add-Report 'GMSCORE_URI_BUILDER_HOOK_SOURCE_VERIFIED=True'
 
+# Trace entry into the official streamingData replacement helper and confirm
+# the protobuf field assignment itself completed. These markers intentionally
+# contain no video identifier or response data.
+$oldStreamingDataHelperEntry = @'
+                            invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->isSpoofingEnabled()Z
+                            move-result v0
+'@
+$newStreamingDataHelperEntry = @'
+                            invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->logStreamingDataHook()V
+                            invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->isSpoofingEnabled()Z
+                            move-result v0
+'@
+if (-not $spoofPatchText.Contains('logStreamingDataHook()V')) {
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldStreamingDataHelperEntry $newStreamingDataHelperEntry 'StreamingData helper-entry runtime marker'
+}
+$oldStreamingDataFieldStore = '                            iput-object v6, p0, $setStreamingDataField'
+$newStreamingDataFieldStore = @'
+                            iput-object v6, p0, $setStreamingDataField
+                            invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->logStreamingDataApplied()V
+'@
+if (-not $spoofPatchText.Contains('logStreamingDataApplied()V')) {
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldStreamingDataFieldStore $newStreamingDataFieldStore 'StreamingData protobuf field-assignment runtime marker'
+}
+if (-not $spoofPatchText.Contains('logStreamingDataHook()V') -or
+    -not $spoofPatchText.Contains('logStreamingDataApplied()V') -or
+    $spoofPatchText.IndexOf('logStreamingDataHook()V') -ge $spoofPatchText.IndexOf('getStreamingData(Ljava/lang/String;)[B') -or
+    $spoofPatchText.IndexOf('logStreamingDataApplied()V') -le $spoofPatchText.IndexOf('iput-object v6, p0, $setStreamingDataField')) {
+    throw 'StreamingData helper runtime trace source verification failed.'
+}
+Write-Utf8NoBom $spoofPatchPath $spoofPatchText
+Add-Report 'PLAYBACK_DIAGNOSTICS_STREAMING_DATA_HELPER_ENTRY_AND_FIELD_STORE_SOURCE_VERIFIED=True'
+Add-Report "PLAYBACK_DIAGNOSTICS_STREAMING_DATA_HELPER_PATCH_SHA256=$(Get-Hash $spoofPatchPath)"
+
 # Add opt-in PlaybackDiag telemetry to the official Spoof extension. All events
 # are gated by ReVanced DEBUG and contain no request URL, video ID, cookie,
 # Authorization value, Visitor value, signature or media URL.
 $relativeSpoofExtension = 'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java'
 $spoofExtensionPath = Join-Path $PortRoot $relativeSpoofExtension
 $spoofExtensionText = [IO.File]::ReadAllText($spoofExtensionPath)
+
+$oldRemoveVideoPlaybackPostBody = @'
+    public static byte[] removeVideoPlaybackPostBody(Uri uri, int method, byte[] postData) {
+        if (SPOOF_STREAMING_DATA) {
+            try {
+                final int methodPost = 2;
+                if (method == methodPost) {
+                    String path = uri.getPath();
+                    if (path != null && path.contains("videoplayback")) {
+                        return null;
+                    }
+                }
+            } catch (Exception ex) {
+                Logger.printException(() -> "removeVideoPlaybackPostBody failure", ex);
+            }
+        }
+
+        return postData;
+    }
+'@
+$newRemoveVideoPlaybackPostBody = @'
+    public static byte[] removeVideoPlaybackPostBody(Uri uri, int method, byte[] postData) {
+        if (SPOOF_STREAMING_DATA) {
+            try {
+                final int methodPost = 2;
+                String path = uri.getPath();
+                if (path != null && path.contains("videoplayback")) {
+                    final int bodyBytes = postData == null ? 0 : postData.length;
+                    Logger.printDebug(() -> "PlaybackDiag event=media_datasource_request"
+                            + " method_post=" + (method == methodPost)
+                            + " post_body_present=" + (postData != null)
+                            + " post_body_bytes=" + bodyBytes);
+                    if (method == methodPost) {
+                        Logger.printDebug(() -> "PlaybackDiag event=videoplayback_post_body_removed bytes=" + bodyBytes);
+                        return null;
+                    }
+                }
+            } catch (Exception ex) {
+                Logger.printException(() -> "removeVideoPlaybackPostBody failure", ex);
+            }
+        }
+
+        return postData;
+    }
+'@
+if (-not $spoofExtensionText.Contains('PlaybackDiag event=media_datasource_request')) {
+    $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldRemoveVideoPlaybackPostBody $newRemoveVideoPlaybackPostBody 'Playback diagnostics media datasource request'
+}
 
 $oldFetchStreamsStart = @'
     public static void fetchStreams(String url, Map<String, String> requestHeaders) {
@@ -927,6 +1008,18 @@ $oldFetchStreamsStart = @'
                 String path = uri.getPath();
 '@
 $newFetchStreamsStart = @'
+    public static void logStreamingDataHook() {
+        if (SPOOF_STREAMING_DATA) {
+            Logger.printDebug(() -> "PlaybackDiag event=streaming_data_helper_entered");
+        }
+    }
+
+    public static void logStreamingDataApplied() {
+        if (SPOOF_STREAMING_DATA) {
+            Logger.printDebug(() -> "PlaybackDiag event=streaming_data_field_assigned");
+        }
+    }
+
     public static void fetchStreams(String url, Map<String, String> requestHeaders) {
         if (SPOOF_STREAMING_DATA) {
             try {
@@ -997,8 +1090,10 @@ $spoofExtensionText = $spoofExtensionText.Replace(
     'Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=no_cached_response");'
 )
 if ($spoofExtensionText -notmatch 'PlaybackDiag event=fetchStreams_hook_invoked' -or
-    $spoofExtensionText -notmatch 'PlaybackDiag event=stream_cache_lookup' -or
-    $spoofExtensionText -notmatch 'PlaybackDiag event=stream_replacement result=applied' -or
+    $spoofExtensionText -notmatch 'PlaybackDiag event=media_datasource_request' -or
+    $spoofExtensionText -notmatch 'PlaybackDiag event=videoplayback_post_body_removed' -or
+    $spoofExtensionText -notmatch 'public static void logStreamingDataHook\(\)' -or
+    $spoofExtensionText -notmatch 'public static void logStreamingDataApplied\(\)' -or
     $spoofExtensionText -match 'Ignoring request with no id: " \+ url') {
     throw 'Playback diagnostics Spoof extension source verification failed.'
 }
