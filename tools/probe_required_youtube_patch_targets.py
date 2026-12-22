@@ -73,11 +73,11 @@ class Method:
                 # strings. JSON does not, so normalize that escape before
                 # decoding; otherwise the Video ads TriggerBundle anchor is
                 # silently missed even though it is present in the DEX.
-                raw = '"' + match.group(1).replace("\\\\'", "'") + '"'
+                raw = '"' + match.group(1).replace("\\'", "'") + '"'
                 try:
                     values.add(json.loads(raw))
                 except Exception:
-                    values.add(match.group(1).replace("\\\\'", "'"))
+                    values.add(match.group(1).replace("\\'", "'"))
         return values
 
     @property
