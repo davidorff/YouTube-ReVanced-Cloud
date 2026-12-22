@@ -260,11 +260,15 @@ jobs:
             throw "Current-build source baseline SHA-256 mismatch: $archiveHash. No Gradle build was started."
           }
 
-          # Verify all five source overlay files before preparing the pinned source worktree.
+          # Verify all target-specific source overlay files before preparing the pinned source worktree.
           $overlayFiles = @(
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//swipecontrols//VerticalVideoSwipeController.java"
-              GitBlobSha1 = "7d63fff3df1a8d48be343b688485db3f273609fb"
+              GitBlobSha1 = "fe1db721be1f2f732e29ad4f69d5861a5e41054d"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//misc//playercontrols//PlayerControlsPatch.kt"
+              GitBlobSha1 = "f0bd726b4a69c21d3d6e0b45a10dd17982bb64a0"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//interaction//verticalswipe//VerticalVideoSwipePatch.kt"
