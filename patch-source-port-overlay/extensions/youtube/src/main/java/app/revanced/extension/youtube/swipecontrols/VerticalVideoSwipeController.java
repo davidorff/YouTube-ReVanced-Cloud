@@ -533,7 +533,9 @@ public final class VerticalVideoSwipeController {
      */
     private static View findScrollablePanelAtPoint(
             View current, View pageRoot, View playerRoot, float rawX, float rawY) {
-        if (!isUsableView(current) || !isPointInsideView(current, rawX, rawY)) {
+        // The player subtree is not a side panel. Do not let internal overlay or
+        // scrolling views inside it disable full-screen video navigation.
+        if (current == playerRoot || !isUsableView(current) || !isPointInsideView(current, rawX, rawY)) {
             return null;
         }
 

@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299975'
+$MinimumInstalledVersionCode = '1561299976'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -259,8 +259,8 @@ foreach ($playerPatchName in $playerPatchCandidates) {
     } else {
         Add-Report "PLAYER_PATCH_PROBE=BLOCKED NAME=$playerPatchName EXIT=$probeExit"
         $detail = @($probeOutput | ForEach-Object { [string]$_ } | Where-Object {
-            $_ -match 'failed|incompatible|fingerprint|Required value|not found|Exception|ERROR'
-        } | Select-Object -Last 8)
+            $_ -match 'failed|incompatible|fingerprint|Required value|not found|Exception|ERROR| at |Caused by'
+        } | Select-Object -Last 40)
         foreach ($detailLine in $detail) { Add-Report "PLAYER_PATCH_PROBE_DETAIL=$detailLine" }
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
@@ -511,7 +511,7 @@ if ($verticalControllerFiles.Count -ne 1) {
     throw "Expected exactly one VerticalVideoSwipeController DEX class; found $($verticalControllerFiles.Count)."
 }
 $verticalControllerText = [IO.File]::ReadAllText($verticalControllerFiles[0].FullName)
-foreach ($marker in @('setTranslationY','scheduleNavigationSettle','invokeStockNavigationCallbacks','findScrollablePanelAtPoint','isVerticalScrollableContainer','isPointInsideView','iL','iM')) {
+foreach ($marker in @('setTranslationY','scheduleNavigationSettle','invokeStockNavigationCallbacks','findScrollablePanelAtPoint(Landroid/view/View;Landroid/view/View;Landroid/view/View;FF)Landroid/view/View;','isVerticalScrollableContainer(Landroid/view/View;)Z','isPointInsideView(Landroid/view/View;FF)Z','iL','iM')) {
     if (-not $verticalControllerText.Contains($marker)) {
         throw "Final vertical swipe controller is missing required animation/navigation marker: $marker"
     }
@@ -531,6 +531,7 @@ if ($nativePlayerSmaliFiles.Count -gt 0 -and
 if (-not $updateSmaliText.Contains('->blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;')) {
     throw 'Final DEX is missing the final Chromium get_watch URL rewrite call.'
 }
+Add-Report 'FINAL_DEX_PANEL_SCROLL_HELPERS=VERIFIED'
 Add-Report 'FINAL_DEX_GET_WATCH_FINAL_URL_HOOK=VERIFIED'
 Add-Report 'FINAL_DEX_OFFICIAL_SPOOF_URI_BUILDER_HOOK=VERIFIED'
 Add-Report 'FINAL_DEX_NATIVE_PLAYER_PREFETCH_HOOK=ABSENT'

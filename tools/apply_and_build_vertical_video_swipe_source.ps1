@@ -34,6 +34,7 @@ $RelativeSharedSpoofPatch = 'patches/src/main/kotlin/app/revanced/patches/shared
 $RelativeYoutubeSpoof = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/spoof/SpoofVideoStreamsPatch.kt'
 $RelativeSwipeControls = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/swipecontrols/SwipeControlsPatch.kt'
 $RelativeSwipeHostActivity = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/SwipeControlsHostActivity.kt'
+$RelativePlayerControlsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/playercontrols/PlayerControlsPatch.kt'
 $RelativeReport = 'VERTICAL-VIDEO-SWIPE-SOURCE-BUILD.md'
 
 foreach ($required in @($PortRoot, $WorkRoot, $JdkRoot, $AndroidSdkRoot, $DownloadsRoot)) {
@@ -139,7 +140,7 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
         $sourceHash = Get-Hash $source
         $destinationHash = Get-Hash $destination
         if ($sourceHash -ne $destinationHash) {
-            if ($DestinationRelative -notin @($RelativeController, $RelativePatch)) {
+            if ($DestinationRelative -notin @($RelativeController, $RelativePatch, $RelativePlayerControlsPatch)) {
                 throw "Refusing to overwrite a differing existing source file: $destination"
             }
             Copy-Item -LiteralPath $source -Destination $destination -Force
@@ -238,7 +239,8 @@ try {
         'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableSlideToSeekPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/HideSeekbarPatch.kt',
-        'patches/src/main/kotlin/app/revanced/patches/youtube/misc/audiofocus/PauseOnAudioInterruptPatch.kt'
+        'patches/src/main/kotlin/app/revanced/patches/youtube/misc/audiofocus/PauseOnAudioInterruptPatch.kt',
+        $RelativePlayerControlsPatch
     )
     $statusPaths = @()
     foreach ($entry in $statusLines) {
@@ -307,6 +309,7 @@ try {
 
     # Copy only the two new, target-specific source files. No existing official source file is replaced.
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java' $RelativeController
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/playercontrols/PlayerControlsPatch.kt' $RelativePlayerControlsPatch
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt' $RelativePatch
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckFingerprint.kt' $RelativeGmsComplianceFingerprint
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckPatch.kt' $RelativeGmsCompliancePatch
