@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299971'
+$MinimumInstalledVersionCode = '1561299972'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -391,6 +391,7 @@ foreach ($marker in @(
     'GmsCoreSupport;->checkGmsCore(Landroid/app/Activity;)V',
     'blockInitPlaybackRequest(Ljava/lang/String;)Ljava/lang/String;',
     'blockGetWatchRequest(Landroid/net/Uri;)Landroid/net/Uri;',
+    'blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;',
     'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V'
 )) {
     if (-not $updateSmaliText.Contains($marker)) {
@@ -420,6 +421,10 @@ if ($nativePlayerSmaliFiles.Count -gt 0 -and
     [IO.File]::ReadAllText($nativePlayerSmaliFiles[0].FullName).Contains('SpoofVideoStreamsPatch;->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V')) {
     throw 'A custom native Player Spoof prefetch callsite is present in the final update.'
 }
+if (-not $updateSmaliText.Contains('->blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;')) {
+    throw 'Final DEX is missing the final Chromium get_watch URL rewrite call.'
+}
+Add-Report 'FINAL_DEX_GET_WATCH_FINAL_URL_HOOK=VERIFIED'
 Add-Report 'FINAL_DEX_OFFICIAL_SPOOF_URI_BUILDER_HOOK=VERIFIED'
 Add-Report 'FINAL_DEX_NATIVE_PLAYER_PREFETCH_HOOK=ABSENT'
 
@@ -470,6 +475,7 @@ foreach ($marker in @(
     'PlaybackDiag event=videoplayback_post_body_removed',
     'PlaybackDiag event=playback_start_flag_forced_off',
     'PlaybackDiag event=initplayback_blocked_for_get_watch_fallback',
+    'PlaybackDiag event=get_watch_blocked_at_final_url',
     'Spoof stream get_watch route: intercepted for Player fallback',
     'PlaybackDiag event=stream_cache_registration_wait result=',
     'PlaybackDiag event=stream_cache_miss unauthenticated_retry=skipped'
