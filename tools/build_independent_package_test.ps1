@@ -400,7 +400,7 @@ foreach ($marker in @(
     'blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;',
     'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V',
     'DisableAutoCaptionsPatch;->disableAutoCaptions()Z',
-    'DisableAutoCaptionsPatch;->setCaptionsButtonStatus(Z)V'
+    'DisableAutoCaptionsPatch;->setCaptionsButtonStatus(Z)V',
     'VideoAdsPatch;->shouldShowAds()Z',
     'VideoAdsPatch;->hideShortsAds(Ljava/lang/String;)Ljava/lang/String;',
     'AdsFilter;->closeFullscreenAd(Ljava/lang/Object;[B)V',
@@ -607,12 +607,6 @@ Add-Report "LOG=$log"
 [IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
 [IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
-)).Count
-if ($adsFilterClassCount -ne 1) {
-    throw "Expected exactly one final AdsFilter DEX class; found $adsFilterClassCount."
-}
-Add-Report 'FINAL_ADS_FILTER_CLASS=VERIFIED'
-Add-Report 'FINAL_GENERAL_AND_VIDEO_ADS_DEX=VERIFIED'
 $debugHelperNames = @(
     'patch_getBooleanFeatureFlag',
     'patch_getDoubleFeatureFlag',
