@@ -811,7 +811,7 @@ function Add-TargetPatchVersion([string]$RelativePath) {
         Add-Report "PLAYER_PATCH_HAS_NO_EXPLICIT_COMPATIBILITY_GATE=$RelativePath"
         return
     }
-    $versionAnchors = [regex]::Matches($sourceText, '(?m)^([ \t]*)"20\.40\.45",?[ \t]*$')
+    $versionAnchors = [regex]::Matches($sourceText, '(?m)^([ \t]*)"20\.40\.45",?[ \t]*\r?$')
     if ($versionAnchors.Count -ne 1) {
         throw "Cannot safely extend the target compatibility list in $RelativePath; 20.40.45 anchors=$($versionAnchors.Count)."
     }
@@ -839,6 +839,7 @@ $playerPatchSourcePaths = @(
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/autoplaypreview/HideAutoplayPreviewPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/infocards/HideInfoCardsPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/buttons/action/HideVideoActionsButtonsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/time/HideTimestampPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/fullscreenambientmode/DisableFullscreenAmbientModePatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/endscreencards/HideEndScreenCardsPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/endscreensuggestedvideo/HideEndScreenSuggestedVideoPatch.kt',
