@@ -58,11 +58,15 @@ class Method:
         for line in self.lines:
             match = CONST_STRING_RE.match(line)
             if match:
-                raw = '"' + match.group(1) + '"'
+                # Smali permits escaped single quotes inside double-quoted
+                # strings. JSON does not, so normalize that escape before
+                # decoding; otherwise the Video ads TriggerBundle anchor is
+                # silently missed even though it is present in the DEX.
+                raw = '"' + match.group(1).replace("\\\\'", "'") + '"'
                 try:
                     values.add(json.loads(raw))
                 except Exception:
-                    values.add(match.group(1))
+                    values.add(match.group(1).replace("\\\\'", "'"))
         return values
 
     @property
@@ -281,9 +285,17 @@ def main() -> int:
     status = {}
     for key, description in required.items():
         rows = candidates[key]
+        upstream_first_match = key == "auto_captions_start_video_informer"
         status[key] = {
             "count": len(rows),
-            "pass": len(rows) == 1,
+            "pass": (len(rows) >= 1) if upstream_first_match else (len(rows) == 1),
+            "selection": "first matching method, matching upstream getFirstMethodDeclaratively behavior" if upstream_first_match else "exactly one candidate",
+            "selected_match": ({
+                "owner": rows[0].owner,
+                "name": rows[0].name,
+                "descriptor": rows[0].descriptor,
+                "path": rows[0].path,
+            } if upstream_first_match and rows else None),
             "fingerprint": description,
             "matches": [
                 {
