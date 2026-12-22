@@ -926,7 +926,6 @@ if (-not $spoofPatchText.Contains('blockGetWatchRequestAtFinalUrl(Ljava/lang/Str
     -not $spoofPatchText.Contains('fetchStreams(Ljava/lang/String;Ljava/util/Map;)V')) {
     throw 'Final Chromium URL get_watch fallback hook did not pass source verification.'
 }
-'@
 $oldPlayerUriInjection = @'
         buildPlayerRequestURIMethodMatch.method.apply {
             val invokeToStringIndex = buildPlayerRequestURIMethodMatch[0]
@@ -1057,9 +1056,8 @@ if (-not $spoofExtensionText.Contains('PlaybackDiag event=initplayback_blocked_f
     $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldInitPlaybackRewrite $newInitPlaybackFallback 'Restore initplayback-to-get_watch fallback trigger'
 }
 $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText 'Logger.printDebug(() -> "Blocking ''get_watch'' by returning internet connection check uri");' 'Logger.printInfo(() -> "Spoof stream get_watch route: intercepted for Player fallback");' 'Mark get_watch Player fallback handoff'
-if (-not $spoofExtensionText.Contains('PlaybackDiag event=get_watch_blocked_at_final_url') -or
-    -not $spoofPatchText.Contains('blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;')) {
-    throw 'Final Chromium get_watch fallback source verification failed.'
+if (-not $spoofPatchText.Contains('blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;')) {
+    throw 'Final Chromium get_watch fallback callsite source verification failed.'
 }
 if (-not $spoofExtensionText.Contains('PlaybackDiag event=initplayback_blocked_for_get_watch_fallback') -or
     -not $spoofExtensionText.Contains('return INTERNET_CONNECTION_CHECK_URI_STRING;') -or
@@ -1291,6 +1289,7 @@ $spoofExtensionText = $spoofExtensionText.Replace(
     'Logger.printDebug(() -> "PlaybackDiag event=stream_replacement result=no_cached_response");'
 )
 if ($spoofExtensionText -notmatch 'PlaybackDiag event=fetchStreams_hook_invoked' -or
+    $spoofExtensionText -notmatch 'PlaybackDiag event=get_watch_blocked_at_final_url' -or
     $spoofExtensionText -notmatch 'PlaybackDiag event=media_datasource_request' -or
     $spoofExtensionText -notmatch 'PlaybackDiag event=videoplayback_post_body_removed' -or
     $spoofExtensionText -notmatch 'public static void logStreamingDataHook\(\)' -or
