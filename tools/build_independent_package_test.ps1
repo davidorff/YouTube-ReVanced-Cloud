@@ -402,7 +402,7 @@ foreach ($marker in @(
     'DisableAutoCaptionsPatch;->disableAutoCaptions()Z',
     'DisableAutoCaptionsPatch;->setCaptionsButtonStatus(Z)V',
     'VideoAdsPatch;->shouldShowAds()Z',
-    'VideoAdsPatch;->hideShortsAds(Ljava/lang/String;)Ljava/lang/String;',
+
     'AdsFilter;->closeFullscreenAd(Ljava/lang/Object;[B)V',
     'AdsFilter;->hideGetPremiumView()Z',
     'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
@@ -414,6 +414,9 @@ foreach ($marker in @(
     }
     Add-Report "FINAL_DEX_HOOK_VERIFIED=$marker"
 }
+# The Shorts feed OS-name rewrite is not yet ported to the 21.39.525
+# ClientContext request pipeline. Keep main video-ad gating and AdsFilter hooks mandatory.
+Add-Report 'FINAL_DEX_SHORTS_REQUEST_OS_NAME_HOOK=NOT_INCLUDED_PENDING_21_39_525_CLIENT_CONTEXT_ADAPTER'
 $verticalControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'VerticalVideoSwipeController.smali' })
 if ($verticalControllerFiles.Count -ne 1) {
     throw "Expected exactly one VerticalVideoSwipeController DEX class; found $($verticalControllerFiles.Count)."
@@ -541,7 +544,7 @@ foreach ($key in $requiredAdPreferenceKeys) {
 }
 foreach ($marker in @(
     'VideoAdsPatch;->shouldShowAds()Z',
-    'VideoAdsPatch;->hideShortsAds(Ljava/lang/String;)Ljava/lang/String;',
+
     'AdsFilter;->closeFullscreenAd(Ljava/lang/Object;[B)V',
     'AdsFilter;->hideGetPremiumView()Z',
     'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
