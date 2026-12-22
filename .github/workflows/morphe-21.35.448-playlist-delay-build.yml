@@ -232,41 +232,59 @@ jobs:
           Get-Content -LiteralPath $report
           "MORPHE_RESOURCE_DIAGNOSTICS=$report" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Normalize legacy Morphe style attribute names for AAPT2
+      - name: Normalize Morphe custom attribute declarations and style entries
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $values = Join-Path $env:MORPHE_DECODED_APK "res\values"
           $attrsPath = Join-Path $values "attrs.xml"
           $stylesPath = Join-Path $values "styles.xml"
-          if (!(Test-Path -LiteralPath $attrsPath -PathType Leaf)) { throw "Morphe attrs.xml is missing." }
-          if (!(Test-Path -LiteralPath $stylesPath -PathType Leaf)) { throw "Morphe styles.xml is missing." }
+          $publicPath = Join-Path $values "public.xml"
+          foreach ($required in @($attrsPath,$stylesPath,$publicPath)) {
+            if (!(Test-Path -LiteralPath $required -PathType Leaf)) { throw "Required resource file is missing: $required" }
+          }
 
           $attrs = [IO.File]::ReadAllText($attrsPath)
+          $styles = [IO.File]::ReadAllText($stylesPath)
+          $public = [IO.File]::ReadAllText($publicPath)
+
           foreach ($name in @("morphe_header","morphe_header_custom")) {
-            if ($attrs -notmatch ('<item\s+type="attr"\s+name="' + [regex]::Escape($name) + '"')) {
-              throw "Expected existing attr declaration is missing: $name"
+            $idPattern = '<public\s+type="attr"\s+name="' + [regex]::Escape($name) + '"\s+id="(0x[0-9a-fA-F]+)"\s*/>'
+            $idMatch = [regex]::Match($public,$idPattern)
+            if (!$idMatch.Success) { throw "Existing public attr ID is missing: $name" }
+            Write-Host "PRESERVED_PUBLIC_ATTR_ID=$name ID=$($idMatch.Groups[1].Value)"
+
+            $legacyDeclaration = '<item\s+type="attr"\s+name="' + [regex]::Escape($name) + '"\s*/>'
+            $declarationCount = [regex]::Matches($attrs,$legacyDeclaration).Count
+            if ($declarationCount -gt 0) {
+              $attrs = [regex]::Replace($attrs,$legacyDeclaration,('<attr name="' + $name + '" format="reference" />'))
+            } elseif ($attrs -notmatch ('<attr\s+name="' + [regex]::Escape($name) + '"')) {
+              $attrs = $attrs.Replace("</resources>",('    <attr name="' + $name + '" format="reference" />' + [Environment]::NewLine + "</resources>"))
+            }
+
+            $oldStyle = 'name="' + $name + '"'
+            $newStyle = 'type="attr" name="' + $name + '"'
+            $existingTyped = 'type="attr" ' + $oldStyle
+            if ($styles.Contains($existingTyped)) {
+              Write-Host "STYLE_ATTR_ALREADY_TYPED=$name"
+            } else {
+              $count = [regex]::Matches($styles,[regex]::Escape($oldStyle)).Count
+              if ($count -eq 0) { throw "Style entry is missing for attr: $name" }
+              $styles = $styles.Replace($oldStyle,$newStyle)
+              Write-Host "STYLE_ATTR_TYPED=$name COUNT=$count"
+            }
+
+            if ($attrs -notmatch ('<attr\s+name="' + [regex]::Escape($name) + '"\s+format="reference"\s*/>')) {
+              throw "Standard attr declaration was not produced for $name"
+            }
+            if ($styles -notmatch ('<item\s+type="attr"\s+name="' + [regex]::Escape($name) + '"')) {
+              throw "Explicit style attr type was not produced for $name"
             }
           }
 
-          $styles = [IO.File]::ReadAllText($stylesPath)
-          $total = 0
-          foreach ($name in @("morphe_header","morphe_header_custom")) {
-            $old = 'name="@attr/' + $name + '"'
-            $new = 'name="' + $name + '"'
-            $count = [regex]::Matches($styles,[regex]::Escape($old)).Count
-            if ($count -eq 0) { throw "Expected legacy style reference was not found: $old" }
-            $styles = $styles.Replace($old,$new)
-            $remaining = [regex]::Matches($styles,[regex]::Escape($old)).Count
-            if ($remaining -ne 0) { throw "Could not normalize all style references for $name" }
-            Write-Host "NORMALIZED_STYLE_ATTRIBUTE=$name COUNT=$count"
-            $total += $count
-          }
+          [IO.File]::WriteAllText($attrsPath,$attrs,[Text.UTF8Encoding]::new($false))
           [IO.File]::WriteAllText($stylesPath,$styles,[Text.UTF8Encoding]::new($false))
-          if ($styles -match 'name="@attr/morphe_header(_custom)?"') {
-            throw "Legacy @attr style references remain in styles.xml."
-          }
-          Write-Host "MORPHE_STYLE_ATTRIBUTE_NORMALIZATION=PASS TOTAL=$total"
+          Write-Host "MORPHE_CUSTOM_ATTR_NORMALIZATION=PASS"
 
       - name: Rebuild patched APK with Apktool
         shell: pwsh
