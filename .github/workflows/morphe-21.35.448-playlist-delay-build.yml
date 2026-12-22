@@ -262,16 +262,20 @@ jobs:
               $attrs = $attrs.Replace("</resources>",('    <attr name="' + $name + '" format="reference" />' + [Environment]::NewLine + "</resources>"))
             }
 
-            $oldStyle = 'name="' + $name + '"'
             $newStyle = 'type="attr" name="' + $name + '"'
-            $existingTyped = 'type="attr" ' + $oldStyle
-            if ($styles.Contains($existingTyped)) {
+            $typedPattern = 'type="attr"\s+name="' + [regex]::Escape($name) + '"'
+            if ([regex]::IsMatch($styles,$typedPattern)) {
               Write-Host "STYLE_ATTR_ALREADY_TYPED=$name"
             } else {
-              $count = [regex]::Matches($styles,[regex]::Escape($oldStyle)).Count
+              $legacyStyle = 'name="@attr/' + $name + '"'
+              $untypedStyle = 'name="' + $name + '"'
+              $legacyCount = [regex]::Matches($styles,[regex]::Escape($legacyStyle)).Count
+              $untypedCount = [regex]::Matches($styles,[regex]::Escape($untypedStyle)).Count
+              $count = $legacyCount + $untypedCount
               if ($count -eq 0) { throw "Style entry is missing for attr: $name" }
-              $styles = $styles.Replace($oldStyle,$newStyle)
-              Write-Host "STYLE_ATTR_TYPED=$name COUNT=$count"
+              $styles = $styles.Replace($legacyStyle,$newStyle)
+              $styles = $styles.Replace($untypedStyle,$newStyle)
+              Write-Host "STYLE_ATTR_TYPED=$name LEGACY=$legacyCount UNTYPED=$untypedCount"
             }
 
             if ($attrs -notmatch ('<attr\s+name="' + [regex]::Escape($name) + '"\s+format="reference"\s*/>')) {
