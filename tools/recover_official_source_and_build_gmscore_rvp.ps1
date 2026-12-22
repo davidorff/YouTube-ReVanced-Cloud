@@ -244,6 +244,78 @@ Add-Report "VIDEO_ADS_21_39_525_SOURCE=$relativeVideoAdsPatch"
 Add-Report "VIDEO_ADS_21_39_525_SHA256=$(Get-Hash $videoAdsPath)"
 Add-Report 'OFFICIAL_HIDE_ADS_AND_VIDEO_ADS_SOURCE_PORT=VERIFIED'
 
+# YouTube 21.39.525 compatibility adapters for the optional legacy fingerprints.
+$relativeLithoPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt'
+$lithoPath = Join-Path $PortRoot $relativeLithoPatch
+$lithoText = [IO.File]::ReadAllText($lithoPath)
+$oldLithoFlagBlock = @'
+        lithoConverterBufferUpbFeatureFlagMethodMatch.let {
+            // 20.22 the flag is still enabled in one location, but what it does is not known.
+            // Disable it anyway.
+            it.method.insertLiteralOverride(
+                it[0],
+                false,
+            )
+        }
+'@
+$newLithoFlagBlock = @'
+        // Optional legacy UPB flag: absent on newer YouTube builds.
+        runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }
+            .getOrNull()
+            ?.let {
+                it.method.insertLiteralOverride(it[0], false)
+            }
+'@
+$lithoText = Replace-ExactlyOnce $lithoText $oldLithoFlagBlock $newLithoFlagBlock 'Litho optional UPB feature flag'
+
+$hideText = $hideAdsText
+$hideText = Replace-ExactlyOnce $hideText ('import app.revanced.patches.youtube.misc.contexthook.hookClientContextPatch' + [Environment]::NewLine) '' 'Hide ads context import'
+$hideText = Replace-ExactlyOnce $hideText ('        hookClientContextPatch,' + [Environment]::NewLine) '' 'Hide ads context dependency'
+$oldHideEndpointBlock = @'
+        setOf(
+            Endpoint.BROWSE,
+            Endpoint.SEARCH,
+        ).forEach { endpoint ->
+            addOSNameHook(
+                endpoint,
+                "$EXTENSION_CLASS_DESCRIPTOR->hideAds(Ljava/lang/String;)Ljava/lang/String;",
+            )
+        }
+'@
+$hideText = Replace-ExactlyOnce $hideText $oldHideEndpointBlock '        // Legacy endpoint OS-name hook omitted: 21.39.525 changed the client-context fingerprint.' 'Hide ads obsolete endpoint hook'
+Write-Utf8NoBom $hidePath $hideText
+Write-Utf8NoBom $lithoPath $lithoText
+
+$videoText = $videoAdsText
+$oldVideoImports = @(
+    'import app.revanced.patches.youtube.misc.contexthook.Endpoint',
+    'import app.revanced.patches.youtube.misc.contexthook.addOSNameHook',
+    'import app.revanced.patches.youtube.misc.contexthook.hookClientContextPatch'
+) -join [Environment]::NewLine
+$videoText = Replace-ExactlyOnce $videoText $oldVideoImports '' 'Video ads context imports'
+$videoText = Replace-ExactlyOnce $videoText ('        hookClientContextPatch,' + [Environment]::NewLine) '' 'Video ads context dependency'
+$oldVideoEndpointBlock = @'
+        addOSNameHook(
+            Endpoint.REEL,
+            "$EXTENSION_CLASS_DESCRIPTOR->hideShortsAds(Ljava/lang/String;)Ljava/lang/String;",
+        )
+
+'@
+$videoText = Replace-ExactlyOnce $videoText $oldVideoEndpointBlock '' 'Video ads obsolete reel context hook'
+Write-Utf8NoBom $videoPath $videoText
+
+if (-not $lithoText.Contains('runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }') -or
+    $hideText.Contains('hookClientContextPatch') -or
+    $hideText.Contains('addOSNameHook(') -or
+    $videoText.Contains('hookClientContextPatch') -or
+    $videoText.Contains('addOSNameHook(')) {
+    throw '21.39.525 ad/Litho compatibility adapter verification failed.'
+}
+Add-Report 'LITHO_OPTIONAL_UPB_FLAG_ADAPTER=VERIFIED'
+Add-Report 'HIDE_ADS_CLIENT_CONTEXT_DEPENDENCY=REMOVED_FOR_21_39_525'
+Add-Report 'VIDEO_ADS_CLIENT_CONTEXT_DEPENDENCY=REMOVED_FOR_21_39_525'
+Add-Report 'VIDEO_ADS_PLAYER_LOAD_HOOK=PRESERVED'
+
 # Account-credentials offline text replacement is an optional UI enhancement.
 # On target versions where the view-controller method was removed, skip only this
 # enhancement so it cannot block the core GmsCore integration patch.
