@@ -359,6 +359,32 @@ jobs:
           }
           $lines.Add("SHORTS_SEARCH_REPORTED_MATCHES=$shortHitCount")
 
+          $videoInfoPath = Join-Path $decoded 'smali_classes12\app\morphe\extension\youtube\patches\VideoInformation.smali'
+          $lines.Add("")
+          $lines.Add("## Shorts runtime predicate and state method bodies")
+          if (Test-Path -LiteralPath $videoInfoPath -PathType Leaf) {
+            $videoInfoLines = Get-Content -LiteralPath $videoInfoPath
+            for ($n = 0; $n -lt $videoInfoLines.Count; $n++) {
+              $line = $videoInfoLines[$n]
+              if ($line -match '^\s*\.field .*?(playerResponseVideoIdIsShort|videoIdIsShort|shortsPlayerVideo|regularPlayerVideo)') {
+                $lines.Add(("{0,6}: {1}" -f ($n + 1),$line))
+              }
+              if ($line -match '^\s*\.method .*?(isShortsPlayerInFront|isShorts|isVideoShort|isCurrentVideoShort|getVideoIdIsShort|setVideoIdIsShort|isShortsPlayer)') {
+                $lines.Add("")
+                $lines.Add("===== SHORTS METHOD BODY START =====")
+                $startLine = $n
+                $endLine = $n
+                while ($endLine -lt $videoInfoLines.Count -and $videoInfoLines[$endLine] -ne '.end method') { $endLine++ }
+                for ($k = $startLine; $k -le [Math]::Min($endLine,$videoInfoLines.Count - 1); $k++) {
+                  $lines.Add(("{0,6}: {1}" -f ($k + 1),$videoInfoLines[$k]))
+                }
+                $lines.Add("===== SHORTS METHOD BODY END =====")
+              }
+            }
+          } else {
+            $lines.Add("VideoInformation.smali is missing.")
+          }
+
           [IO.File]::WriteAllLines($report, $lines, [Text.UTF8Encoding]::new($false))
           Write-Host "APK_PACKAGE=$package"
           Write-Host "APK_VERSION_NAME=$versionName"
