@@ -511,7 +511,7 @@ if ($verticalControllerFiles.Count -ne 1) {
     throw "Expected exactly one VerticalVideoSwipeController DEX class; found $($verticalControllerFiles.Count)."
 }
 $verticalControllerText = [IO.File]::ReadAllText($verticalControllerFiles[0].FullName)
-foreach ($marker in @('setTranslationY','scheduleNavigationSettle','invokeStockNavigationCallbacks','iL','iM')) {
+foreach ($marker in @('setTranslationY','scheduleNavigationSettle','invokeStockNavigationCallbacks','findScrollablePanelAtPoint','isVerticalScrollableContainer','isPointInsideView','iL','iM')) {
     if (-not $verticalControllerText.Contains($marker)) {
         throw "Final vertical swipe controller is missing required animation/navigation marker: $marker"
     }
