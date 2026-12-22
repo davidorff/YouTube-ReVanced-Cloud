@@ -554,7 +554,12 @@ foreach ($marker in @(
     }
     Add-Report "FINAL_AD_DEX_HOOK_VERIFIED=$marker COUNT=$count"
 }
-$adsFilterClassCount = ([regex]::Matches($updateSmaliText, '(?m)^\\s*\\.class\\b[^\\r\\n]*\\sLapp/revanced/extension/youtube/patches/litho/AdsFilter;\\s*$debugHelperNames = @(
+$adsFilterClassCount = ([regex]::Matches($updateSmaliText, '(?m)^\s*\.class\s+[^\r\n]*\sLapp/revanced/extension/youtube/patches/litho/AdsFilter;\s*$')).Count
+if ($adsFilterClassCount -ne 1) {
+    throw "Expected exactly one final AdsFilter DEX class; found $adsFilterClassCount."
+}
+Add-Report 'FINAL_ADS_FILTER_CLASS=VERIFIED'
+$debugHelperNames = @(
     'patch_getBooleanFeatureFlag',
     'patch_getDoubleFeatureFlag',
     'patch_getLongFeatureFlag',

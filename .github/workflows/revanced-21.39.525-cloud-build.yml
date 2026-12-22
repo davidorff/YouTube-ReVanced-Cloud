@@ -175,7 +175,6 @@ jobs:
           compression-level: 0
           retention-days: 1
   build-and-verify:
-    if: github.ref_name != 'work/revanced-9974-autocaptions-runtime-baseline-20261222'
     # Standard GitHub-hosted Windows Server 2025 VM. No self-hosted runner or cache; verified outputs use a run artifact.
     runs-on: windows-2025
     timeout-minutes: 120
