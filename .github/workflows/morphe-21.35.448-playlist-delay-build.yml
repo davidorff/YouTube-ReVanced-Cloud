@@ -267,14 +267,14 @@ jobs:
             if ([regex]::IsMatch($styles,$typedPattern)) {
               Write-Host "STYLE_ATTR_ALREADY_TYPED=$name"
             } else {
-              $legacyStyle = 'name="@attr/' + $name + '"'
-              $untypedStyle = 'name="' + $name + '"'
-              $legacyCount = [regex]::Matches($styles,[regex]::Escape($legacyStyle)).Count
-              $untypedCount = [regex]::Matches($styles,[regex]::Escape($untypedStyle)).Count
+              $legacyPattern = '<item(\s+)name="@attr/' + [regex]::Escape($name) + '"'
+              $untypedPattern = '<item(\s+)name="' + [regex]::Escape($name) + '"'
+              $legacyCount = [regex]::Matches($styles,$legacyPattern).Count
+              $untypedCount = [regex]::Matches($styles,$untypedPattern).Count
               $count = $legacyCount + $untypedCount
               if ($count -eq 0) { throw "Style entry is missing for attr: $name" }
-              $styles = $styles.Replace($legacyStyle,$newStyle)
-              $styles = $styles.Replace($untypedStyle,$newStyle)
+              $styles = [regex]::Replace($styles,$legacyPattern,('<item$1' + $newStyle))
+              $styles = [regex]::Replace($styles,$untypedPattern,('<item$1' + $newStyle))
               Write-Host "STYLE_ATTR_TYPED=$name LEGACY=$legacyCount UNTYPED=$untypedCount"
             }
 
