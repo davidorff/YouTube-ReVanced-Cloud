@@ -369,7 +369,7 @@ jobs:
               if ($line -match '^\s*\.field .*?(playerResponseVideoIdIsShort|videoIdIsShort|shortsPlayerVideo|regularPlayerVideo)') {
                 $lines.Add(("{0,6}: {1}" -f ($n + 1),$line))
               }
-              if ($line -match '^\s*\.method .*?(isShortsPlayerInFront|isShorts|isVideoShort|isCurrentVideoShort|getVideoIdIsShort|setVideoIdIsShort|isShortsPlayer)') {
+              if ($line -match '^\s*\.method .*?(isShortsPlayerInFront|lastPlayerResponseIsShort|lastVideoIdIsShort|isShorts|isVideoShort|isCurrentVideoShort|getVideoIdIsShort|setVideoIdIsShort|isShortsPlayer)') {
                 $lines.Add("")
                 $lines.Add("===== SHORTS METHOD BODY START =====")
                 $startLine = $n
