@@ -883,6 +883,50 @@ if (-not $spoofPatchText.Contains('fieldReference?.type == "[B"') -or
 Add-Report 'GMSCORE_MEDIA_DATA_SOURCE_FIELDS_DERIVED_FROM_CONSTRUCTOR_ASSIGNMENTS=True'
 Add-Report "GMSCORE_MEDIA_DATA_SOURCE_HOOK_SHA256=$(Get-Hash $spoofPatchPath)"
 
+$oldRequestUrlInjection = @'
+        buildRequestMethodMatch.method.apply {
+            buildRequestMethod = this
+
+            val newRequestBuilderIndex = buildRequestMethodMatch[0]
+            buildRequestMethodURLRegister = getInstruction<FiveRegisterInstruction>(newRequestBuilderIndex).registerD
+            val freeRegister = findFreeRegister(newRequestBuilderIndex, buildRequestMethodURLRegister)
+
+            addInstructions(
+                newRequestBuilderIndex,
+                """
+                    move-object v$freeRegister, p1
+                    invoke-static { v$buildRequestMethodURLRegister, v$freeRegister }, $EXTENSION_CLASS_DESCRIPTOR->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V
+                """,
+            )
+        }
+'@
+$newRequestUrlInjection = @'
+        buildRequestMethodMatch.method.apply {
+            buildRequestMethod = this
+
+            val newRequestBuilderIndex = buildRequestMethodMatch[0]
+            buildRequestMethodURLRegister = getInstruction<FiveRegisterInstruction>(newRequestBuilderIndex).registerD
+            val freeRegister = findFreeRegister(newRequestBuilderIndex, buildRequestMethodURLRegister)
+
+            addInstructions(
+                newRequestBuilderIndex,
+                """
+                    invoke-static { v$buildRequestMethodURLRegister }, $EXTENSION_CLASS_DESCRIPTOR->blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;
+                    move-result-object v$buildRequestMethodURLRegister
+                    move-object v$freeRegister, p1
+                    invoke-static { v$buildRequestMethodURLRegister, v$freeRegister }, $EXTENSION_CLASS_DESCRIPTOR->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V
+                """,
+            )
+        }
+'@
+if (-not $spoofPatchText.Contains('blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;')) {
+    $spoofPatchText = Replace-ExactlyOnce $spoofPatchText $oldRequestUrlInjection $newRequestUrlInjection 'YouTube 21.39.525 final Chromium get_watch URL hook'
+}
+if (-not $spoofPatchText.Contains('blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;') -or
+    -not $spoofPatchText.Contains('fetchStreams(Ljava/lang/String;Ljava/util/Map;)V')) {
+    throw 'Final Chromium URL get_watch fallback hook did not pass source verification.'
+}
+'@
 $oldPlayerUriInjection = @'
         buildPlayerRequestURIMethodMatch.method.apply {
             val invokeToStringIndex = buildPlayerRequestURIMethodMatch[0]
@@ -1013,6 +1057,10 @@ if (-not $spoofExtensionText.Contains('PlaybackDiag event=initplayback_blocked_f
     $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText $oldInitPlaybackRewrite $newInitPlaybackFallback 'Restore initplayback-to-get_watch fallback trigger'
 }
 $spoofExtensionText = Replace-ExactlyOnce $spoofExtensionText 'Logger.printDebug(() -> "Blocking ''get_watch'' by returning internet connection check uri");' 'Logger.printInfo(() -> "Spoof stream get_watch route: intercepted for Player fallback");' 'Mark get_watch Player fallback handoff'
+if (-not $spoofExtensionText.Contains('PlaybackDiag event=get_watch_blocked_at_final_url') -or
+    -not $spoofPatchText.Contains('blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;')) {
+    throw 'Final Chromium get_watch fallback source verification failed.'
+}
 if (-not $spoofExtensionText.Contains('PlaybackDiag event=initplayback_blocked_for_get_watch_fallback') -or
     -not $spoofExtensionText.Contains('return INTERNET_CONNECTION_CHECK_URI_STRING;') -or
     -not $spoofExtensionText.Contains('Spoof stream get_watch route: intercepted for Player fallback')) {
@@ -1089,6 +1137,22 @@ $oldFetchStreamsStart = @'
                 String path = uri.getPath();
 '@
 $newFetchStreamsStart = @'
+    public static String blockGetWatchRequestAtFinalUrl(String originalUrlString) {
+        if (SPOOF_STREAMING_DATA) {
+            try {
+                Uri originalUri = Uri.parse(originalUrlString);
+                String path = originalUri.getPath();
+                if (path != null && path.contains("get_watch")) {
+                    Logger.printInfo(() -> "PlaybackDiag event=get_watch_blocked_at_final_url");
+                    return INTERNET_CONNECTION_CHECK_URI_STRING;
+                }
+            } catch (Exception ex) {
+                Logger.printException(() -> "blockGetWatchRequestAtFinalUrl failure", ex);
+            }
+        }
+        return originalUrlString;
+    }
+
     public static void logStreamingDataHook() {
         if (SPOOF_STREAMING_DATA) {
             Logger.printDebug(() -> "PlaybackDiag event=streaming_data_helper_entered");
