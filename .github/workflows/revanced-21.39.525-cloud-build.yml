@@ -170,6 +170,7 @@ jobs:
             required-patch-targets.json
             required-patch-targets.md
             ad-player-dex-summary.txt
+            ad-player-dex-inspection.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
