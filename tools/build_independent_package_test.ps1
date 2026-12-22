@@ -202,6 +202,8 @@ $patchArgs = @(
     '--exclusive',
     '-e','Vertical video swipe',
     '-e','Disable auto captions',
+    '-e','Hide ads',
+    '-e','Video ads',
     '-e','Swipe controls',
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
@@ -221,7 +223,7 @@ $build = Invoke-Captured 'BUILD INDEPENDENT PACKAGE APK' $javaPath $patchArgs
 if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
     throw "Independent-package patch build failed. See $log"
 }
-foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name')) {
+foreach ($patchName in @('Vertical video swipe','Disable auto captions','Hide ads','Video ads','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
     }
 Add-Report "OUTPUT_APK=$outApk"
@@ -315,6 +317,8 @@ $updateArgs = @(
     '--exclusive',
     '-e','Vertical video swipe',
     '-e','Disable auto captions',
+    '-e','Hide ads',
+    '-e','Video ads',
     '-e','Swipe controls',
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
@@ -336,7 +340,7 @@ $updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
     throw 'Could not build the same-package versionCode increment candidate.'
 }
-foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name','Change version code')) {
+foreach ($patchName in @('Vertical video swipe','Disable auto captions','Hide ads','Video ads','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
     }
@@ -397,6 +401,13 @@ foreach ($marker in @(
     'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V',
     'DisableAutoCaptionsPatch;->disableAutoCaptions()Z',
     'DisableAutoCaptionsPatch;->setCaptionsButtonStatus(Z)V'
+    'VideoAdsPatch;->shouldShowAds()Z',
+    'VideoAdsPatch;->hideShortsAds(Ljava/lang/String;)Ljava/lang/String;',
+    'AdsFilter;->closeFullscreenAd(Ljava/lang/Object;[B)V',
+    'AdsFilter;->hideGetPremiumView()Z',
+    'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
+    'AdsFilter;->hideAdAttributionView(Landroid/view/View;)V',
+    'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z'
 )) {
     if (-not $updateSmaliText.Contains($marker)) {
         throw "Final update DEX is missing a required official Spoof/GmsCore/vertical-swipe hook: $marker"
@@ -508,6 +519,95 @@ if (-not $debuggingResourceText.Contains('revanced_disable_auto_captions') -and 
 Add-Report "FINAL_DEX_AUTO_CAPTIONS_DISABLE_CALLS=$autoCaptionsDisableCallCount"
 Add-Report "FINAL_DEX_AUTO_CAPTIONS_BUTTON_STATUS_CALLS=$autoCaptionsButtonStatusCallCount"
 Add-Report 'FINAL_AUTO_CAPTIONS_PREFERENCE_RESOURCE=VERIFIED'
+
+$requiredAdPreferenceKeys = @(
+    'revanced_hide_general_ads',
+    'revanced_hide_video_ads',
+    'revanced_hide_fullscreen_ads',
+    'revanced_hide_player_popup_ads',
+    'revanced_hide_end_screen_store_banner',
+    'revanced_hide_merchandise_banners',
+    'revanced_hide_paid_promotion_label',
+    'revanced_hide_self_sponsor_ads',
+    'revanced_hide_shopping_links',
+    'revanced_hide_view_products_banner',
+    'revanced_hide_youtube_premium_promotions'
+)
+foreach ($key in $requiredAdPreferenceKeys) {
+    if (-not $debuggingResourceText.Contains($key) -and -not $updateSmaliText.Contains($key)) {
+        throw "Final update is missing a required ad-blocking preference resource: $key"
+    }
+    Add-Report "FINAL_AD_PREFERENCE_RESOURCE_VERIFIED=$key"
+}
+foreach ($marker in @(
+    'VideoAdsPatch;->shouldShowAds()Z',
+    'VideoAdsPatch;->hideShortsAds(Ljava/lang/String;)Ljava/lang/String;',
+    'AdsFilter;->closeFullscreenAd(Ljava/lang/Object;[B)V',
+    'AdsFilter;->hideGetPremiumView()Z',
+    'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
+    'AdsFilter;->hideAdAttributionView(Landroid/view/View;)V',
+    'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z'
+)) {
+    $count = ([regex]::Matches($updateSmaliText, [regex]::Escape($marker))).Count
+    if ($count -lt 1) {
+        throw "Final update DEX is missing required ad-blocking hook: $marker"
+    }
+    Add-Report "FINAL_AD_DEX_HOOK_VERIFIED=$marker COUNT=$count"
+}
+$adsFilterClassCount = ([regex]::Matches($updateSmaliText, '(?m)^\\s*\\.class\\b[^\\r\\n]*\\sLapp/revanced/extension/youtube/patches/litho/AdsFilter;\\s*$debugHelperNames = @(
+    'patch_getBooleanFeatureFlag',
+    'patch_getDoubleFeatureFlag',
+    'patch_getLongFeatureFlag',
+    'patch_getStringFeatureFlag'
+)
+foreach ($methodName in $debugHelperNames) {
+    $invokePattern = '(?m)^\s*invoke-virtual/range\s+\{[^}]+\},\s+Lxig;->' + [regex]::Escape($methodName) + '\('
+    $invokeCount = [regex]::Matches($updateSmaliText,$invokePattern).Count
+    $declarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\('
+    $declaration = [regex]::Match($updateSmaliText,$declarationPattern)
+    if ($invokeCount -lt 1 -or -not $declaration.Success -or $declaration.Groups['flags'].Value -match '\bstatic\b') {
+        throw "Enable debugging instance helper failed final DEX verification: $methodName invoke_count=$invokeCount"
+    }
+    Add-Report "FINAL_DEX_DEBUG_HELPER_VERIFIED=$methodName invoke_virtual_range_count=$invokeCount non_static=True"
+}
+foreach ($resourceMarker in @(
+    'revanced_debug',
+    'revanced_debug_protocolbuffer',
+    'revanced_debug_stacktrace',
+    'revanced_debug_toast_on_error',
+    'revanced_debug_export_logs_to_clipboard',
+    'revanced_debug_logs_clear_buffer',
+    'revanced_debug_feature_flags_manager'
+)) {
+    if (-not $debuggingResourceText.Contains($resourceMarker) -and -not $updateSmaliText.Contains($resourceMarker)) {
+        throw "Final update is missing Enable debugging settings resource: $resourceMarker"
+    }
+    Add-Report "FINAL_DEBUGGING_RESOURCE_VERIFIED=$resourceMarker"
+}
+Add-Report 'FINAL_DEX_ENABLE_DEBUGGING_INSTANCE_HOOKS=VERIFIED'
+Add-Report 'FINAL_DEBUGGING_LOG_EXPORT_CONTROLS=VERIFIED'
+Add-Report 'FINAL_DEX_VERTICAL_SWIPE_ANIMATION_AND_NAVIGATION=VERIFIED'
+Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
+
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
+Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
+)).Count
+if ($adsFilterClassCount -ne 1) {
+    throw "Expected exactly one final AdsFilter DEX class; found $adsFilterClassCount."
+}
+Add-Report 'FINAL_ADS_FILTER_CLASS=VERIFIED'
+Add-Report 'FINAL_GENERAL_AND_VIDEO_ADS_DEX=VERIFIED'
 $debugHelperNames = @(
     'patch_getBooleanFeatureFlag',
     'patch_getDoubleFeatureFlag',

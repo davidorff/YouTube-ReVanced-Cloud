@@ -197,7 +197,9 @@ try {
         'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt',
         'extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/EnableDebuggingPatch.java',
         'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java',
-        'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
+        'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
     )
     $statusPaths = @()
     foreach ($entry in $statusLines) {

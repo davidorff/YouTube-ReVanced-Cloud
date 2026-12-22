@@ -201,12 +201,48 @@ $portManagedTargets = @(
     'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/Fingerprints.kt',
     'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt',
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java',
-    'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java'
+    'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
 )
 foreach ($relative in $portManagedTargets) {
     Invoke-Native -Executable $script:Git -NativeArguments @('-C',$PortRoot,'checkout','HEAD','--',$relative) -Label "RESET PORT-MANAGED SOURCE TO PINNED BASELINE $relative" | Out-Null
 }
 Add-Report 'GMSCORE_PORTED_SOURCE_FILES_RESET_TO_PINNED_BASELINE=True'
+
+# Add the exact YouTube 21.39.525 target to the official app-level ad patch families.
+# These are still the upstream ReVanced Hide ads / Video ads implementations.
+$relativeHideAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt'
+$relativeVideoAdsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
+$hideAdsPath = Join-Path $PortRoot $relativeHideAdsPatch
+$videoAdsPath = Join-Path $PortRoot $relativeVideoAdsPatch
+$hideAdsText = [IO.File]::ReadAllText($hideAdsPath)
+$videoAdsText = [IO.File]::ReadAllText($videoAdsPath)
+$compatAnchor = '            "20.40.45"'
+$compatReplacement = '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+$hideAdsText = Replace-ExactlyOnce $hideAdsText $compatAnchor $compatReplacement 'Hide ads 21.39.525 compatibility'
+$videoAdsText = Replace-ExactlyOnce $videoAdsText $compatAnchor $compatReplacement 'Video ads 21.39.525 compatibility'
+
+# The 21.39.525 player no longer contains the legacy player_overlay_timely_shelf
+# resource. Keep that older optional hook for builds that still expose it, but
+# do not let its absence block the other general-ad filters.
+$oldPlayerOverlayGate = 'if (is_20_14_or_greater) {'
+$newPlayerOverlayGate = 'if (is_20_14_or_greater && runCatching { ResourceType.ID["player_overlay_timely_shelf"] }.isSuccess) {'
+$hideAdsText = Replace-ExactlyOnce $hideAdsText $oldPlayerOverlayGate $newPlayerOverlayGate 'Hide ads optional legacy player-overlay guard'
+
+if (-not $hideAdsText.Contains('"21.39.525"') -or
+    -not $hideAdsText.Contains('runCatching { ResourceType.ID["player_overlay_timely_shelf"] }.isSuccess') -or
+    -not $videoAdsText.Contains('"21.39.525"')) {
+    throw 'Ad patch source compatibility / obsolete-player-hook guard verification failed.'
+}
+Write-Utf8NoBom $hideAdsPath $hideAdsText
+Write-Utf8NoBom $videoAdsPath $videoAdsText
+Add-Report "HIDE_ADS_21_39_525_SOURCE=$relativeHideAdsPatch"
+Add-Report "HIDE_ADS_21_39_525_SHA256=$(Get-Hash $hideAdsPath)"
+Add-Report "HIDE_ADS_LEGACY_PLAYER_OVERLAY_HOOK=RESOURCE_GUARDED"
+Add-Report "VIDEO_ADS_21_39_525_SOURCE=$relativeVideoAdsPatch"
+Add-Report "VIDEO_ADS_21_39_525_SHA256=$(Get-Hash $videoAdsPath)"
+Add-Report 'OFFICIAL_HIDE_ADS_AND_VIDEO_ADS_SOURCE_PORT=VERIFIED'
 
 # Account-credentials offline text replacement is an optional UI enhancement.
 # On target versions where the view-controller method was removed, skip only this
