@@ -280,9 +280,9 @@ $fullscreenDialogMatches = [regex]::Matches($hideText,$fullscreenDialogPattern)
 if ($fullscreenDialogMatches.Count -ne 1) {
     throw "Expected exactly one 21.39.525 fullscreen-dialog auto-close insertion block; found $($fullscreenDialogMatches.Count)."
 }
-$hideText = [regex]::Replace(
+$fullscreenDialogRegex = [regex]::new($fullscreenDialogPattern)
+$hideText = $fullscreenDialogRegex.Replace(
     $hideText,
-    $fullscreenDialogPattern,
     ('        // Fullscreen-dialog auto-close is omitted after the v9974 device VerifyError.' + [Environment]::NewLine + [Environment]::NewLine),
     1
 )
