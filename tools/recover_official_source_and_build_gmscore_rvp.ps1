@@ -187,7 +187,7 @@ Add-Report 'USER_SETTINGS_PATCH_RESTORED=True'
 Add-Report 'USER_SETTINGS_CLASS_SNAPSHOT_RESTORED=True'
 Add-Report 'USER_RESOURCE_STRINGS_SNAPSHOT_RESTORED=True'
 
-# These five files are the port targets owned by this recovery script. Reset
+# These files are the port targets owned by this recovery script. Reset
 # only these paths in the isolated official-source clone to the pinned commit
 # before applying transformations. This removes residues from interrupted
 # attempts; the user's original checkout remains untouched.
@@ -203,6 +203,7 @@ $portManagedTargets = @(
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java',
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java',
     'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
 )
 foreach ($relative in $portManagedTargets) {
