@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: morphe-playlist-autoplay-build
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -342,6 +342,13 @@ jobs:
             throw "Signing secrets are incomplete. Set both MORPHE_PLAYLIST_SIGNING_KEYSTORE_B64 and MORPHE_PLAYLIST_SIGNING_PASSWORD."
           }
 
+          # Mask both newly generated and restored signing credentials before later steps can expose the environment.
+          Write-Output "::add-mask::$password"
+          if ($generated) {
+            $base64Mask = [Convert]::ToBase64String([IO.File]::ReadAllBytes($keystore))
+            Write-Output "::add-mask::$base64Mask"
+          }
+
           $keyInfo = Join-Path $keyDir "MORPHE_SIGNING_KEY_SETUP.txt"
           if ($generated) {
             $base64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($keystore))
@@ -476,37 +483,94 @@ jobs:
           $ErrorActionPreference = "Stop"
           $gh = Get-Command gh.exe -ErrorAction SilentlyContinue
           if (-not $gh) { $gh = Get-Command gh -ErrorAction Stop }
+          $repo = $env:GITHUB_REPOSITORY
           $tag = "morphe-playlist-autoplay-delay-v21.35.448"
           $title = "Morphe YouTube 21.35.448 - Playlist autoplay 1-second delay"
-          $releaseJson = & $gh.Source api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100"
+          $apkName = "Morphe-21.35.448-Playlist-Autoplay-Delay-1s.apk"
+          $reportName = "MORPHE-PLAYLIST-DELAY-BUILD-REPORT.txt"
+
+          $releaseJson = & $gh.Source api "repos/$repo/releases?per_page=100"
           if ($LASTEXITCODE -ne 0) { throw "Could not list releases to locate the output Draft Release." }
           $releaseList = @($releaseJson | ConvertFrom-Json)
-          $matchingReleases = @($releaseList | Where-Object { $_.tag_name -ceq $tag } | Sort-Object { [DateTimeOffset]::Parse($_.created_at) } -Descending)
-          if ($matchingReleases.Count -ge 1) {
-            $selectedRelease = $matchingReleases[0]
-            if (-not $selectedRelease.draft) { throw "Newest output release for tag $tag is published; refusing to overwrite it." }
+          $matchingReleases = @($releaseList | Where-Object { $_.tag_name -ceq $tag } | Sort-Object { [DateTimeOffset]::Parse($_.updated_at) } -Descending)
+          $selectedRelease = $null
+
+          if ($matchingReleases.Count -gt 0) {
+            $selectedRelease = $matchingReleases | Where-Object { $_.draft } | Select-Object -First 1
+            if (-not $selectedRelease) { throw "All existing releases for $tag are published; refusing to overwrite them." }
+            Write-Host "OUTPUT_RELEASE_SELECTED_ID=$($selectedRelease.id)"
             if ($matchingReleases.Count -gt 1) {
-              Write-Host "OUTPUT_RELEASE_DUPLICATES=$($matchingReleases.Count); updating newest draft release ID=$($selectedRelease.id)"
-            } else {
-              Write-Host "OUTPUT_RELEASE_EXISTING_ID=$($selectedRelease.id)"
+              Write-Host "OUTPUT_RELEASE_DUPLICATES_FOUND=$($matchingReleases.Count)"
             }
-            & $gh.Source release upload $tag $env:MORPHE_SIGNED_APK $env:MORPHE_REPORT --repo $env:GITHUB_REPOSITORY --clobber
-            if ($LASTEXITCODE -ne 0) { throw "Could not update newest output Draft Release assets." }
           } else {
             $notes = Join-Path $env:RUNNER_TEMP "morphe-release-notes.md"
             @"
           This is a Draft Release build of the supplied Morphe YouTube 21.35.448 APK.
 
           Added optional Player > Autoplay setting: Delay playlist autoplay by 1 second.
-          Only automatic playlist transitions are delayed. Manual next/previous actions, ordinary suggested-video autoplay, and Shorts without playlist context are not delayed. The delay uses an asynchronous main-thread Handler and does not block playback threads.
+          Only automatic playlist transitions are delayed. Manual next/previous actions, ordinary suggested-video autoplay, and Shorts are excluded by checking the player-response Shorts flag, current-video Shorts flag, and Shorts-player foreground state. The delay uses an asynchronous main-thread Handler and does not block playback threads.
 
-          The APK uses a new signing identity. The first build uploads a one-day signing-key bootstrap artifact if the repository signing secrets were not yet configured. Do not uninstall or overwrite the original Morphe installation until you have reviewed the signing and data-retention implications.
+          The APK uses a separate signing identity. The one-day signing-key bootstrap artifact must be stored securely and both repository Actions secrets must be set before a subsequent build to preserve signer continuity.
 
           Real-device playback testing is still required.
           "@ | Out-File -FilePath $notes -Encoding utf8
-            & $gh.Source release create $tag $env:MORPHE_SIGNED_APK $env:MORPHE_REPORT --repo $env:GITHUB_REPOSITORY --draft --title $title --notes-file $notes --target "work/morphe-playlist-autoplay-1s-delay-20261222"
+
+            & $gh.Source release create $tag --repo $repo --draft --title $title --notes-file $notes --target "work/morphe-playlist-autoplay-1s-delay-20261222"
             if ($LASTEXITCODE -ne 0) { throw "Could not create output Draft Release." }
+
+            $releaseJson = & $gh.Source api "repos/$repo/releases?per_page=100"
+            if ($LASTEXITCODE -ne 0) { throw "Could not list releases after creating the output Draft Release." }
+            $releaseList = @($releaseJson | ConvertFrom-Json)
+            $selectedRelease = $releaseList | Where-Object { $_.tag_name -ceq $tag -and $_.draft } | Sort-Object { [DateTimeOffset]::Parse($_.updated_at) } -Descending | Select-Object -First 1
+            if (-not $selectedRelease) { throw "Newly created output Draft Release could not be located." }
+            Write-Host "OUTPUT_RELEASE_CREATED_ID=$($selectedRelease.id)"
           }
+
+          $releaseDetailJson = & $gh.Source api "repos/$repo/releases/$($selectedRelease.id)"
+          if ($LASTEXITCODE -ne 0) { throw "Could not read selected Draft Release ID $($selectedRelease.id)." }
+          $releaseDetail = $releaseDetailJson | ConvertFrom-Json
+          if (-not $releaseDetail.draft) { throw "Selected release is not a Draft Release." }
+          $uploadBase = "https://uploads.github.com/repos/$repo/releases/$($selectedRelease.id)/assets"
+
+          foreach ($assetName in @($apkName,$reportName)) {
+            $oldAssets = @($releaseDetail.assets | Where-Object { $_.name -ceq $assetName })
+            foreach ($oldAsset in $oldAssets) {
+              & $gh.Source api --method DELETE "repos/$repo/releases/assets/$($oldAsset.id)"
+              if ($LASTEXITCODE -ne 0) { throw "Could not remove old release asset $assetName (ID $($oldAsset.id))." }
+              Write-Host "OUTPUT_OLD_ASSET_REMOVED=$assetName ID=$($oldAsset.id)"
+            }
+          }
+
+          $uploads = @(
+            @{ Path = $env:MORPHE_SIGNED_APK; Name = $apkName; Type = "application/vnd.android.package-archive" },
+            @{ Path = $env:MORPHE_REPORT; Name = $reportName; Type = "text/plain" }
+          )
+          foreach ($asset in $uploads) {
+            if (!(Test-Path -LiteralPath $asset.Path -PathType Leaf)) { throw "Release asset file is missing: $($asset.Path)" }
+            $encodedName = [uri]::EscapeDataString($asset.Name)
+            $url = "$uploadBase?name=$encodedName"
+            $responsePath = Join-Path $env:RUNNER_TEMP ($asset.Name + ".upload-response.json")
+            $status = & curl.exe --location --silent --show-error --fail-with-body --request POST --header "Authorization: Bearer $env:GH_TOKEN" --header "Accept: application/vnd.github+json" --header "X-GitHub-Api-Version: 2022-11-28" --header "Content-Type: $($asset.Type)" --data-binary "@$($asset.Path)" --output $responsePath --write-out "%{http_code}" $url
+            if ($LASTEXITCODE -ne 0 -or "$status" -ne "201") {
+              $responseText = if (Test-Path $responsePath) { Get-Content -LiteralPath $responsePath -Raw } else { "" }
+              throw "Release asset upload failed for $($asset.Name): HTTP $status $responseText"
+            }
+            $uploaded = Get-Content -LiteralPath $responsePath -Raw | ConvertFrom-Json
+            if ($uploaded.name -cne $asset.Name -or $uploaded.state -cne "uploaded") {
+              throw "Release asset upload verification failed for $($asset.Name)."
+            }
+            Write-Host "OUTPUT_ASSET_UPLOADED=$($uploaded.name) BYTES=$($uploaded.size) ID=$($uploaded.id)"
+          }
+
+          foreach ($duplicate in $matchingReleases) {
+            if ($duplicate.id -ne $selectedRelease.id -and $duplicate.draft -and $duplicate.name -ceq $title) {
+              & $gh.Source api --method DELETE "repos/$repo/releases/$($duplicate.id)"
+              if ($LASTEXITCODE -ne 0) { throw "Could not clean up duplicate draft release ID $($duplicate.id)." }
+              Write-Host "OUTPUT_DUPLICATE_DRAFT_REMOVED_ID=$($duplicate.id)"
+            }
+          }
+
+          Write-Host "OUTPUT_DRAFT_RELEASE_ID=$($selectedRelease.id)"
           Write-Host "OUTPUT_DRAFT_RELEASE_TAG=$tag"
 
       - name: Upload one-day signing-key bootstrap when needed
