@@ -21,9 +21,9 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 90
     env:
-      GH_TOKEN: \${{ github.token }}
-      MORPHE_KEYSTORE_B64: \${{ secrets.MORPHE_PLAYLIST_SIGNING_KEYSTORE_B64 }}
-      MORPHE_SIGNING_PASSWORD: \${{ secrets.MORPHE_PLAYLIST_SIGNING_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+      MORPHE_KEYSTORE_B64: ${{ secrets.MORPHE_PLAYLIST_SIGNING_KEYSTORE_B64 }}
+      MORPHE_SIGNING_PASSWORD: ${{ secrets.MORPHE_PLAYLIST_SIGNING_PASSWORD }}
 
     steps:
       - name: Checkout patch source
@@ -367,8 +367,8 @@ jobs:
         with:
           name: morphe-playlist-signing-key-bootstrap
           path: |
-            \${{ runner.temp }}/morphe-signing/morphe-playlist-signing.jks
-            \${{ runner.temp }}/morphe-signing/MORPHE_SIGNING_KEY_SETUP.txt
+            ${{ runner.temp }}/morphe-signing/morphe-playlist-signing.jks
+            ${{ runner.temp }}/morphe-signing/MORPHE_SIGNING_KEY_SETUP.txt
           if-no-files-found: error
           retention-days: 1
 
@@ -376,6 +376,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: morphe-playlist-delay-build-report
-          path: \${{ runner.temp }}/morphe-delivery/MORPHE-PLAYLIST-DELAY-BUILD-REPORT.txt
+          path: ${{ runner.temp }}/morphe-delivery/MORPHE-PLAYLIST-DELAY-BUILD-REPORT.txt
           if-no-files-found: error
           retention-days: 1
