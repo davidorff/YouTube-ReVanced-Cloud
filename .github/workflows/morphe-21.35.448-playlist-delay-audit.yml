@@ -256,6 +256,45 @@ jobs:
             }
           }
 
+          $lines.Add("")
+          $lines.Add("## Dynamic interface and callback class discovery")
+          $dynamicNames = @(
+            'Lohi.smali',
+            'LoopCountPatch$Navigator.smali',
+            'LocalQueuePatch.smali',
+            'arcr.smali',
+            'ohk.smali',
+            'ohs.smali'
+          )
+          foreach ($name in $dynamicNames) {
+            $found = @(Get-ChildItem -LiteralPath $decoded -Recurse -File -Filter $name)
+            $lines.Add("")
+            $lines.Add("===== DISCOVERY: $name (count=$($found.Count)) =====")
+            foreach ($file in $found) {
+              $relative = $file.FullName.Substring($decoded.Length).TrimStart("\","/")
+              $lines.Add("--- $relative ---")
+              $sourceLines = Get-Content -LiteralPath $file.FullName
+              if ($name -in @('Lohi.smali','LoopCountPatch$Navigator.smali')) {
+                foreach ($sourceLine in $sourceLines) { $lines.Add($sourceLine) }
+              } elseif ($name -eq 'LocalQueuePatch.smali') {
+                $matches = @(Select-String -LiteralPath $file.FullName -Pattern 'shouldCancelNavigation','hasQueuedVideos' -SimpleMatch)
+                foreach ($match in $matches) {
+                  $first = [Math]::Max(1, $match.LineNumber - 30)
+                  $last = [Math]::Min($sourceLines.Count, $match.LineNumber + 55)
+                  $lines.Add("--- Lines $first-$last (match at $($match.LineNumber)) ---")
+                  for ($n = $first; $n -le $last; $n++) {
+                    $lines.Add(("{0,6}: {1}" -f $n, $sourceLines[$n - 1]))
+                  }
+                }
+              } else {
+                $limit = [Math]::Min(45, $sourceLines.Count)
+                for ($n = 1; $n -le $limit; $n++) {
+                  $lines.Add(("{0,6}: {1}" -f $n, $sourceLines[$n - 1]))
+                }
+              }
+            }
+          }
+
           [IO.File]::WriteAllLines($report, $lines, [Text.UTF8Encoding]::new($false))
           Write-Host "APK_PACKAGE=$package"
           Write-Host "APK_VERSION_NAME=$versionName"
