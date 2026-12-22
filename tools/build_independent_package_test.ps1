@@ -617,7 +617,7 @@ foreach ($appVersionKey in @('revanced_spoof_app_version','revanced_spoof_app_ve
     }
     Add-Report "FINAL_SPOOF_APP_VERSION_PREFERENCE_VERIFIED=$appVersionKey"
 }
-if ($updateSmaliText -notmatch 'SpoofAppVersionPatch;->getYouTubeVersionOverride\\(Ljava/lang/String;\\)Ljava/lang/String;') {
+if ($updateSmaliText -notmatch 'SpoofAppVersionPatch;->getYouTubeVersionOverride\(Ljava/lang/String;\)Ljava/lang/String;') {
     throw 'Final update DEX is missing the Spoof app version runtime override call.'
 }
 Add-Report 'FINAL_DEX_SPOOF_APP_VERSION_OVERRIDE=VERIFIED'
