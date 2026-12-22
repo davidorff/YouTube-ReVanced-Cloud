@@ -207,14 +207,12 @@ def find_candidates(methods: list[Method], ids: dict[int, set[str]],
         ) and has_ordered_opcodes(m, ["invoke-interface", "return-void"]):
             result["auto_captions_start_video_informer"].append(m)
 
-        # Shared subtitleButtonControllerMethod requires both caption strings.
-        caption_resource_strings = {
-            name for kind, name in refs if kind == "string"
-        }
+        # Shared subtitleButtonControllerMethod resolves ResourceType.STRING IDs.
+        caption_resource_strings = resource_names & CAPTION_BUTTON_STRINGS
         if CAPTION_BUTTON_STRINGS.issubset(caption_resource_strings) and method_matches(
             m, flags={"public", "final"}, return_type="V"
         ):
-            desc = re.match(r"^\\((.*?)\\)", m.descriptor)
+            desc = re.match(r"^\((.*?)\)", m.descriptor)
             params = desc.group(1) if desc else ""
             if params.startswith("L"):
                 result["auto_captions_subtitle_button_controller"].append(m)
@@ -304,8 +302,41 @@ def main() -> int:
             ],
         }
 
+    video_ads_anchor_methods = {
+        literal: [
+            {
+                "owner": method.owner,
+                "name": method.name,
+                "descriptor": method.descriptor,
+                "flags": sorted(method.flags),
+                "path": method.path,
+            }
+            for method in methods if literal in method.strings
+        ]
+        for literal in sorted(VIDEO_ADS_STRINGS)
+    }
+    caption_informer_candidates = [
+        {
+            "owner": method.owner,
+            "name": method.name,
+            "descriptor": method.descriptor,
+            "flags": sorted(method.flags),
+            "path": method.path,
+            "string_anchors": sorted(method.strings & {"pc"}),
+            "opcodes": method.opcodes[:24],
+        }
+        for method in candidates["auto_captions_start_video_informer"]
+    ]
+
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
+        "global_anchors": {
+            "video_ads_literal_methods": {
+                literal: len(matches) for literal, matches in video_ads_anchor_methods.items()
+            },
+            "video_ads_literal_method_details": video_ads_anchor_methods,
+            "auto_captions_start_video_informer_details": caption_informer_candidates,
+        },
         "target": {
             "youtube_version": "21.39.525",
             "version_code": "1561299928",
@@ -316,6 +347,10 @@ def main() -> int:
         "resources_present": {
             name: name in names for name in sorted(HIDE_AD_RESOURCE_NAMES | CAPTION_BUTTON_STRINGS)
         },
+        "related_ad_resource_names": sorted(
+            name for name in names
+            if re.search(r"(ad|player|overlay|shelf|timely|cue|promotion|premium)", name, re.IGNORECASE)
+        ),
         "fingerprints": status,
         "summary": {
             "required_fingerprints": len(required),

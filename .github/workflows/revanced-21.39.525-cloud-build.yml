@@ -64,6 +64,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /tools/probe_required_youtube_patch_targets.py
+            /tools/inspect_ad_player_dex.py
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -133,6 +134,34 @@ jobs:
           Get-Content -LiteralPath $markdown
           Write-Host "REQUIRED_PATCH_TARGET_PROBE=PASS"
 
+      - name: Inspect full ad and player DEX evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded"
+          $report = Join-Path $env:GITHUB_WORKSPACE "ad-player-dex-inspection.txt"
+          & python tools/inspect_ad_player_dex.py $decoded --output $report *> $null
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path $report -PathType Leaf)) {
+            throw "Existing full ad/player DEX inspector failed."
+          }
+          $summary = Join-Path $env:GITHUB_WORKSPACE "ad-player-dex-summary.txt"
+          $patterns = @(
+            '^## Required resource names',
+            '^- (player_|innertube_|ad_attribution|fullscreen_engagement|watch_timely|heatseeker|fullscreen_button)',
+            '^## Hide ads nearby resource inventory',
+            '^Player/ad/overlay/shelf/cue related public IDs:',
+            '^Public final void\\(Ljava/lang/Object;\\)V methods referencing nearby',
+            'VIDEO_ADS_TARGET_STRING_CANDIDATE_COUNT=',
+            'VIDEO_ADS_BOTH_TARGET_STRINGS_METHOD_COUNT=',
+            '^VIDEO_ADS_CANDIDATE_METHOD=',
+            '^VIDEO_ADS_TARGET_STRING='
+          )
+          $hits = @(Select-String -LiteralPath $report -Pattern $patterns | ForEach-Object { $_.Line })
+          [IO.File]::WriteAllLines($summary,$hits,(New-Object System.Text.UTF8Encoding($false)))
+          Get-Content -LiteralPath $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "AD_PLAYER_DEX_INSPECTION=PASS"
+          Write-Host "AD_PLAYER_DEX_REPORT_BYTES=$((Get-Item $report).Length)"
+
       - name: Upload small DEX evidence report (one-day retention)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -140,6 +169,7 @@ jobs:
           path: |
             required-patch-targets.json
             required-patch-targets.md
+            ad-player-dex-summary.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
