@@ -263,7 +263,7 @@ jobs:
           $overlayFiles = @(
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//swipecontrols//VerticalVideoSwipeController.java"
-              GitBlobSha1 = "206d7205ecd7263610de5e46cdae7c2142ead4ba"
+              GitBlobSha1 = "7d63fff3df1a8d48be343b688485db3f273609fb"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//interaction//verticalswipe//VerticalVideoSwipePatch.kt"
