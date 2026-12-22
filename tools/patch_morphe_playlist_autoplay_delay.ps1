@@ -41,7 +41,9 @@ $initializerAnchor = @'
     sput-object v11, Lapp/morphe/extension/youtube/settings/Settings;->DISABLE_PLAYLIST_AUTOPLAY:Lapp/morphe/extension/shared/settings/BooleanSetting;
 
     .line 540
-'@.Replace(([string][char]13 + [string][char]10), [string][char]10)
+'@
+$initializerAnchor = $initializerAnchor.Replace(([string][char]13 + [string][char]10), [string][char]10)
+
 $initializerReplacement = @'
     sput-object v11, Lapp/morphe/extension/youtube/settings/Settings;->DISABLE_PLAYLIST_AUTOPLAY:Lapp/morphe/extension/shared/settings/BooleanSetting;
 
@@ -54,7 +56,8 @@ $initializerReplacement = @'
     sput-object v11, Lapp/morphe/extension/youtube/settings/Settings;->PLAYLIST_AUTOPLAY_DELAY:Lapp/morphe/extension/shared/settings/BooleanSetting;
 
     .line 540
-'@.Replace(([string][char]13 + [string][char]10), [string][char]10)
+'@
+$initializerReplacement = $initializerReplacement.Replace(([string][char]13 + [string][char]10), [string][char]10)
 $settings = Replace-ExactlyOnce $settings $initializerAnchor $initializerReplacement "Settings static initializer registration"
 Write-Utf8Text $settingsPath $settings
 
