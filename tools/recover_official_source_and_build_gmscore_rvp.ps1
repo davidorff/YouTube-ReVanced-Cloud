@@ -261,11 +261,16 @@ $oldLithoFlagBlock = @'
 '@
 $newLithoFlagBlock = @'
         // Optional legacy UPB flag: absent on newer YouTube builds.
-        runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }
-            .getOrNull()
-            ?.let {
-                it.method.insertLiteralOverride(it[0], false)
+        // Resolve both the fingerprint and its matched method inside runCatching;
+        // CompositeMatch.method throws when the optional fingerprint has no match.
+        val optionalUpbFlagTarget = runCatching {
+            lithoConverterBufferUpbFeatureFlagMethodMatch.let {
+                it.method to it[0]
             }
+        }.getOrNull()
+        optionalUpbFlagTarget?.let { (method, index) ->
+            method.insertLiteralOverride(index, false)
+        }
 '@
 $lithoText = Replace-ExactlyOnce $lithoText $oldLithoFlagBlock $newLithoFlagBlock 'Litho optional UPB feature flag'
 
@@ -305,7 +310,8 @@ $oldVideoEndpointBlock = @'
 $videoText = Replace-ExactlyOnce $videoText $oldVideoEndpointBlock '' 'Video ads obsolete reel context hook'
 Write-Utf8NoBom $videoAdsPath $videoText
 
-if (-not $lithoText.Contains('runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }') -or
+if (-not $lithoText.Contains('val optionalUpbFlagTarget = runCatching {') -or
+    -not $lithoText.Contains('optionalUpbFlagTarget?.let') -or
     $hideText.Contains('hookClientContextPatch') -or
     $hideText.Contains('addOSNameHook(') -or
     $videoText.Contains('hookClientContextPatch') -or
