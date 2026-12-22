@@ -481,12 +481,17 @@ jobs:
           $releaseJson = & $gh.Source api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100"
           if ($LASTEXITCODE -ne 0) { throw "Could not list releases to locate the output Draft Release." }
           $releaseList = @($releaseJson | ConvertFrom-Json)
-          $matchingReleases = @($releaseList | Where-Object { $_.tag_name -ceq $tag })
-          if ($matchingReleases.Count -gt 1) { throw "More than one release uses output tag $tag." }
-          if ($matchingReleases.Count -eq 1) {
-            if (-not $matchingReleases[0].draft) { throw "Output tag $tag already exists as a published release; refusing to overwrite it." }
+          $matchingReleases = @($releaseList | Where-Object { $_.tag_name -ceq $tag } | Sort-Object { [DateTimeOffset]::Parse($_.created_at) } -Descending)
+          if ($matchingReleases.Count -ge 1) {
+            $selectedRelease = $matchingReleases[0]
+            if (-not $selectedRelease.draft) { throw "Newest output release for tag $tag is published; refusing to overwrite it." }
+            if ($matchingReleases.Count -gt 1) {
+              Write-Host "OUTPUT_RELEASE_DUPLICATES=$($matchingReleases.Count); updating newest draft release ID=$($selectedRelease.id)"
+            } else {
+              Write-Host "OUTPUT_RELEASE_EXISTING_ID=$($selectedRelease.id)"
+            }
             & $gh.Source release upload $tag $env:MORPHE_SIGNED_APK $env:MORPHE_REPORT --repo $env:GITHUB_REPOSITORY --clobber
-            if ($LASTEXITCODE -ne 0) { throw "Could not update output Draft Release assets." }
+            if ($LASTEXITCODE -ne 0) { throw "Could not update newest output Draft Release assets." }
           } else {
             $notes = Join-Path $env:RUNNER_TEMP "morphe-release-notes.md"
             @"
