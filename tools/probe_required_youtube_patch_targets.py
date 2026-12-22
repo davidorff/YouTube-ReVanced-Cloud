@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""Report-only DEX fingerprint probe for required YouTube 21.39.525 patches.
+
+This tool inspects a decoded stock APK. It does not modify the APK, infer
+compatibility from version labels, or change any DEX bytecode.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from pathlib import Path
+
+CLASS_RE = re.compile(r"^\\.class\\s+(.*?)\\s+(L[^\\s]+;)")
+METHOD_RE = re.compile(r"^\\.method\\s+(.*?)\\s+([^\\s(]+)(\\(.*)$")
+CONST_STRING_RE = re.compile(r'^\\s*const-string(?:/jumbo)?\\s+[vp]\\d+,\\s+"((?:\\\\.|[^"])*)"\\s*$')
+CONST_INT_RE = re.compile(r"^\\s*const(?:/\\d+|/high16)?\\s+[vp]\\d+,\\s+(0x[0-9a-fA-F]+|-?\\d+)\\s*$")
+RESOURCE_FIELD_RE = re.compile(r"L[^;\\s]+/R\\$(id|string|style);->([A-Za-z0-9_]+):I")
+METHOD_REF_RE = re.compile(r"L[^;\\s]+;->[A-Za-z0-9_$<>-]+\\([^\\s]*\\)[^\\s]+")
+
+VIDEO_ADS_STRINGS = {
+    "TriggerBundle doesn't have the required metadata specified by the trigger ",
+    "Ping migration no associated ping bindings for activated trigger: ",
+}
+CAPTION_TARGET_STRING = "DISABLE_CAPTIONS_OPTION"
+CAPTION_BUTTON_STRINGS = {
+    "accessibility_captions_unavailable",
+    "accessibility_captions_button_name",
+}
+HIDE_AD_RESOURCE_NAMES = {
+    "fullscreen_engagement_ad_container",
+    "player_overlay_timely_shelf",
+    "innertube_cue_range",
+    "ad_attribution",
+}
+HIDE_AD_PLAYER_STRINGS = {"Null id", "Null onExitActions"}
+
+
+@dataclass
+class Method:
+    owner: str
+    path: str
+    flags: set[str]
+    name: str
+    descriptor: str
+    lines: list[str]
+
+    @property
+    def body(self) -> str:
+        return "\\n".join(self.lines)
+
+    @property
+    def strings(self) -> set[str]:
+        values: set[str] = set()
+        for line in self.lines:
+            match = CONST_STRING_RE.match(line)
+            if match:
+                raw = '"' + match.group(1) + '"'
+                try:
+                    values.add(json.loads(raw))
+                except Exception:
+                    values.add(match.group(1))
+        return values
+
+    @property
+    def instructions(self) -> list[str]:
+        result: list[str] = []
+        for line in self.lines:
+            stripped = line.strip()
+            if not stripped or stripped.startswith((".", ":", "#")):
+                continue
+            result.append(stripped)
+        return result
+
+    @property
+    def opcodes(self) -> list[str]:
+        return [line.split(None, 1)[0] for line in self.instructions]
+
+
+def parse_methods(root: Path) -> list[Method]:
+    methods: list[Method] = []
+    for path in sorted(root.glob("smali*/**/*.smali")):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        owner = "UNKNOWN"
+        for line in lines:
+            match = CLASS_RE.match(line)
+            if match:
+                owner = match.group(2)
+                break
+        i = 0
+        while i < len(lines):
+            match = METHOD_RE.match(lines[i])
+            if not match:
+                i += 1
+                continue
+            flags = set(match.group(1).split())
+            name = match.group(2)
+            descriptor = match.group(3)
+            end = i + 1
+            while end < len(lines) and lines[end].strip() != ".end method":
+                end += 1
+            methods.append(Method(
+                owner=owner,
+                path=str(path.relative_to(root)),
+                flags=flags,
+                name=name,
+                descriptor=descriptor,
+                lines=lines[i:min(end + 1, len(lines))]
+            ))
+            i = end + 1
+    return methods
+
+
+def load_resources(root: Path) -> tuple[dict[int, set[str]], dict[str, set[int]]]:
+    by_id: dict[int, set[str]] = {}
+    by_name: dict[str, set[int]] = {}
+    for path in root.glob("res/values*/public.xml"):
+        try:
+            doc = ET.parse(path)
+        except (OSError, ET.ParseError):
+            continue
+        for item in doc.getroot().iter("public"):
+            try:
+                rid = int(item.attrib.get("id", ""), 16)
+            except ValueError:
+                continue
+            name = item.attrib.get("name", "")
+            if name:
+                by_id.setdefault(rid, set()).add(name)
+                by_name.setdefault(name, set()).add(rid)
+    return by_id, by_name
+
+
+def method_resource_names(method: Method, ids: dict[int, set[str]]) -> set[str]:
+    names = set(RESOURCE_FIELD_RE.findall(method.body))
+    # RESOURCE_FIELD_RE returns (type, name); only the name is needed.
+    result = {name for _, name in names}
+    for line in method.instructions:
+        match = CONST_INT_RE.match(line)
+        if not match:
+            continue
+        try:
+            result.update(ids.get(int(match.group(1), 0), set()))
+        except ValueError:
+            pass
+    return result
+
+
+def has_ordered_opcodes(method: Method, expected: list[str]) -> bool:
+    actual = iter(method.opcodes)
+    return all(any(opcode == wanted for opcode in actual) for wanted in expected)
+
+
+def method_matches(method: Method, *, flags: set[str] | None = None,
+                   return_type: str | None = None, parameters: str | None = None) -> bool:
+    if flags and not flags.issubset(method.flags):
+        return False
+    match = re.match(r"^\\((.*?)\\)(.+)$", method.descriptor)
+    if not match:
+        return False
+    if return_type is not None and match.group(2) != return_type:
+        return False
+    if parameters is not None and match.group(1) != parameters:
+        return False
+    return True
+
+
+def find_candidates(methods: list[Method], ids: dict[int, set[str]],
+                    names: dict[str, set[int]]) -> dict[str, list[dict]]:
+    result: dict[str, list[dict]] = {
+        "auto_captions_subtitle_track": [],
+        "auto_captions_start_video_informer": [],
+        "auto_captions_subtitle_button_controller": [],
+        "hide_ads_fullscreen_engagement_container": [],
+        "hide_ads_premium_offer_view": [],
+        "hide_ads_litho_dialog_builder": [],
+        "hide_ads_player_overlay_timely_shelf": [],
+        "video_ads_load_method": [],
+    }
+
+    has_ad_attribution_id = "ad_attribution" in names
+    has_fullscreen_id = "fullscreen_engagement_ad_container" in names
+
+    for m in methods:
+        refs = set(RESOURCE_FIELD_RE.findall(m.body))
+        resource_names = method_resource_names(m, ids)
+        strings = m.strings
+        invocations = [line for line in m.instructions if line.startswith("invoke-")]
+        invoke_refs = [METHOD_REF_RE.search(line).group(0) for line in invocations if METHOD_REF_RE.search(line)]
+
+        # Disable auto captions: exact upstream subtitle-track fingerprint.
+        if CAPTION_TARGET_STRING in strings and method_matches(
+            m, flags={"public", "final"}, return_type="Z", parameters=""
+        ):
+            result["auto_captions_subtitle_track"].append(m)
+
+        # Disable auto captions: startVideoInformerMethod uses "pc" and the
+        # exact public-final-void + invoke-interface + return-void shape.
+        if "pc" in strings and method_matches(
+            m, flags={"public", "final"}, return_type="V"
+        ) and has_ordered_opcodes(m, ["invoke-interface", "return-void"]):
+            result["auto_captions_start_video_informer"].append(m)
+
+        # Shared subtitleButtonControllerMethod requires both caption strings.
+        caption_resource_strings = {
+            name for kind, name in refs if kind == "string"
+        }
+        if CAPTION_BUTTON_STRINGS.issubset(caption_resource_strings) and method_matches(
+            m, flags={"public", "final"}, return_type="V"
+        ):
+            desc = re.match(r"^\\((.*?)\\)", m.descriptor)
+            params = desc.group(1) if desc else ""
+            if params.startswith("L"):
+                result["auto_captions_subtitle_button_controller"].append(m)
+
+        # Hide ads: playerOverlayTimelyShelfMethod has exact signature,
+        # two resource IDs and two source string anchors.
+        if {"player_overlay_timely_shelf", "innertube_cue_range"}.issubset(resource_names) and            HIDE_AD_PLAYER_STRINGS.issubset(strings) and method_matches(
+            m, flags={"public", "final"}, return_type="V",
+            parameters="Ljava/lang/Object;"
+        ):
+            result["hide_ads_player_overlay_timely_shelf"].append(m)
+
+        # Hide ads: getPremiumViewMethodMatch exact owner/name/descriptor and opcodes.
+        if m.owner == "Lcom/google/android/apps/youtube/app/red/presenter/CompactYpcOfferModuleView;" and            m.name == "onMeasure" and method_matches(
+            m, flags={"protected", "final"}, return_type="V", parameters="II"
+        ) and has_ordered_opcodes(
+            m, ["add-int/2addr", "add-int/2addr", "invoke-virtual", "return-void"]
+        ):
+            result["hide_ads_premium_offer_view"].append(m)
+
+        # Hide ads: lithoDialogBuilderMethodMatch. Verify show() and resource style.
+        style_refs = {name for kind, name in refs if kind == "style"}
+        if method_matches(m, flags={"public", "final"}, return_type="V") and            m.descriptor.startswith("([BL") and            any("->show(" in ref for ref in invoke_refs) and            "SlidingDialogAnimation" in style_refs:
+            result["hide_ads_litho_dialog_builder"].append(m)
+
+        # Hide ads: fullScreenEngagementAdContainerMethodMatch. The ordered
+        # call shape is checked along with the exact container resource.
+        add_calls = [ref for ref in invoke_refs if "->add(Ljava/lang/Object;)Z" in ref]
+        size_calls = [ref for ref in invoke_refs if "->size()I" in ref]
+        if has_fullscreen_id and "fullscreen_engagement_ad_container" in resource_names and            method_matches(m, flags={"public", "final"}, return_type="V", parameters="") and            "iget-boolean" in m.opcodes and len(add_calls) >= 2 and len(size_calls) >= 1 and            has_ordered_opcodes(m, ["iget-boolean", "invoke-virtual", "invoke-virtual", "invoke-virtual"]):
+            result["hide_ads_fullscreen_engagement_container"].append(m)
+
+        # Video ads: both exact upstream source strings must be present in a
+        # single method (the patcher uses the first method satisfying both).
+        if VIDEO_ADS_STRINGS.issubset(strings):
+            result["video_ads_load_method"].append(m)
+
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--decoded-root", type=Path, required=True)
+    parser.add_argument("--output-json", type=Path, required=True)
+    parser.add_argument("--output-markdown", type=Path, required=True)
+    args = parser.parse_args()
+
+    if not args.decoded_root.is_dir() or not list(args.decoded_root.glob("smali*/**/*.smali")):
+        raise SystemExit("Decoded APK directory missing or contains no smali files.")
+
+    methods = parse_methods(args.decoded_root)
+    ids, names = load_resources(args.decoded_root)
+    candidates = find_candidates(methods, ids, names)
+
+    required = {
+        "auto_captions_subtitle_track": "exact substring + public final boolean()",
+        "auto_captions_start_video_informer": "string pc + public final void + invoke-interface + return-void",
+        "auto_captions_subtitle_button_controller": "both caption string IDs + public final void(Object)",
+        "hide_ads_fullscreen_engagement_container": "fullscreen resource + add/add/size and iget-boolean method shape",
+        "hide_ads_premium_offer_view": "exact CompactYpcOfferModuleView.onMeasure(II)V",
+        "hide_ads_litho_dialog_builder": "public final void([B,L...) with show() and SlidingDialogAnimation style",
+        "hide_ads_player_overlay_timely_shelf": "exact player overlay method signature/resources/strings",
+        "video_ads_load_method": "both exact Video ads source strings in one method",
+    }
+
+    status = {}
+    for key, description in required.items():
+        rows = candidates[key]
+        status[key] = {
+            "count": len(rows),
+            "pass": len(rows) == 1,
+            "fingerprint": description,
+            "matches": [
+                {
+                    "owner": method.owner,
+                    "name": method.name,
+                    "descriptor": method.descriptor,
+                    "flags": sorted(method.flags),
+                    "path": method.path,
+                    "string_anchors": sorted(method.strings & (
+                        {CAPTION_TARGET_STRING, "pc"} |
+                        CAPTION_BUTTON_STRINGS | VIDEO_ADS_STRINGS |
+                        HIDE_AD_PLAYER_STRINGS
+                    )),
+                    "resource_anchors": sorted(method_resource_names(method, ids) & HIDE_AD_RESOURCE_NAMES),
+                } for method in rows
+            ],
+        }
+
+    report = {
+        "schema_version": 1,
+        "target": {
+            "youtube_version": "21.39.525",
+            "version_code": "1561299928",
+            "package": "com.google.android.youtube",
+        },
+        "decoded_method_count": len(methods),
+        "resource_name_count": len(names),
+        "resources_present": {
+            name: name in names for name in sorted(HIDE_AD_RESOURCE_NAMES | CAPTION_BUTTON_STRINGS)
+        },
+        "fingerprints": status,
+        "summary": {
+            "required_fingerprints": len(required),
+            "unique_fingerprints": sum(1 for value in status.values() if value["pass"]),
+            "all_unique": all(value["pass"] for value in status.values()),
+            "note": "DEX evidence is a preflight only. The official ReVanced CLI must still apply each patch, and final patched DEX/resources plus device behavior must be checked.",
+        },
+    }
+    args.output_json.parent.mkdir(parents=True, exist_ok=True)
+    args.output_markdown.parent.mkdir(parents=True, exist_ok=True)
+    args.output_json.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+
+    lines = [
+        "# YouTube 21.39.525 required patch target probe",
+        "",
+        f"Decoded methods: {len(methods)}",
+        f"Resource names: {len(names)}",
+        "",
+        f"**Unique fingerprint matches: {report['summary']['unique_fingerprints']}/{len(required)}**",
+        "",
+        "| Fingerprint | Candidate count | Result |",
+        "|---|---:|---|",
+    ]
+    for key, value in status.items():
+        lines.append(f"| `{key}` | {value['count']} | {'UNIQUE' if value['pass'] else 'REVIEW'} |")
+    for key, value in status.items():
+        lines += ["", f"## {key}", "", value["fingerprint"]]
+        for match in value["matches"]:
+            lines.append(
+                f"- `{match['owner']}->{match['name']}{match['descriptor']}` "
+                f"flags={','.join(match['flags'])}; file=`{match['path']}`"
+            )
+    lines += [
+        "",
+        "## Resource presence",
+        "",
+    ]
+    for name, present in report["resources_present"].items():
+        lines.append(f"- `{name}`: {'PRESENT' if present else 'ABSENT'}")
+    lines += [
+        "",
+        "DEX preflight is not proof that ReVanced patches apply or that runtime behavior works.",
+        "",
+    ]
+    args.output_markdown.write_text("\\n".join(lines), encoding="utf-8")
+    print("PROBE_JSON=" + str(args.output_json))
+    print("PROBE_MARKDOWN=" + str(args.output_markdown))
+    print("FINGERPRINT_MATCHES=" + str(report["summary"]["unique_fingerprints"]) + "/" + str(len(required)))
+    print("ALL_UNIQUE=" + str(report["summary"]["all_unique"]))
+    # Do not fail yet: ambiguous/missing candidates need an evidence report for review.
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
