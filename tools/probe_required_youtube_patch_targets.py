@@ -37,6 +37,17 @@ HIDE_AD_RESOURCE_NAMES = {
     "ad_attribution",
 }
 HIDE_AD_PLAYER_STRINGS = {"Null id", "Null onExitActions"}
+PLAYER_TIMELY_RESOURCE_CANDIDATES = {
+    "player_timely_shelf_view",
+    "player_timely_shelf_view_stub",
+    "elevated_player_timely_shelf_view",
+    "elevated_player_timely_shelf_view_stub",
+    "watch_timely_shelf_view",
+    "app_promo_ad_cta_overlay",
+    "app_promo_ad_cta_overlay_stub",
+    "modern_app_promo_ad_cta_overlay",
+    "modern_app_promo_ad_cta_overlay_stub",
+}
 
 
 @dataclass
@@ -394,6 +405,40 @@ def main() -> int:
 
     # Find dialog-producing methods that could replace the old fullscreen
     # AdsDialog fingerprint. This is discovery only; candidates need source review.
+    player_timely_resource_methods = []
+    for method in methods:
+        matched = sorted(method_resource_names(method, ids) & PLAYER_TIMELY_RESOURCE_CANDIDATES)
+        if matched:
+            player_timely_resource_methods.append({
+                "owner": method.owner,
+                "name": method.name,
+                "descriptor": method.descriptor,
+                "flags": sorted(method.flags),
+                "path": method.path,
+                "resources": matched,
+                "body": method.lines[:220],
+            })
+
+    player_timely_layouts = []
+    for layout_path in sorted(args.decoded_root.glob("res/layout*/*.xml")):
+        try:
+            layout_text = layout_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        matched = sorted(
+            name for name in PLAYER_TIMELY_RESOURCE_CANDIDATES
+            if re.search(r"@(?:\\+)?id/" + re.escape(name) + r"(?=[\\s\"/>])", layout_text)
+        )
+        if matched:
+            player_timely_layouts.append({
+                "path": layout_path.relative_to(args.decoded_root).as_posix(),
+                "resources": matched,
+                "lines": [
+                    line.strip() for line in layout_text.splitlines()
+                    if any(name in line for name in matched)
+                ][:100],
+            })
+
     fullscreen_dialog_candidates = []
     for method in methods:
         refs = invoke_refs(method)
@@ -423,6 +468,8 @@ def main() -> int:
             "auto_captions_start_video_informer_details": caption_informer_candidates,
             "video_ads_candidate_methods_and_direct_callers": video_ads_candidate_bodies,
             "fullscreen_dialog_method_candidates": fullscreen_dialog_candidates,
+            "player_timely_resource_methods": player_timely_resource_methods,
+            "player_timely_layouts": player_timely_layouts,
         },
         "target": {
             "youtube_version": "21.39.525",
@@ -488,6 +535,17 @@ def main() -> int:
             f"- `{candidate['owner']}->{candidate['name']}{candidate['descriptor']}` "
             f"resources={candidate['resource_names']} file=`{candidate['path']}`"
         )
+    lines += ["", "## New player-timely resource candidates", ""]
+    lines.append(f"Methods referencing new player-timely resources: {len(player_timely_resource_methods)}")
+    for method in player_timely_resource_methods[:100]:
+        lines.append(
+            f"- `{method['owner']}->{method['name']}{method['descriptor']}` "
+            f"resources={method['resources']} file=`{method['path']}`"
+        )
+    lines.append(f"Layouts referencing new player-timely/ad-CTA resources: {len(player_timely_layouts)}")
+    for layout in player_timely_layouts:
+        lines.append(f"- `{layout['path']}` resources={layout['resources']}")
+        lines.extend(f"  {line}" for line in layout["lines"][:20])
     lines += [
         "",
         "## Resource presence",
