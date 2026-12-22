@@ -14,12 +14,12 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
-CLASS_RE = re.compile(r"^\\.class\\s+(.*?)\\s+(L[^\\s]+;)")
-METHOD_RE = re.compile(r"^\\.method\\s+(.*?)\\s+([^\\s(]+)(\\(.*)$")
-CONST_STRING_RE = re.compile(r'^\\s*const-string(?:/jumbo)?\\s+[vp]\\d+,\\s+"((?:\\\\.|[^"])*)"\\s*$')
-CONST_INT_RE = re.compile(r"^\\s*const(?:/\\d+|/high16)?\\s+[vp]\\d+,\\s+(0x[0-9a-fA-F]+|-?\\d+)\\s*$")
-RESOURCE_FIELD_RE = re.compile(r"L[^;\\s]+/R\\$(id|string|style);->([A-Za-z0-9_]+):I")
-METHOD_REF_RE = re.compile(r"L[^;\\s]+;->[A-Za-z0-9_$<>-]+\\([^\\s]*\\)[^\\s]+")
+CLASS_RE = re.compile(r"^\.class\s+(.*?)\s+(L[^\s]+;)")
+METHOD_RE = re.compile(r"^\.method\s+(.*?)\s+([^\s(]+)(\(.*)$")
+CONST_STRING_RE = re.compile(r'^\s*const-string(?:/jumbo)?\s+[vp]\d+,\s+"((?:\\.|[^"])*)"\s*$')
+CONST_INT_RE = re.compile(r"^\s*const(?:/\d+|/high16)?\s+[vp]\d+,\s+(0x[0-9a-fA-F]+|-?\d+)\s*$")
+RESOURCE_FIELD_RE = re.compile(r"L[^;\s]+/R\$(id|string|style);->([A-Za-z0-9_]+):I")
+METHOD_REF_RE = re.compile(r"L[^;\s]+;->[A-Za-z0-9_$<>-]+\([^\s]*\)[^\s]+")
 
 VIDEO_ADS_STRINGS = {
     "TriggerBundle doesn't have the required metadata specified by the trigger ",
@@ -161,7 +161,7 @@ def method_matches(method: Method, *, flags: set[str] | None = None,
                    return_type: str | None = None, parameters: str | None = None) -> bool:
     if flags and not flags.issubset(method.flags):
         return False
-    match = re.match(r"^\\((.*?)\\)(.+)$", method.descriptor)
+    match = re.match(r"^\((.*?)\)(.+)$", method.descriptor)
     if not match:
         return False
     if return_type is not None and match.group(2) != return_type:
@@ -326,7 +326,7 @@ def main() -> int:
     }
     args.output_json.parent.mkdir(parents=True, exist_ok=True)
     args.output_markdown.parent.mkdir(parents=True, exist_ok=True)
-    args.output_json.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    args.output_json.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     lines = [
         "# YouTube 21.39.525 required patch target probe",
@@ -360,7 +360,7 @@ def main() -> int:
         "DEX preflight is not proof that ReVanced patches apply or that runtime behavior works.",
         "",
     ]
-    args.output_markdown.write_text("\\n".join(lines), encoding="utf-8")
+    args.output_markdown.write_text("\n".join(lines), encoding="utf-8")
     print("PROBE_JSON=" + str(args.output_json))
     print("PROBE_MARKDOWN=" + str(args.output_markdown))
     print("FINGERPRINT_MATCHES=" + str(report["summary"]["unique_fingerprints"]) + "/" + str(len(required)))
