@@ -281,8 +281,13 @@ jobs:
             if ($attrs -notmatch ('<attr\s+name="' + [regex]::Escape($name) + '"\s+format="reference"\s*/>')) {
               throw "Standard attr declaration was not produced for $name"
             }
-            if ($styles -notmatch ('<item\s+type="attr"\s+name="' + [regex]::Escape($name) + '"')) {
-              throw "Explicit style attr type was not produced for $name"
+            $requiredStyleToken = 'type="attr" name="' + $name + '"'
+            if (!$styles.Contains($requiredStyleToken)) {
+              $sample = @($styles -split '[\r\n]+' | Where-Object { $_.Contains($name) })
+              Write-Host "STYLE_ATTR_DEBUG_BEGIN=$name"
+              foreach ($line in ($sample | Select-Object -First 8)) { Write-Host $line }
+              Write-Host "STYLE_ATTR_DEBUG_END=$name"
+              throw "Explicit style attr token was not produced for $name"
             }
           }
 
