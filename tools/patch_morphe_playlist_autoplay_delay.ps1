@@ -234,6 +234,24 @@ $delayPatch = @'
 
     if-eqz v0, :intercept_false
 
+    invoke-static {}, Lapp/morphe/extension/youtube/patches/VideoInformation;->lastPlayerResponseIsShort()Z
+
+    move-result v0
+
+    if-nez v0, :intercept_false
+
+    invoke-static {}, Lapp/morphe/extension/youtube/patches/VideoInformation;->lastVideoIdIsShort()Z
+
+    move-result v0
+
+    if-nez v0, :intercept_false
+
+    invoke-static {}, Lapp/morphe/extension/youtube/patches/VideoInformation;->isShortsPlayerInFront()Z
+
+    move-result v0
+
+    if-nez v0, :intercept_false
+
     invoke-static {}, Lapp/morphe/extension/youtube/patches/VideoInformation;->getPlaylistId()Ljava/lang/String;
 
     move-result-object v0
