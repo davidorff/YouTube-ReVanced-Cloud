@@ -191,6 +191,62 @@ jobs:
           }
           if ($resourceHits.Count -eq 0) { $lines.Add("No matching resource strings found in selected XML files.") }
 
+          $lines.Add("")
+          $lines.Add("## Deep source extraction: existing playlist/autoplay implementation")
+          $deepFiles = @(
+            "smali_classes14\app\morphe\extension\youtube\patches\DisablePlaylistAutoplayPatch.smali",
+            "smali_classes14\app\morphe\extension\youtube\patches\ReversePlaylistAutoplayPatch.smali",
+            "smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch.smali",
+            "smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch$ExternalSyntheticLambda0.smali",
+            "smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch$ExternalSyntheticLambda1.smali",
+            "smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch$ExternalSyntheticLambda2.smali"
+          )
+          foreach ($relativePath in $deepFiles) {
+            $sourcePath = Join-Path $decoded $relativePath
+            $lines.Add("")
+            $lines.Add("===== SOURCE FILE: $relativePath =====")
+            if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
+              foreach ($sourceLine in (Get-Content -LiteralPath $sourcePath)) { $lines.Add($sourceLine) }
+            } else {
+              $lines.Add("MISSING")
+            }
+          }
+
+          $contextTargets = @(
+            @{ Path = "smali_classes10\arcr.smali"; Pattern = "shouldSkipPlaylistAutoplay"; Before = 65; After = 55 },
+            @{ Path = "smali_classes12\ohk.smali"; Pattern = "shouldSkipPlaylistAutoplay"; Before = 65; After = 55 },
+            @{ Path = "smali_classes12\ohs.smali"; Pattern = "shouldSkipPlaylistAutoplay"; Before = 65; After = 55 },
+            @{ Path = "smali_classes12\app\morphe\extension\youtube\patches\LoopCountPatch.smali"; Pattern = "DisablePlaylistAutoplayPatch"; Before = 45; After = 45 },
+            @{ Path = "smali_classes14\app\morphe\extension\youtube\settings\Settings.smali"; Pattern = "morphe_disable_playlist_autoplay"; Before = 35; After = 45 },
+            @{ Path = "smali_classes14\app\morphe\extension\youtube\settings\Settings.smali"; Pattern = "morphe_autoplay_control"; Before = 35; After = 45 },
+            @{ Path = "smali_classes14\app\morphe\extension\youtube\videoplayer\AutoplayButton.smali"; Pattern = "morphe_autoplay_control_title"; Before = 35; After = 45 },
+            @{ Path = "res\xml\morphe_prefs.xml"; Pattern = "morphe_disable_playlist_autoplay"; Before = 25; After = 30 },
+            @{ Path = "res\values\strings.xml"; Pattern = "morphe_disable_playlist_autoplay"; Before = 5; After = 10 }
+          )
+          foreach ($target in $contextTargets) {
+            $sourcePath = Join-Path $decoded $target.Path
+            $lines.Add("")
+            $lines.Add("===== CONTEXT: $($target.Path) :: $($target.Pattern) =====")
+            if (!(Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
+              $lines.Add("MISSING")
+              continue
+            }
+            $sourceLines = Get-Content -LiteralPath $sourcePath
+            $matches = @(Select-String -LiteralPath $sourcePath -Pattern $target.Pattern -SimpleMatch)
+            if ($matches.Count -eq 0) {
+              $lines.Add("NO MATCH")
+              continue
+            }
+            foreach ($match in $matches) {
+              $first = [Math]::Max(1, $match.LineNumber - $target.Before)
+              $last = [Math]::Min($sourceLines.Count, $match.LineNumber + $target.After)
+              $lines.Add("--- Lines $first-$last (match at $($match.LineNumber)) ---")
+              for ($n = $first; $n -le $last; $n++) {
+                $lines.Add(("{0,6}: {1}" -f $n, $sourceLines[$n - 1]))
+              }
+            }
+          }
+
           [IO.File]::WriteAllLines($report, $lines, [Text.UTF8Encoding]::new($false))
           Write-Host "APK_PACKAGE=$package"
           Write-Host "APK_VERSION_NAME=$versionName"
