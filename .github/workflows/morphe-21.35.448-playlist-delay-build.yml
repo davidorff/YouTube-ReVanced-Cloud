@@ -530,17 +530,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not read selected Draft Release ID $($selectedRelease.id)." }
           $releaseDetail = $releaseDetailJson | ConvertFrom-Json
           if (-not $releaseDetail.draft) { throw "Selected release is not a Draft Release." }
-          $uploadBase = "https://uploads.github.com/repos/$repo/releases/$($selectedRelease.id)/assets"
-
-          foreach ($assetName in @($apkName,$reportName)) {
-            $oldAssets = @($releaseDetail.assets | Where-Object { $_.name -ceq $assetName })
-            foreach ($oldAsset in $oldAssets) {
-              & $gh.Source api --method DELETE "repos/$repo/releases/assets/$($oldAsset.id)"
-              if ($LASTEXITCODE -ne 0) { throw "Could not remove old release asset $assetName (ID $($oldAsset.id))." }
-              Write-Host "OUTPUT_OLD_ASSET_REMOVED=$assetName ID=$($oldAsset.id)"
-            }
-          }
-
           $uploads = @(
             @{ Path = $env:MORPHE_SIGNED_APK; Name = $apkName; Type = "application/vnd.android.package-archive" },
             @{ Path = $env:MORPHE_REPORT; Name = $reportName; Type = "text/plain" }
@@ -548,10 +537,21 @@ jobs:
           foreach ($asset in $uploads) {
             if (!(Test-Path -LiteralPath $asset.Path -PathType Leaf)) { throw "Release asset file is missing: $($asset.Path)" }
             $encodedName = [uri]::EscapeDataString($asset.Name)
-            $url = "$uploadBase?name=$encodedName"
+            $uploadUri = [System.UriBuilder]::new("https", "uploads.github.com")
+            $uploadUri.Path = "/repos/$repo/releases/$($selectedRelease.id)/assets"
+            $uploadUri.Query = "name=$encodedName"
+            $url = $uploadUri.Uri.AbsoluteUri
+            if ($uploadUri.Uri.Host -cne "uploads.github.com") { throw "Invalid GitHub release upload host." }
+            Write-Host "OUTPUT_UPLOAD_TARGET_HOST=$($uploadUri.Uri.Host) PATH=$($uploadUri.Uri.AbsolutePath)"
             $responsePath = Join-Path $env:RUNNER_TEMP ($asset.Name + ".upload-response.json")
-            $status = & curl.exe --location --silent --show-error --fail-with-body --request POST --header "Authorization: Bearer $env:GH_TOKEN" --header "Accept: application/vnd.github+json" --header "X-GitHub-Api-Version: 2022-11-28" --header "Content-Type: $($asset.Type)" --data-binary "@$($asset.Path)" --output $responsePath --write-out "%{http_code}" $url
-            if ($LASTEXITCODE -ne 0 -or "$status" -ne "201") {
+            $headers = @{
+              Authorization = "Bearer $env:GH_TOKEN"
+              Accept = "application/vnd.github+json"
+              "X-GitHub-Api-Version" = "2022-11-28"
+            }
+            $uploadResponse = Invoke-WebRequest -Uri $url -Method Post -Headers $headers -ContentType $asset.Type -InFile $asset.Path -OutFile $responsePath -SkipHttpErrorCheck
+            $status = [string]$uploadResponse.StatusCode
+            if ($status -ne "201") {
               $responseText = if (Test-Path $responsePath) { Get-Content -LiteralPath $responsePath -Raw } else { "" }
               throw "Release asset upload failed for $($asset.Name): HTTP $status $responseText"
             }
@@ -560,6 +560,13 @@ jobs:
               throw "Release asset upload verification failed for $($asset.Name)."
             }
             Write-Host "OUTPUT_ASSET_UPLOADED=$($uploaded.name) BYTES=$($uploaded.size) ID=$($uploaded.id)"
+
+            $previousAssets = @($releaseDetail.assets | Where-Object { $_.name -ceq $asset.Name })
+            foreach ($previousAsset in $previousAssets) {
+              & $gh.Source api --method DELETE "repos/$repo/releases/assets/$($previousAsset.id)"
+              if ($LASTEXITCODE -ne 0) { throw "New asset uploaded, but old asset cleanup failed for $($asset.Name) (ID $($previousAsset.id))." }
+              Write-Host "OUTPUT_OLD_ASSET_REMOVED=$($asset.Name) ID=$($previousAsset.id)"
+            }
           }
 
           foreach ($duplicate in $matchingReleases) {
