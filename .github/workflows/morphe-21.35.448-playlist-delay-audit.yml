@@ -194,12 +194,15 @@ jobs:
           $lines.Add("")
           $lines.Add("## Deep source extraction: existing playlist/autoplay implementation")
           $deepFiles = @(
-            "smali_classes14\app\morphe\extension\youtube\patches\DisablePlaylistAutoplayPatch.smali",
-            "smali_classes14\app\morphe\extension\youtube\patches\ReversePlaylistAutoplayPatch.smali",
-            "smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch.smali",
-            "smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch$ExternalSyntheticLambda0.smali",
-            "smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch$ExternalSyntheticLambda1.smali",
-            "smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch$ExternalSyntheticLambda2.smali"
+            'smali_classes14\app\morphe\extension\youtube\patches\DisablePlaylistAutoplayPatch.smali',
+            'smali_classes14\app\morphe\extension\youtube\patches\ReversePlaylistAutoplayPatch.smali',
+            'smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch.smali',
+            'smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch$ExternalSyntheticLambda0.smali',
+            'smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch$ExternalSyntheticLambda1.smali',
+            'smali_classes14\app\morphe\extension\youtube\patches\AutoplayControlPatch$ExternalSyntheticLambda2.smali',
+            'smali_classes12\app\morphe\extension\youtube\patches\LoopCountPatch$Navigator.smali',
+            'smali_classes14\app\morphe\extension\youtube\patches\AutoplayRule.smali',
+            'smali_classes14\app\morphe\extension\youtube\patches\AutoplayRule$Mode.smali'
           )
           foreach ($relativePath in $deepFiles) {
             $sourcePath = Join-Path $decoded $relativePath
@@ -217,6 +220,12 @@ jobs:
             @{ Path = "smali_classes12\ohk.smali"; Pattern = "shouldSkipPlaylistAutoplay"; Before = 65; After = 55 },
             @{ Path = "smali_classes12\ohs.smali"; Pattern = "shouldSkipPlaylistAutoplay"; Before = 65; After = 55 },
             @{ Path = "smali_classes12\app\morphe\extension\youtube\patches\LoopCountPatch.smali"; Pattern = "DisablePlaylistAutoplayPatch"; Before = 45; After = 45 },
+            @{ Path = "smali_classes12\app\morphe\extension\youtube\patches\LoopCountPatch.smali"; Pattern = "onNavigation"; Before = 35; After = 100 },
+            @{ Path = "smali_classes12\app\morphe\extension\youtube\patches\LoopCountPatch.smali"; Pattern = "navigatorRef"; Before = 25; After = 35 },
+            @{ Path = "smali_classes12\app\morphe\extension\youtube\patches\LoopCountPatch.smali"; Pattern = "Navigator;->"; Before = 20; After = 35 },
+            @{ Path = "smali_classes12\app\morphe\extension\youtube\patches\LocalQueuePatch.smali"; Pattern = "shouldCancelNavigation"; Before = 30; After = 60 },
+            @{ Path = "smali_classes12\app\morphe\extension\youtube\patches\queue\NativePlaylistQueuePatch.smali"; Pattern = "deferPlaylistNavigation"; Before = 30; After = 65 },
+            @{ Path = "smali_classes12\app\morphe\extension\youtube\patches\queue\NativePlaylistQueuePatch.smali"; Pattern = "isQueuePlaying"; Before = 20; After = 35 },
             @{ Path = "smali_classes14\app\morphe\extension\youtube\settings\Settings.smali"; Pattern = "morphe_disable_playlist_autoplay"; Before = 35; After = 45 },
             @{ Path = "smali_classes14\app\morphe\extension\youtube\settings\Settings.smali"; Pattern = "morphe_autoplay_control"; Before = 35; After = 45 },
             @{ Path = "smali_classes14\app\morphe\extension\youtube\videoplayer\AutoplayButton.smali"; Pattern = "morphe_autoplay_control_title"; Before = 35; After = 45 },
