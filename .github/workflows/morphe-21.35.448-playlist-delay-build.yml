@@ -536,36 +536,48 @@ jobs:
           )
           foreach ($asset in $uploads) {
             if (!(Test-Path -LiteralPath $asset.Path -PathType Leaf)) { throw "Release asset file is missing: $($asset.Path)" }
-            $encodedName = [uri]::EscapeDataString($asset.Name)
-            $uploadUri = [System.UriBuilder]::new("https", "uploads.github.com")
-            $uploadUri.Path = "/repos/$repo/releases/$($selectedRelease.id)/assets"
-            $uploadUri.Query = "name=$encodedName"
-            $url = $uploadUri.Uri.AbsoluteUri
-            if ($uploadUri.Uri.Host -cne "uploads.github.com") { throw "Invalid GitHub release upload host." }
-            Write-Host "OUTPUT_UPLOAD_TARGET_HOST=$($uploadUri.Uri.Host) PATH=$($uploadUri.Uri.AbsolutePath)"
-            $responsePath = Join-Path $env:RUNNER_TEMP ($asset.Name + ".upload-response.json")
-            $headers = @{
-              Authorization = "Bearer $env:GH_TOKEN"
-              Accept = "application/vnd.github+json"
-              "X-GitHub-Api-Version" = "2022-11-28"
-            }
-            $uploadResponse = Invoke-WebRequest -Uri $url -Method Post -Headers $headers -ContentType $asset.Type -InFile $asset.Path -OutFile $responsePath -SkipHttpErrorCheck
-            $status = [string]$uploadResponse.StatusCode
-            if ($status -ne "201") {
-              $responseText = if (Test-Path $responsePath) { Get-Content -LiteralPath $responsePath -Raw } else { "" }
-              throw "Release asset upload failed for $($asset.Name): HTTP $status $responseText"
-            }
-            $uploaded = Get-Content -LiteralPath $responsePath -Raw | ConvertFrom-Json
-            if ($uploaded.name -cne $asset.Name -or $uploaded.state -cne "uploaded") {
-              throw "Release asset upload verification failed for $($asset.Name)."
-            }
-            Write-Host "OUTPUT_ASSET_UPLOADED=$($uploaded.name) BYTES=$($uploaded.size) ID=$($uploaded.id)"
+            $fileInfo = Get-Item -LiteralPath $asset.Path
+            $localDigest = "sha256:" + (Get-FileHash -LiteralPath $asset.Path -Algorithm SHA256).Hash.ToLowerInvariant()
+            $existingAssets = @($releaseDetail.assets | Where-Object { $_.name -ceq $asset.Name })
+            $uploaded = $existingAssets | Where-Object { $_.size -eq $fileInfo.Length -and $_.digest -ceq $localDigest } | Select-Object -First 1
 
-            $previousAssets = @($releaseDetail.assets | Where-Object { $_.name -ceq $asset.Name })
-            foreach ($previousAsset in $previousAssets) {
-              & $gh.Source api --method DELETE "repos/$repo/releases/assets/$($previousAsset.id)"
-              if ($LASTEXITCODE -ne 0) { throw "New asset uploaded, but old asset cleanup failed for $($asset.Name) (ID $($previousAsset.id))." }
-              Write-Host "OUTPUT_OLD_ASSET_REMOVED=$($asset.Name) ID=$($previousAsset.id)"
+            if ($uploaded) {
+              Write-Host "OUTPUT_ASSET_ALREADY_PRESENT=$($uploaded.name) BYTES=$($uploaded.size) ID=$($uploaded.id) DIGEST=$($uploaded.digest)"
+            } else {
+              foreach ($previousAsset in $existingAssets) {
+                & $gh.Source api --method DELETE "repos/$repo/releases/assets/$($previousAsset.id)"
+                if ($LASTEXITCODE -ne 0) { throw "Could not remove superseded release asset $($asset.Name) (ID $($previousAsset.id))." }
+                Write-Host "OUTPUT_OLD_ASSET_REMOVED=$($asset.Name) ID=$($previousAsset.id)"
+              }
+
+              $encodedName = [uri]::EscapeDataString($asset.Name)
+              $uploadUri = [System.UriBuilder]::new("https", "uploads.github.com")
+              $uploadUri.Path = "/repos/$repo/releases/$($selectedRelease.id)/assets"
+              $uploadUri.Query = "name=$encodedName"
+              $url = $uploadUri.Uri.AbsoluteUri
+              if ($uploadUri.Uri.Host -cne "uploads.github.com") { throw "Invalid GitHub release upload host." }
+              Write-Host "OUTPUT_UPLOAD_TARGET_HOST=$($uploadUri.Uri.Host) PATH=$($uploadUri.Uri.AbsolutePath)"
+              $headers = @{
+                Authorization = "Bearer $env:GH_TOKEN"
+                Accept = "application/vnd.github+json"
+                "X-GitHub-Api-Version" = "2022-11-28"
+              }
+              $uploadResponse = Invoke-WebRequest -Uri $url -Method Post -Headers $headers -ContentType $asset.Type -InFile $asset.Path -SkipHttpErrorCheck
+              $status = [string]$uploadResponse.StatusCode
+              if ($status -ne "201") {
+                throw "Release asset upload failed for $($asset.Name): HTTP $status $($uploadResponse.Content)"
+              }
+              $uploaded = $uploadResponse.Content | ConvertFrom-Json
+              if ($uploaded.name -cne $asset.Name -or $uploaded.state -cne "uploaded" -or $uploaded.size -ne $fileInfo.Length -or $uploaded.digest -cne $localDigest) {
+                throw "Release asset upload verification failed for $($asset.Name)."
+              }
+              Write-Host "OUTPUT_ASSET_UPLOADED=$($uploaded.name) BYTES=$($uploaded.size) ID=$($uploaded.id) DIGEST=$($uploaded.digest)"
+            }
+
+            foreach ($duplicateAsset in $existingAssets | Where-Object { $_.id -ne $uploaded.id }) {
+              & $gh.Source api --method DELETE "repos/$repo/releases/assets/$($duplicateAsset.id)"
+              if ($LASTEXITCODE -ne 0) { throw "Could not remove duplicate release asset $($asset.Name) (ID $($duplicateAsset.id))." }
+              Write-Host "OUTPUT_DUPLICATE_ASSET_REMOVED=$($asset.Name) ID=$($duplicateAsset.id)"
             }
           }
 
