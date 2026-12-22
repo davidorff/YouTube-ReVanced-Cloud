@@ -175,6 +175,63 @@ jobs:
           if ($remaining.Count -ne 0) { throw "Invalid MCC resource configurations remain after cleanup." }
           Write-Host "INVALID_MCC_RESOURCE_CLEANUP=PASS"
 
+      - name: Diagnose Morphe header style attributes before resource linking
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $res = Join-Path $env:MORPHE_DECODED_APK "res"
+          $report = Join-Path $env:RUNNER_TEMP "morphe-resource-link-diagnostics.txt"
+          $lines = [System.Collections.Generic.List[string]]::new()
+          $lines.Add("Morphe 21.35.448 resource link diagnostic")
+          $lines.Add("")
+          $lines.Add("=== Styles entries mentioning morphe_header ===")
+          $styles = Join-Path $res "values\styles.xml"
+          if (Test-Path -LiteralPath $styles) {
+            $styleLines = Get-Content -LiteralPath $styles
+            $hits = @(Select-String -LiteralPath $styles -Pattern "morphe_header" -SimpleMatch)
+            foreach ($hit in $hits) {
+              $first = [Math]::Max(1,$hit.LineNumber-4)
+              $last = [Math]::Min($styleLines.Count,$hit.LineNumber+4)
+              $lines.Add("--- styles.xml lines $first-$last ---")
+              for ($n=$first; $n -le $last; $n++) { $lines.Add(("{0,6}: {1}" -f $n,$styleLines[$n-1])) }
+            }
+          } else { $lines.Add("styles.xml missing") }
+
+          $lines.Add("")
+          $lines.Add("=== Any XML references or definitions ===")
+          $xmlFiles = @(Get-ChildItem -LiteralPath $res -Recurse -File -Filter "*.xml")
+          $allHits = @($xmlFiles | Select-String -Pattern "morphe_header" -SimpleMatch)
+          foreach ($hit in $allHits) {
+            $relative = $hit.Path.Substring($res.Length).TrimStart("\","/")
+            $lines.Add("$relative : $($hit.Line.Trim())")
+          }
+          if ($allHits.Count -eq 0) { $lines.Add("NO MATCHES") }
+
+          $lines.Add("")
+          $lines.Add("=== values/ attrs files ===")
+          $values = Join-Path $res "values"
+          if (Test-Path -LiteralPath $values) {
+            foreach ($file in (Get-ChildItem -LiteralPath $values -File | Where-Object { $_.Name -match "attr|public" })) {
+              $lines.Add("$($file.Name) bytes=$($file.Length)")
+              foreach ($hit in (Select-String -LiteralPath $file.FullName -Pattern "morphe_header" -SimpleMatch)) {
+                $lines.Add("  $($hit.Line.Trim())")
+              }
+            }
+          }
+
+          $lines.Add("")
+          $lines.Add("=== Apktool metadata framework and resource flags ===")
+          $yml = Join-Path $env:MORPHE_DECODED_APK "apktool.yml"
+          if (Test-Path -LiteralPath $yml) {
+            foreach ($hit in (Select-String -LiteralPath $yml -Pattern "usesFramework|ids:|resourcesAreCompressed|sparseResources|packageInfo|versionInfo" -Context 0,8)) {
+              $lines.Add($hit.ToString())
+              foreach ($c in $hit.Context.PostContext) { $lines.Add($c) }
+            }
+          }
+          [IO.File]::WriteAllLines($report,$lines,[Text.UTF8Encoding]::new($false))
+          Get-Content -LiteralPath $report
+          "MORPHE_RESOURCE_DIAGNOSTICS=$report" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Rebuild patched APK with Apktool
         shell: pwsh
         run: |
