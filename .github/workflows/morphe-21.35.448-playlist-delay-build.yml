@@ -139,6 +139,9 @@ jobs:
           $checks = @(
             @{ Path = "smali_classes14\app\morphe\extension\youtube\patches\PlaylistAutoplayDelayPatch.smali"; Pattern = "postDelayed(Ljava/lang/Runnable;J)Z" },
             @{ Path = "smali_classes14\app\morphe\extension\youtube\patches\PlaylistAutoplayDelayPatch.smali"; Pattern = "const-wide/16 v2, 0x3e8" },
+            @{ Path = "smali_classes14\app\morphe\extension\youtube\patches\PlaylistAutoplayDelayPatch.smali"; Pattern = "VideoInformation;->lastPlayerResponseIsShort()Z" },
+            @{ Path = "smali_classes14\app\morphe\extension\youtube\patches\PlaylistAutoplayDelayPatch.smali"; Pattern = "VideoInformation;->lastVideoIdIsShort()Z" },
+            @{ Path = "smali_classes14\app\morphe\extension\youtube\patches\PlaylistAutoplayDelayPatch.smali"; Pattern = "VideoInformation;->isShortsPlayerInFront()Z" },
             @{ Path = "smali_classes14\app\morphe\extension\youtube\settings\Settings.smali"; Pattern = "PLAYLIST_AUTOPLAY_DELAY" },
             @{ Path = "res\xml\morphe_prefs.xml"; Pattern = "morphe_playlist_autoplay_delay" },
             @{ Path = "res\xml\morphe_prefs_icons.xml"; Pattern = "morphe_playlist_autoplay_delay" },
