@@ -324,9 +324,82 @@ def main() -> int:
             "path": method.path,
             "string_anchors": sorted(method.strings & {"pc"}),
             "opcodes": method.opcodes[:24],
+            "body": method.lines[:180],
         }
         for method in candidates["auto_captions_start_video_informer"]
     ]
+
+    # The pinned Video ads fingerprint has two string anchors. On a new target,
+    # report each remaining anchor method and trace direct callers; never assume
+    # that a method merely containing an error string is the ad-loader hook.
+    def invoke_refs(method: Method) -> list[str]:
+        return [
+            match.group(0)
+            for line in method.instructions
+            if line.startswith("invoke-")
+            for match in [METHOD_REF_RE.search(line)]
+            if match
+        ]
+
+    video_ads_call_targets = sorted({
+        f"{method.owner}->{method.name}{method.descriptor}"
+        for rows in video_ads_anchor_methods.values()
+        for method in methods
+        if any(literal in method.strings for literal in VIDEO_ADS_STRINGS)
+    })
+    # Build an explicit lookup from each literal-bearing method to its callers.
+    literal_method_lookup = {
+        f"{method.owner}->{method.name}{method.descriptor}": method
+        for method in methods
+        if method.strings & VIDEO_ADS_STRINGS
+    }
+    video_ads_candidate_bodies = []
+    for target_ref, method in literal_method_lookup.items():
+        callers = []
+        for caller in methods:
+            for line_index, line in enumerate(caller.lines):
+                if target_ref in line and "invoke-" in line:
+                    callers.append({
+                        "owner": caller.owner,
+                        "name": caller.name,
+                        "descriptor": caller.descriptor,
+                        "flags": sorted(caller.flags),
+                        "path": caller.path,
+                        "line": line_index,
+                        "invoke": line.strip(),
+                        "context": caller.lines[max(0, line_index - 5):min(len(caller.lines), line_index + 7)],
+                    })
+        video_ads_candidate_bodies.append({
+            "owner": method.owner,
+            "name": method.name,
+            "descriptor": method.descriptor,
+            "flags": sorted(method.flags),
+            "path": method.path,
+            "strings": sorted(method.strings & VIDEO_ADS_STRINGS),
+            "body": method.lines[:260],
+            "direct_callers": callers[:100],
+        })
+
+    # Find dialog-producing methods that could replace the old fullscreen
+    # AdsDialog fingerprint. This is discovery only; candidates need source review.
+    fullscreen_dialog_candidates = []
+    for method in methods:
+        refs = invoke_refs(method)
+        if method.descriptor.startswith("([BL") and any("->show()V" in ref for ref in refs):
+            resource_names_for_method = sorted(
+                name for name in method_resource_names(method, ids)
+                if re.search(r"(dialog|animation|ad|fullscreen|webview)", name, re.IGNORECASE)
+            )
+            fullscreen_dialog_candidates.append({
+                "owner": method.owner,
+                "name": method.name,
+                "descriptor": method.descriptor,
+                "flags": sorted(method.flags),
+                "path": method.path,
+                "resource_names": resource_names_for_method,
+                "show_calls": [ref for ref in refs if "->show()V" in ref],
+                "body": method.lines[:220],
+            })
 
     report = {
         "schema_version": 2,
@@ -336,6 +409,8 @@ def main() -> int:
             },
             "video_ads_literal_method_details": video_ads_anchor_methods,
             "auto_captions_start_video_informer_details": caption_informer_candidates,
+            "video_ads_candidate_methods_and_direct_callers": video_ads_candidate_bodies,
+            "fullscreen_dialog_method_candidates": fullscreen_dialog_candidates,
         },
         "target": {
             "youtube_version": "21.39.525",
@@ -383,6 +458,24 @@ def main() -> int:
                 f"- `{match['owner']}->{match['name']}{match['descriptor']}` "
                 f"flags={','.join(match['flags'])}; file=`{match['path']}`"
             )
+    lines += ["", "## Candidate call-graph review", ""]
+    for candidate in video_ads_candidate_bodies:
+        lines.append(
+            f"### Video Ads literal method `{candidate['owner']}->{candidate['name']}{candidate['descriptor']}`"
+        )
+        lines.append(f"Strings: {candidate['strings']}")
+        lines.append(f"Direct callers: {len(candidate['direct_callers'])}")
+        for caller in candidate["direct_callers"][:30]:
+            lines.append(
+                f"- `{caller['owner']}->{caller['name']}{caller['descriptor']}` "
+                f"at smali line {caller['line']}: {caller['invoke']}"
+            )
+    lines.append(f"Fullscreen dialog shape candidates: {len(fullscreen_dialog_candidates)}")
+    for candidate in fullscreen_dialog_candidates[:50]:
+        lines.append(
+            f"- `{candidate['owner']}->{candidate['name']}{candidate['descriptor']}` "
+            f"resources={candidate['resource_names']} file=`{candidate['path']}`"
+        )
     lines += [
         "",
         "## Resource presence",
