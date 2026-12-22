@@ -160,6 +160,21 @@ jobs:
           }
           Write-Host "PATCH_SOURCE_VERIFY=PASS"
 
+      - name: Remove invalid non-standard MCC resource configuration folders
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $resRoot = Join-Path $env:MORPHE_DECODED_APK "res"
+          $invalid = @(Get-ChildItem -LiteralPath $resRoot -Directory | Where-Object { $_.Name -match '^values-mcc\d{4,}($|-)' })
+          Write-Host "INVALID_MCC_RESOURCE_FOLDERS=$($invalid.Count)"
+          foreach ($folder in $invalid) {
+            Write-Host "REMOVING_UNMATCHABLE_RESOURCE_CONFIG=$($folder.Name)"
+            Remove-Item -LiteralPath $folder.FullName -Recurse -Force
+          }
+          $remaining = @(Get-ChildItem -LiteralPath $resRoot -Directory | Where-Object { $_.Name -match '^values-mcc\d{4,}($|-)' })
+          if ($remaining.Count -ne 0) { throw "Invalid MCC resource configurations remain after cleanup." }
+          Write-Host "INVALID_MCC_RESOURCE_CLEANUP=PASS"
+
       - name: Rebuild patched APK with Apktool
         shell: pwsh
         run: |
