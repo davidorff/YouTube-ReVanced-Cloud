@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299972'
+$MinimumInstalledVersionCode = '1561299973'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -201,6 +201,7 @@ $patchArgs = @(
     '-p',$rvp,
     '--exclusive',
     '-e','Vertical video swipe',
+    '-e','Disable auto captions',
     '-e','Swipe controls',
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
@@ -220,7 +221,7 @@ $build = Invoke-Captured 'BUILD INDEPENDENT PACKAGE APK' $javaPath $patchArgs
 if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
     throw "Independent-package patch build failed. See $log"
 }
-foreach ($patchName in @('Vertical video swipe','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name')) {
+foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
     }
 Add-Report "OUTPUT_APK=$outApk"
@@ -313,6 +314,7 @@ $updateArgs = @(
     '-p',$rvp,
     '--exclusive',
     '-e','Vertical video swipe',
+    '-e','Disable auto captions',
     '-e','Swipe controls',
     '-e','GmsCore support',
     '-e','Suppress GmsCore uncertified-device screen',
@@ -334,7 +336,7 @@ $updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
     throw 'Could not build the same-package versionCode increment candidate.'
 }
-foreach ($patchName in @('Vertical video swipe','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name','Change version code')) {
+foreach ($patchName in @('Vertical video swipe','Disable auto captions','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name','Change version code')) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
     }
@@ -392,7 +394,9 @@ foreach ($marker in @(
     'blockInitPlaybackRequest(Ljava/lang/String;)Ljava/lang/String;',
     'blockGetWatchRequest(Landroid/net/Uri;)Landroid/net/Uri;',
     'blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;',
-    'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V'
+    'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V',
+    'DisableAutoCaptionsPatch;->disableAutoCaptions()Z',
+    'DisableAutoCaptionsPatch;->setCaptionsButtonStatus(Z)V'
 )) {
     if (-not $updateSmaliText.Contains($marker)) {
         throw "Final update DEX is missing a required official Spoof/GmsCore/vertical-swipe hook: $marker"
@@ -493,6 +497,17 @@ Add-Report 'FINAL_DEX_SPOOF_CACHE_MISS_UNAUTHENTICATED_RETRY=DISABLED'
 
 $debuggingResourceFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.xml' -File -Recurse)
 $debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+$autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
+$autoCaptionsButtonStatusCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->setCaptionsButtonStatus\(Z\)V\s*$').Count
+if ($autoCaptionsDisableCallCount -lt 1 -or $autoCaptionsButtonStatusCallCount -lt 2) {
+    throw "Final DEX is missing auto-caption runtime hooks: disable_calls=$autoCaptionsDisableCallCount button_status_calls=$autoCaptionsButtonStatusCallCount"
+}
+if (-not $debuggingResourceText.Contains('revanced_disable_auto_captions') -and -not $updateSmaliText.Contains('revanced_disable_auto_captions')) {
+    throw 'Final update is missing the Disable auto captions preference resource.'
+}
+Add-Report "FINAL_DEX_AUTO_CAPTIONS_DISABLE_CALLS=$autoCaptionsDisableCallCount"
+Add-Report "FINAL_DEX_AUTO_CAPTIONS_BUTTON_STATUS_CALLS=$autoCaptionsButtonStatusCallCount"
+Add-Report 'FINAL_AUTO_CAPTIONS_PREFERENCE_RESOURCE=VERIFIED'
 $debugHelperNames = @(
     'patch_getBooleanFeatureFlag',
     'patch_getDoubleFeatureFlag',
