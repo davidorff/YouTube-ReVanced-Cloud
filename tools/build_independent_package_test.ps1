@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299974'
+$MinimumInstalledVersionCode = '1561299975'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -192,6 +192,85 @@ if ($oldBadging.ExitCode -ne 0 -or $oldBadging.Text -notmatch "package: name='(c
     throw 'Existing signed baseline APK has unexpected package/version metadata.'
 }
 
+
+# Probe every official Player-page patch (plus the related Video/Seekbar groups)
+# independently against the exact pinned stock APK. Only explicit patcher
+# successes are included in the combined package; failed/ambiguous hooks are
+# recorded and never become menu-only placeholders.
+$playerPatchCandidates = @(
+    'Spoof app version',
+    'Exit fullscreen',
+    'Open videos fullscreen',
+    'Custom player overlay opacity',
+    'Hide player overlay buttons',
+    'Hide player flyout menu items',
+    'Disable player popup panels',
+    'Miniplayer',
+    'Hide related video overlay',
+    'Hide autoplay preview',
+    'Hide info cards',
+    'Hide video action buttons',
+    'Disable fullscreen ambient mode',
+    'Hide end screen cards',
+    'Hide end screen suggested video',
+    'Disable chapter skip double tap',
+    'Disable rolling number animations',
+    'Disable haptic feedback',
+    'Loop video',
+    'Copy video URL',
+    'Downloads',
+    'Playback speed',
+    'Video quality',
+    'Seekbar',
+    'Pause on audio interrupt'
+)
+$playerPatchNames = [System.Collections.Generic.List[string]]::new()
+$playerProbeRoot = Join-Path $WorkRoot "player-patch-probes-$stamp"
+New-Item -ItemType Directory -Force -Path $playerProbeRoot | Out-Null
+Add-Report "PLAYER_PATCH_PROBE_COUNT=$($playerPatchCandidates.Count)"
+foreach ($playerPatchName in $playerPatchCandidates) {
+    $safePatchName = $playerPatchName -replace '[^A-Za-z0-9]+','_'
+    $probeApk = Join-Path $playerProbeRoot "$safePatchName.apk"
+    $probeArgs = @(
+        '-jar',$cli,
+        'patch','-b',
+        '-p',$rvp,
+        '--exclusive',
+        '-e',$playerPatchName,
+        '-o',$probeApk,
+        $stock
+    )
+    $oldPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $probeOutput = @(& $javaPath @probeArgs 2>&1)
+        $probeExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $oldPreference
+    }
+    $probeText = ($probeOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+    $probeSuccessPattern = '(?m)"' + [regex]::Escape($playerPatchName) + '"[ \t]+succeeded\b'
+    $probeFailedPattern = '(?m)"' + [regex]::Escape($playerPatchName) + '"[ \t]+failed\s*:'
+    if ($probeExit -eq 0 -and (Test-Path -LiteralPath $probeApk -PathType Leaf) -and
+        $probeText -match $probeSuccessPattern -and $probeText -notmatch $probeFailedPattern) {
+        $playerPatchNames.Add($playerPatchName)
+        Add-Report "PLAYER_PATCH_PROBE=PASS NAME=$playerPatchName"
+    } else {
+        Add-Report "PLAYER_PATCH_PROBE=BLOCKED NAME=$playerPatchName EXIT=$probeExit"
+        $detail = @($probeOutput | ForEach-Object { [string]$_ } | Where-Object {
+            $_ -match 'failed|incompatible|fingerprint|Required value|not found|Exception|ERROR'
+        } | Select-Object -Last 8)
+        foreach ($detailLine in $detail) { Add-Report "PLAYER_PATCH_PROBE_DETAIL=$detailLine" }
+    }
+    if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
+}
+if (-not $playerPatchNames.Contains('Spoof app version')) {
+    throw "Required user-requested patch 'Spoof app version' did not pass its independent 21.39.525 application probe."
+}
+Add-Report "PLAYER_PATCH_PROBE_PASSED=$($playerPatchNames -join ';')"
+Add-Report "PLAYER_PATCH_PROBE_BLOCKED=$(@($playerPatchCandidates | Where-Object { -not $playerPatchNames.Contains($_) }) -join ';')"
+if (Test-Path -LiteralPath $playerProbeRoot) { Remove-Item -LiteralPath $playerProbeRoot -Recurse -Force }
+
 $outApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-$ExpectedVersionCode-$stamp.apk"
 if (Test-Path -LiteralPath $outApk) { throw "Output already exists; refusing to overwrite: $outApk" }
 
@@ -209,6 +288,7 @@ $patchArgs = @(
     '-e','Suppress GmsCore uncertified-device screen',
     '-e','Spoof video streams',
     '-e','Enable debugging',
+    '-e','Spoof app version',
     '-e','Change package name',
     '-OPackage name=app.revanced.android.youtube',
     '-OGmsCore vendor group ID=app.revanced',
@@ -223,7 +303,7 @@ $build = Invoke-Captured 'BUILD INDEPENDENT PACKAGE APK' $javaPath $patchArgs
 if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
     throw "Independent-package patch build failed. See $log"
 }
-foreach ($patchName in @('Vertical video swipe','Disable auto captions','Hide ads','Video ads','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name')) {
+foreach ($patchName in (@('Vertical video swipe','Disable auto captions','Hide ads','Video ads','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Spoof app version','Change package name') + @($playerPatchNames))) {
     Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
     }
 Add-Report "OUTPUT_APK=$outApk"
@@ -324,6 +404,7 @@ $updateArgs = @(
     '-e','Suppress GmsCore uncertified-device screen',
     '-e','Spoof video streams',
     '-e','Enable debugging',
+    '-e','Spoof app version',
     '-e','Change package name',
     '-e','Change version code',
     '-OPackage name=app.revanced.android.youtube',
@@ -340,7 +421,7 @@ $updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
     throw 'Could not build the same-package versionCode increment candidate.'
 }
-foreach ($patchName in @('Vertical video swipe','Disable auto captions','Hide ads','Video ads','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name','Change version code')) {
+foreach ($patchName in (@('Vertical video swipe','Disable auto captions','Hide ads','Video ads','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Spoof app version','Change package name','Change version code') + @($playerPatchNames))) {
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
     }
@@ -407,7 +488,8 @@ foreach ($marker in @(
     'AdsFilter;->hideGetPremiumView()Z',
     'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
     'AdsFilter;->hideAdAttributionView(Landroid/view/View;)V',
-    'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z'
+    'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z',
+    'SpoofAppVersionPatch;->getYouTubeVersionOverride(Ljava/lang/String;)Ljava/lang/String;'
 )) {
     if (-not $updateSmaliText.Contains($marker)) {
         throw "Final update DEX is missing a required official Spoof/GmsCore/vertical-swipe hook: $marker"
@@ -523,6 +605,16 @@ Add-Report "FINAL_DEX_AUTO_CAPTIONS_DISABLE_CALLS=$autoCaptionsDisableCallCount"
 Add-Report "FINAL_DEX_AUTO_CAPTIONS_BUTTON_STATUS_CALLS=$autoCaptionsButtonStatusCallCount"
 Add-Report 'FINAL_AUTO_CAPTIONS_PREFERENCE_RESOURCE=VERIFIED'
 
+foreach ($appVersionKey in @('revanced_spoof_app_version','revanced_spoof_app_version_target')) {
+    if (-not $debuggingResourceText.Contains($appVersionKey) -and -not $updateSmaliText.Contains($appVersionKey)) {
+        throw "Final update is missing the Spoof app version preference: $appVersionKey"
+    }
+    Add-Report "FINAL_SPOOF_APP_VERSION_PREFERENCE_VERIFIED=$appVersionKey"
+}
+if ($updateSmaliText -notmatch 'SpoofAppVersionPatch;->getYouTubeVersionOverride\\(Ljava/lang/String;\\)Ljava/lang/String;') {
+    throw 'Final update DEX is missing the Spoof app version runtime override call.'
+}
+Add-Report 'FINAL_DEX_SPOOF_APP_VERSION_OVERRIDE=VERIFIED'
 $requiredAdPreferenceKeys = @(
     'revanced_hide_general_ads',
     'revanced_hide_video_ads',

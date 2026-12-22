@@ -5,6 +5,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewConfiguration;
 
 import java.lang.ref.WeakReference;
@@ -151,6 +152,17 @@ public final class VerticalVideoSwipeController {
         if (!isUsableView(page) || !isUsableView(player)) {
             Logger.printDebug(() -> "Vertical video swipe DOWN ignored: page/player view unavailable"
                     + ", page=" + describeView(page) + ", player=" + describeView(player));
+            return false;
+        }
+
+        // The watch page can place comments / information in a side panel beside
+        // the landscape fullscreen player. Those panels own their vertical scroll
+        // stream and must never be claimed by page-navigation swipe handling.
+        View scrollPanel = findScrollablePanelAtPoint(
+                page, page, player, event.getRawX(), event.getRawY());
+        if (scrollPanel != null) {
+            Logger.printDebug(() -> "Vertical video swipe DOWN passed through to independent panel scrolling: "
+                    + describeView(scrollPanel));
             return false;
         }
 
@@ -508,6 +520,69 @@ public final class VerticalVideoSwipeController {
             downEvent.recycle();
             downEvent = null;
         }
+    }
+
+    /**
+     * Finds a scrollable child under the initial touch coordinate. The page and
+     * player roots are traversal roots, not panel candidates: only a nested
+     * scroll container that actually owns the touched region is protected.
+     *
+     * Traversal is deepest-first and follows Android's front-to-back child order
+     * so a RecyclerView / ScrollView inside the landscape comments or details
+     * panel is detected even when the pointer begins on one of its child rows.
+     */
+    private static View findScrollablePanelAtPoint(
+            View current, View pageRoot, View playerRoot, float rawX, float rawY) {
+        if (!isUsableView(current) || !isPointInsideView(current, rawX, rawY)) {
+            return null;
+        }
+
+        if (current instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) current;
+            for (int index = group.getChildCount() - 1; index >= 0; index--) {
+                View child = group.getChildAt(index);
+                View match = findScrollablePanelAtPoint(child, pageRoot, playerRoot, rawX, rawY);
+                if (match != null) {
+                    return match;
+                }
+            }
+        }
+
+        if (current != pageRoot && current != playerRoot && isVerticalScrollableContainer(current)) {
+            return current;
+        }
+        return null;
+    }
+
+    private static boolean isVerticalScrollableContainer(View view) {
+        String className = view.getClass().getName();
+        String simpleName = view.getClass().getSimpleName();
+        boolean knownContainer = className.contains("RecyclerView")
+                || className.contains("NestedScrollView")
+                || className.contains("ScrollView")
+                || className.contains("AbsListView")
+                || className.contains("ListView")
+                || className.contains("WebView")
+                || className.contains("ViewPager2")
+                || className.contains("ViewPager")
+                || simpleName.equals("RecyclerView")
+                || simpleName.equals("NestedScrollView")
+                || simpleName.equals("ScrollView")
+                || simpleName.equals("ListView");
+
+        return knownContainer
+                || view.isNestedScrollingEnabled()
+                || view.canScrollVertically(-1)
+                || view.canScrollVertically(1);
+    }
+
+    private static boolean isPointInsideView(View view, float rawX, float rawY) {
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        float localX = rawX - location[0];
+        float localY = rawY - location[1];
+        return localX >= 0f && localY >= 0f
+                && localX < view.getWidth() && localY < view.getHeight();
     }
 
     private static boolean isUsableView(View view) {

@@ -28,6 +28,7 @@ on:
       - work/revanced-initplayback-player-fallback-final-url-20261222
       - work/revanced-9974-autocaptions-runtime-baseline-20261222
       - work/revanced-9975-hideads-dialog-register-crash-20261222
+      - work/revanced-player-menu-swipe-panel-spoof-app-20261223
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -51,7 +52,7 @@ concurrency:
 
 jobs:
   probe-required-patch-targets:
-    if: github.ref_name == 'work/revanced-9975-hideads-dialog-register-crash-20261222'
+    if: github.ref_name == 'work/revanced-player-menu-swipe-panel-spoof-app-20261223'
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
