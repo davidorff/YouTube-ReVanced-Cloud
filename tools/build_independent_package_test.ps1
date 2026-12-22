@@ -299,11 +299,14 @@ $patchArgs = @(
     '-o',$outApk,
     $stock
 )
+foreach ($playerPatchName in $playerPatchNames) {
+    if ($playerPatchName -ne 'Spoof app version') { $patchArgs += @('-e',$playerPatchName) }
+}
 $build = Invoke-Captured 'BUILD INDEPENDENT PACKAGE APK' $javaPath $patchArgs
 if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
     throw "Independent-package patch build failed. See $log"
 }
-foreach ($patchName in (@('Vertical video swipe','Disable auto captions','Hide ads','Video ads','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Spoof app version','Change package name') + @($playerPatchNames))) {
+foreach ($patchName in (@('Vertical video swipe','Disable auto captions','Hide ads','Video ads','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name') + @($playerPatchNames))) {
     Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
     }
 Add-Report "OUTPUT_APK=$outApk"
@@ -417,6 +420,9 @@ $updateArgs = @(
     '-o',$updateApk,
     $stock
 )
+foreach ($playerPatchName in $playerPatchNames) {
+    if ($playerPatchName -ne 'Spoof app version') { $updateArgs += @('-e',$playerPatchName) }
+}
 $updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $updateArgs
 if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
     throw 'Could not build the same-package versionCode increment candidate.'

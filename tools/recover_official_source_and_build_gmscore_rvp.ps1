@@ -2029,10 +2029,10 @@ Write-Log "RVP_COPY=$rvpCopy"
 Write-Log "RVP_SHA256=$rvpHash"
 Write-Host 'GMSCORE_SOURCE_RECOVERY_BUILD_RESULT=SUCCESS'
 )
-    if ($matches.Count -ne 1) {
-        throw "Cannot safely extend the target compatibility list in $RelativePath; 20.40.45 anchors=$($matches.Count)."
+    if ($versionAnchors.Count -ne 1) {
+        throw "Cannot safely extend the target compatibility list in $RelativePath; 20.40.45 anchors=$($versionAnchors.Count)."
     }
-    $match = $matches[0]
+    $match = $versionAnchors[0]
     $indent = $match.Groups[1].Value
     $replacement = $indent + '"20.40.45",' + [Environment]::NewLine + $indent + '"21.39.525"'
     $sourceText = $sourceText.Remove($match.Index, $match.Length).Insert($match.Index, $replacement)
