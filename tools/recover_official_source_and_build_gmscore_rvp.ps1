@@ -283,7 +283,7 @@ $oldHideEndpointBlock = @'
         }
 '@
 $hideText = Replace-ExactlyOnce $hideText $oldHideEndpointBlock '        // Legacy endpoint OS-name hook omitted: 21.39.525 changed the client-context fingerprint.' 'Hide ads obsolete endpoint hook'
-Write-Utf8NoBom $hidePath $hideText
+Write-Utf8NoBom $hideAdsPath $hideText
 Write-Utf8NoBom $lithoPath $lithoText
 
 $videoText = $videoAdsText
@@ -302,7 +302,7 @@ $oldVideoEndpointBlock = @'
 
 '@
 $videoText = Replace-ExactlyOnce $videoText $oldVideoEndpointBlock '' 'Video ads obsolete reel context hook'
-Write-Utf8NoBom $videoPath $videoText
+Write-Utf8NoBom $videoAdsPath $videoText
 
 if (-not $lithoText.Contains('runCatching { lithoConverterBufferUpbFeatureFlagMethodMatch }') -or
     $hideText.Contains('hookClientContextPatch') -or
