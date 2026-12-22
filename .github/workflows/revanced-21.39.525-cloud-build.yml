@@ -27,6 +27,7 @@ on:
       - work/revanced-initplayback-native-url-restore-20261222
       - work/revanced-initplayback-player-fallback-final-url-20261222
       - work/revanced-9974-autocaptions-runtime-baseline-20261222
+      - work/revanced-9975-hideads-dialog-register-crash-20261222
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -50,7 +51,7 @@ concurrency:
 
 jobs:
   probe-required-patch-targets:
-    if: github.ref_name == 'work/revanced-9974-autocaptions-runtime-baseline-20261222'
+    if: github.ref_name == 'work/revanced-9975-hideads-dialog-register-crash-20261222'
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
@@ -590,12 +591,13 @@ jobs:
           Signing certificate SHA-256: 3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595
           The existing signing identity was restored from the private GitHub Actions secret and verified by SHA-256. The keystore is not included in this Release or the Actions artifact.
           Verified enabled patches: Spoof video streams, Enable debugging, Disable auto captions, Hide ads, Video ads, Vertical video swipe, Swipe controls, GmsCore support, GmsCore uncertified-device-screen suppression, package identity and version-code update.
+          Device-crash correction: the automatic full-screen ad dialog close hook is intentionally omitted after v9974 caused Android VerifyError in atdz.d([B, uyk). All other Hide ads filters and preferences, Video ads, Disable auto captions and Spoof video streams remain included. Automatic closing of full-screen ad dialogs is the one excluded Hide ads subfeature.
           Enable debugging adds the ReVanced diagnostic log buffer and export-to-clipboard controls. PlaybackDiag events are gated by the user's ReVanced Debug setting. This build also forces only official playback-start feature flag 45665455 false while Spoof Video Streams is enabled; the original value is preserved otherwise. When debugging is enabled, the change logs PlaybackDiag event=playback_start_flag_forced_off. This correlated diagnostic build adds opaque per-process request sequence IDs to connect accepted Player requests, VISIONOS client attempts and HTTP results, cache replacement, StreamingData helper lookups/waits, format summaries and protobuf field assignment. It also classifies request endpoints using a fixed allow-list and records sanitized media-request HTTPS/googlevideo booleans plus the most recently applied StreamingData sequence. Only sequence IDs, counts, endpoint classes and booleans are logged; request URLs, video IDs, cookies, Authorization values, Visitor values, signatures, media URLs and signatureCipher contents are never logged.
           The official Spoof URI-builder hook remains in use. The Spoof initplayback hook blocks initplayback to trigger the established get_watch -> Player fallback; get_watch is intercepted by the existing final Uri.Builder hook before the Cronet request is created. A cache miss waits up to 1 second for a real native Player prefetch registration on a background thread only; when no authenticated request exists, the hook returns null and never synthesizes an empty-header request. No custom native Player prefetch hook, media URL/DASH/segment rewrite, separate Android Reel fallback, or Spoof-disable workaround is included.
           The update APK and pinned source RVP are accompanied by build reports and a SHA256SUMS manifest. The update APK retains the existing signing certificate and package identity.
           Install this APK as an in-place update. Do not uninstall the existing app or clear app data.
           CI verifies APK metadata, signing continuity, the initplayback-to-get_watch fallback source marker, the official final Uri.Builder get_watch hook, Spoof and Enable debugging patch application, GmsCore manifest metadata, final DEX hooks, instance-based debugging helpers, log-export resources and vertical-swipe animation/navigation markers. CI does not establish real-device ordinary-video playback, audio/video decoder start, GmsCore service binding or Google sign-in. Actual device testing remains required. To capture a diagnostic session, enable ReVanced > Miscellaneous > Debugging > Enable debugging, restart the app, reproduce one normal-video failure, then use Export debugging logs to clipboard.
-          This is a draft Release for review. VersionCode 1561299973 is the confirmed Spoof-enabled playback baseline; 1561299974 adds auto captions, general-ad suppression, in-player video-ad suppression and remains subject to in-place device regression.
+          This is a draft Release for review. VersionCode 1561299973 remains the confirmed Spoof-enabled playback baseline. VersionCode 1561299974 failed to start on-device due to a DEX VerifyError; this 1561299975 candidate removes only the offending full-screen ad dialog close hook and must pass in-place device regression before being treated as stable.
           "@
           gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
           if ($LASTEXITCODE -ne 0) { throw "Could not create draft ReVanced Release." }

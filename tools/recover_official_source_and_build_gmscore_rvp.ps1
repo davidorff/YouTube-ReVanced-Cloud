@@ -275,6 +275,18 @@ $newLithoFlagBlock = @'
 $lithoText = Replace-ExactlyOnce $lithoText $oldLithoFlagBlock $newLithoFlagBlock 'Litho optional UPB feature flag'
 
 $hideText = $hideAdsText
+$fullscreenDialogPattern = '(?ms)^        // Hide fullscreen ad\r?\n\r?\n        lithoDialogBuilderMethodMatch\.let \{.*?^        \}\r?\n\r?\n(?=        // Hide get premium)'
+$fullscreenDialogMatches = [regex]::Matches($hideText,$fullscreenDialogPattern)
+if ($fullscreenDialogMatches.Count -ne 1) {
+    throw "Expected exactly one 21.39.525 fullscreen-dialog auto-close insertion block; found $($fullscreenDialogMatches.Count)."
+}
+$hideText = [regex]::Replace(
+    $hideText,
+    $fullscreenDialogPattern,
+    ('        // Fullscreen-dialog auto-close is omitted after the v9974 device VerifyError.' + [Environment]::NewLine + [Environment]::NewLine),
+    1
+)
+Add-Report 'HIDE_ADS_FULLSCREEN_DIALOG_AUTOCLOSE=OMITTED_DEVICE_VERIFYERROR'
 $hideText = Replace-ExactlyOnce $hideText ('import app.revanced.patches.youtube.misc.contexthook.hookClientContextPatch' + [Environment]::NewLine) '' 'Hide ads context import'
 $hideText = Replace-ExactlyOnce $hideText ('        hookClientContextPatch,' + [Environment]::NewLine) '' 'Hide ads context dependency'
 $oldHideEndpointBlock = @'
@@ -310,6 +322,11 @@ $oldVideoEndpointBlock = @'
 $videoText = Replace-ExactlyOnce $videoText $oldVideoEndpointBlock '' 'Video ads obsolete reel context hook'
 Write-Utf8NoBom $videoAdsPath $videoText
 
+if ($hideText.Contains('lithoDialogBuilderMethodMatch') -or
+    $hideText.Contains('closeFullscreenAd(Ljava/lang/Object;[B)V')) {
+    throw 'Unsafe fullscreen-dialog auto-close hook unexpectedly remains in HideAdsPatch.kt.'
+}
+Add-Report 'HIDE_ADS_FULLSCREEN_DIALOG_AUTOCLOSE_SOURCE_REMOVAL=VERIFIED'
 if (-not $lithoText.Contains('val optionalUpbFlagTarget = runCatching {') -or
     -not $lithoText.Contains('optionalUpbFlagTarget?.let') -or
     $hideText.Contains('hookClientContextPatch') -or
