@@ -353,7 +353,7 @@ jobs:
             $lines.Add("MATCH_COUNT=$($hits.Count)")
             foreach ($hit in ($hits | Select-Object -First 35)) {
               $relative = $hit.Path.Substring($decoded.Length).TrimStart("\","/")
-              $lines.Add("$relative:$($hit.LineNumber): $($hit.Line.Trim())")
+              $lines.Add(("{0}:{1}: {2}" -f $relative, $hit.LineNumber, $hit.Line.Trim()))
               $shortHitCount++
             }
           }
