@@ -328,6 +328,37 @@ jobs:
             }
           }
 
+          $lines.Add("")
+          $lines.Add("## Shorts classification API discovery")
+          $videoInfoFiles = @(Get-ChildItem -LiteralPath $decoded -Recurse -File -Filter "VideoInformation.smali")
+          foreach ($file in $videoInfoFiles) {
+            $relative = $file.FullName.Substring($decoded.Length).TrimStart("\","/")
+            $lines.Add("")
+            $lines.Add("===== VIDEO INFORMATION CLASS: $relative =====")
+            $sourceLines = Get-Content -LiteralPath $file.FullName
+            for ($n = 0; $n -lt $sourceLines.Count; $n++) {
+              if ($sourceLines[$n] -match '^\.class|^\.field|^\.method') {
+                $lines.Add(("{0,6}: {1}" -f ($n + 1), $sourceLines[$n]))
+              }
+            }
+          }
+          if ($videoInfoFiles.Count -eq 0) { $lines.Add("VideoInformation.smali not found") }
+
+          $shortPatterns = @("isShorts","shorts","short_form","shorts_player","ShortForm")
+          $shortHitCount = 0
+          foreach ($pattern in $shortPatterns) {
+            $lines.Add("")
+            $lines.Add("===== SMALI MATCHES: $pattern =====")
+            $hits = @($smaliFiles | Select-String -Pattern $pattern -SimpleMatch -CaseSensitive:$false)
+            $lines.Add("MATCH_COUNT=$($hits.Count)")
+            foreach ($hit in ($hits | Select-Object -First 35)) {
+              $relative = $hit.Path.Substring($decoded.Length).TrimStart("\","/")
+              $lines.Add("$relative:$($hit.LineNumber): $($hit.Line.Trim())")
+              $shortHitCount++
+            }
+          }
+          $lines.Add("SHORTS_SEARCH_REPORTED_MATCHES=$shortHitCount")
+
           [IO.File]::WriteAllLines($report, $lines, [Text.UTF8Encoding]::new($false))
           Write-Host "APK_PACKAGE=$package"
           Write-Host "APK_VERSION_NAME=$versionName"
