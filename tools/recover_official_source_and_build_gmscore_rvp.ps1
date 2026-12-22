@@ -811,7 +811,64 @@ function Add-TargetPatchVersion([string]$RelativePath) {
         Add-Report "PLAYER_PATCH_HAS_NO_EXPLICIT_COMPATIBILITY_GATE=$RelativePath"
         return
     }
-    $matches = [regex]::Matches($sourceText, '(?m)^(\s*)"20\.40\.45",?\s*
+    $versionAnchors = [regex]::Matches($sourceText, '(?m)^([ \t]*)"20\.40\.45",?[ \t]*$')
+    if ($versionAnchors.Count -ne 1) {
+        throw "Cannot safely extend the target compatibility list in $RelativePath; 20.40.45 anchors=$($versionAnchors.Count)."
+    }
+    $match = $versionAnchors[0]
+    $indent = $match.Groups[1].Value
+    $replacement = $indent + '"20.40.45",' + [Environment]::NewLine + $indent + '"21.39.525"'
+    $sourceText = $sourceText.Remove($match.Index, $match.Length).Insert($match.Index, $replacement)
+    Write-Utf8NoBom $sourcePath $sourceText
+    if ($sourceText -notmatch '"21\.39\.525"') {
+        throw "Target compatibility addition did not persist: $RelativePath"
+    }
+    Add-Report "PLAYER_PATCH_COMPATIBILITY_21_39_525_ADDED=$RelativePath"
+}
+
+$playerPatchSourcePaths = @(
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/spoofappversion/SpoofAppVersionPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/fullscreen/ExitFullscreenPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/fullscreen/OpenVideosFullscreenPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/overlay/CustomPlayerOverlayOpacityPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/buttons/overlay/HidePlayerOverlayButtonsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/flyoutmenu/HidePlayerFlyoutMenuPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MiniplayerPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/relatedvideooverlay/HideRelatedVideoOverlayPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/autoplaypreview/HideAutoplayPreviewPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/infocards/HideInfoCardsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/buttons/action/HideVideoActionsButtonsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/fullscreenambientmode/DisableFullscreenAmbientModePatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/endscreencards/HideEndScreenCardsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/endscreensuggestedvideo/HideEndScreenSuggestedVideoPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/doubletap/DisableChapterSkipDoubleTapPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/rollingnumber/DisableRollingNumberAnimationPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/hapticfeedback/DisableHapticFeedbackPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/misc/loopvideo/LoopVideoPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/misc/loopvideo/button/LoopVideoButtonPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/copyvideourl/CopyVideoURLPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/downloads/DownloadsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/AdvancedVideoQualityMenuPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/HidePremiumVideoQualityPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityDialogButtonPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/button/PlaybackSpeedButtonPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/SeekbarPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/DisablePreciseSeekingGesturePatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableSlideToSeekPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/HideSeekbarPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/misc/audiofocus/PauseOnAudioInterruptPatch.kt'
+)
+foreach ($playerPatchSource in $playerPatchSourcePaths) {
+    Add-TargetPatchVersion $playerPatchSource
+}
+Add-Report 'PLAYER_PATCH_TARGET_COMPATIBILITY_SOURCE_PORT=COMPLETE'
 
 # YouTube 21.39.525 now returns android.net.Uri.Builder from the player request
 # URL factory. Retain the legacy String fingerprint and add a precise Builder
