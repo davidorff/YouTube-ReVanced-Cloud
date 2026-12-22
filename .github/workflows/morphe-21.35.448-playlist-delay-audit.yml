@@ -295,6 +295,98 @@ jobs:
             }
           }
 
+          $lines.Add("")
+          $lines.Add("## Build patch source context")
+          $buildFiles = @(
+            'smali_classes14\app\morphe\extension\youtube\settings\Settings.smali',
+            'res\xml\morphe_prefs.xml',
+            'res\xml\morphe_prefs_icons.xml',
+            'res\xml\morphe_prefs_icons_bold.xml'
+          )
+          foreach ($relativePath in $buildFiles) {
+            $sourcePath = Join-Path $decoded $relativePath
+            $lines.Add("")
+            $lines.Add("===== BUILD SOURCE: $relativePath =====")
+            if (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
+              foreach ($sourceLine in (Get-Content -LiteralPath $sourcePath)) { $lines.Add($sourceLine) }
+            } else {
+              $lines.Add("MISSING")
+            }
+          }
+
+          $callbackFiles = @(
+            'smali_classes10\arcr.smali',
+            'smali_classes12\ohk.smali',
+            'smali_classes12\ohs.smali'
+          )
+          foreach ($relativePath in $callbackFiles) {
+            $sourcePath = Join-Path $decoded $relativePath
+            $lines.Add("")
+            $lines.Add("===== FULL CALLBACK METHOD: $relativePath :: e(Larbk;)V =====")
+            if (!(Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
+              $lines.Add("MISSING")
+              continue
+            }
+            $sourceLines = Get-Content -LiteralPath $sourcePath
+            $methodStart = -1
+            for ($n = 0; $n -lt $sourceLines.Count; $n++) {
+              if ($sourceLines[$n] -match '^\.method .*e\(Larbk;\)V
+          Write-Host "APK_PACKAGE=$package"
+          Write-Host "APK_VERSION_NAME=$versionName"
+          Write-Host "APK_VERSION_CODE=$versionCode"
+          Write-Host "SMALI_DIRS=$($smaliDirs.Count)"
+          Write-Host "SMALI_FILES=$($smaliFiles.Count)"
+          Write-Host "AUDIT_REPORT=$report"
+          Get-Content -LiteralPath $report
+
+      - name: Upload small audit report for one day
+        uses: actions/upload-artifact@v4
+        with:
+          name: morphe-21.35.448-playlist-audit
+          path: ${{ runner.temp }}/Morphe-21.35.448-audit.txt
+          if-no-files-found: error
+          retention-days: 1
+) {
+                $methodStart = $n
+                break
+              }
+            }
+            if ($methodStart -lt 0) {
+              $lines.Add("METHOD NOT FOUND")
+              continue
+            }
+            for ($n = $methodStart; $n -lt $sourceLines.Count; $n++) {
+              $lines.Add(("{0,6}: {1}" -f ($n + 1), $sourceLines[$n]))
+              if ($sourceLines[$n] -eq '.end method') { break }
+            }
+          }
+
+          foreach ($name in @('Larcu.smali','Lohi.smali')) {
+            $found = @(Get-ChildItem -LiteralPath $decoded -Recurse -File -Filter $name)
+            $lines.Add("")
+            $lines.Add("===== INTERFACE SOURCE: $name (count=$($found.Count)) =====")
+            foreach ($file in $found) {
+              $relative = $file.FullName.Substring($decoded.Length).TrimStart("\","/")
+              $lines.Add("--- $relative ---")
+              foreach ($sourceLine in (Get-Content -LiteralPath $file.FullName)) { $lines.Add($sourceLine) }
+            }
+          }
+
+          $stringsPath = Join-Path $decoded 'res\values\strings.xml'
+          $lines.Add("")
+          $lines.Add("===== STRING RESOURCE CONTEXT: playlist autoplay =====")
+          if (Test-Path -LiteralPath $stringsPath -PathType Leaf) {
+            $stringLines = Get-Content -LiteralPath $stringsPath
+            $stringMatches = @(Select-String -LiteralPath $stringsPath -Pattern 'morphe_disable_playlist_autoplay' -SimpleMatch)
+            foreach ($match in $stringMatches) {
+              $first = [Math]::Max(1, $match.LineNumber - 8)
+              $last = [Math]::Min($stringLines.Count, $match.LineNumber + 14)
+              for ($n = $first; $n -le $last; $n++) {
+                $lines.Add(("{0,6}: {1}" -f $n, $stringLines[$n - 1]))
+              }
+            }
+          }
+
           [IO.File]::WriteAllLines($report, $lines, [Text.UTF8Encoding]::new($false))
           Write-Host "APK_PACKAGE=$package"
           Write-Host "APK_VERSION_NAME=$versionName"
