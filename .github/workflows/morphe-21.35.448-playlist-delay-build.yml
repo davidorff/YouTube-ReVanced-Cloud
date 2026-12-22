@@ -478,8 +478,13 @@ jobs:
           if (-not $gh) { $gh = Get-Command gh -ErrorAction Stop }
           $tag = "morphe-playlist-autoplay-delay-v21.35.448"
           $title = "Morphe YouTube 21.35.448 - Playlist autoplay 1-second delay"
-          $existing = & $gh.Source api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" 2>$null
-          if ($LASTEXITCODE -eq 0) {
+          $releaseJson = & $gh.Source api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100"
+          if ($LASTEXITCODE -ne 0) { throw "Could not list releases to locate the output Draft Release." }
+          $releaseList = @($releaseJson | ConvertFrom-Json)
+          $matchingReleases = @($releaseList | Where-Object { $_.tag_name -ceq $tag })
+          if ($matchingReleases.Count -gt 1) { throw "More than one release uses output tag $tag." }
+          if ($matchingReleases.Count -eq 1) {
+            if (-not $matchingReleases[0].draft) { throw "Output tag $tag already exists as a published release; refusing to overwrite it." }
             & $gh.Source release upload $tag $env:MORPHE_SIGNED_APK $env:MORPHE_REPORT --repo $env:GITHUB_REPOSITORY --clobber
             if ($LASTEXITCODE -ne 0) { throw "Could not update output Draft Release assets." }
           } else {
