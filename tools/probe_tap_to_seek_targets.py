@@ -253,7 +253,14 @@ def main() -> int:
         if not info:
             continue
         score, reasons = method_score(method, info)
-        if score > 0:
+        # Always retain exact public-final onTouchEvent(MotionEvent):boolean
+        # candidates, even when YouTube removed all former Point/Optional anchors.
+        exact_motion_touch = (
+            method.name == "onTouchEvent"
+            and method.descriptor == "(Landroid/view/MotionEvent;)Z"
+            and "public" in method.flags and "final" in method.flags
+        )
+        if score > 0 or exact_motion_touch:
             candidate_rows.append((score, reasons, method, info))
     candidate_rows.sort(key=lambda row: (-row[0], row[2].owner, row[2].name))
 
@@ -310,7 +317,13 @@ def main() -> int:
                    "stock_apk_sha256": "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807"},
         "counts": {
             "smali_classes": len(classes), "methods": len(methods),
-            "touch_methods": len(touch_methods), "seek_resource_names": len(seek_resources),
+            "touch_methods": len(touch_methods),
+            "exact_public_final_motion_on_touch_events": sum(
+                1 for m in touch_methods if m.name == "onTouchEvent"
+                and m.descriptor == "(Landroid/view/MotionEvent;)Z"
+                and "public" in m.flags and "final" in m.flags
+            ),
+            "seek_resource_names": len(seek_resources),
             "resource_referencing_methods": len(resource_methods),
             "tap_seek_scored_candidates": len(candidate_rows),
             "legacy_handler_fingerprint_matches": len(handler_methods),
@@ -343,6 +356,7 @@ def main() -> int:
         "## Summary",
         "",
         f"- Touch methods: {len(touch_methods)}",
+        f"- Exact public-final onTouchEvent(MotionEvent):boolean: {sum(1 for m in touch_methods if m.name == 'onTouchEvent' and m.descriptor == '(Landroid/view/MotionEvent;)Z' and 'public' in m.flags and 'final' in m.flags)}",
         f"- Seek-related resource IDs: {len(seek_resources)}",
         f"- Methods referencing seek-related resource IDs: {len(resource_methods)}",
         f"- Scored touch-handler candidates: {len(candidate_rows)}",
