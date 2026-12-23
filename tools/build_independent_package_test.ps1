@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299979'
+$MinimumInstalledVersionCode = '1561299980'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -486,16 +486,18 @@ if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
     throw 'Final DEX move-result verifier is missing.'
 }
 $python = Get-Command python.exe -ErrorAction Stop
-$pairingAudit = Invoke-Captured 'VERIFY FINAL DEX MOVE-RESULT PAIRING' $python.Source @(
+$pairingAudit = Invoke-Captured 'VERIFY FINAL DEX MOVE-RESULT PAIRING AND OFG AUTOPLAY REGISTER LIVENESS' $python.Source @(
     $pairingVerifier,
     $dexDecodeRoot,
-    '--require-player-overlay-hook'
+    '--require-player-overlay-hook',
+    '--require-ofg-autoplay-free-registers'
 )
 if ($pairingAudit.ExitCode -ne 0) {
     throw 'Final DEX move-result and player-background hook validation failed.'
 }
 Add-Report 'FINAL_DEX_MOVE_RESULT_PAIRING=VERIFIED'
 Add-Report 'FINAL_DEX_OFG_HIDE_PLAYER_BACKGROUND_HOOK_ORDER=VERIFIED'
+Add-Report 'FINAL_DEX_OFG_AUTOPLAY_FREE_REGISTER_LIVENESS=VERIFIED'
 foreach ($marker in @(
     'VerticalVideoSwipeController;->registerNavigationCallbacks(Ljava/lang/Object;)V',
     'VerticalVideoSwipeController;->dispatchTouchEventOrContinue(Landroid/app/Activity;Landroid/view/MotionEvent;)Landroid/view/MotionEvent;',
