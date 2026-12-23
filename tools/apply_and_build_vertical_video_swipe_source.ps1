@@ -211,6 +211,8 @@ try {
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MiniplayerPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/Fingerprints.kt',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt',
+        'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java',
         'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/SeekbarPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/Fingerprints.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/relatedvideooverlay/HideRelatedVideoOverlayPatch.kt',
@@ -314,6 +316,8 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt' $RelativePatch
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckFingerprint.kt' $RelativeGmsComplianceFingerprint
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckPatch.kt' $RelativeGmsCompliancePatch
+    Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt'
 
     # Cancel ReVanced's gesture detector and downstream player touch stream
     # when the vertical gesture controller takes ownership of a drag.
