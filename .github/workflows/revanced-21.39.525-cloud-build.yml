@@ -46,6 +46,7 @@ on:
       - migration-inputs/official-revanced-extension-gradle-environment.txt
       - patch-source-port-overlay/**
       - tools/probe_required_youtube_patch_targets.py
+      - tools/probe_tap_to_seek_targets.py
       - MORPHE-PORT-NOTICE.txt
   workflow_dispatch:
 
@@ -211,6 +212,7 @@ jobs:
             /tools/recover_official_source_and_build_gmscore_rvp.ps1
             /tools/apply_and_build_vertical_video_swipe_source.ps1
             /tools/build_independent_package_test.ps1
+            /tools/probe_tap_to_seek_targets.py
             /MORPHE-PORT-NOTICE.txt
             /tools/verify_dex_move_result_pairing.py
             /compatibility/21.39.525/feature-profile.json
@@ -439,6 +441,43 @@ jobs:
           if ((Get-Item -LiteralPath $apktool).Length -lt 1000000) { throw "Downloaded Apktool JAR is unexpectedly small." }
           Write-Host "STOCK_APK_SHA256=$stockHash"
           Write-Host "APKTOOL_BYTES=$((Get-Item -LiteralPath $apktool).Length)"
+
+      - name: Discover native Tap to seek hook points in pinned stock DEX
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stock = Join-Path $env:REVANCED_DOWNLOADS_ROOT "youtube-21.39.525-original.apk"
+          $apktool = Join-Path $env:REVANCED_DOWNLOADS_ROOT "apktool_2.11.1.jar"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-tap-to-seek-dex"
+          $json = Join-Path $env:GITHUB_WORKSPACE "tap-to-seek-dex-report.json"
+          $markdown = Join-Path $env:GITHUB_WORKSPACE "tap-to-seek-dex-report.md"
+          foreach ($required in @($stock,$apktool,(Join-Path $env:GITHUB_WORKSPACE "tools/probe_tap_to_seek_targets.py"))) {
+            if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Tap-to-seek DEX probe input missing: $required" }
+          }
+          if (Test-Path -LiteralPath $decoded) { throw "Refusing to reuse existing DEX decode directory: $decoded" }
+          & java -jar $apktool d -f $stock -o $decoded
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $decoded -PathType Container)) {
+            throw "Pinned stock APK decode for Tap to seek analysis failed."
+          }
+          & python (Join-Path $env:GITHUB_WORKSPACE "tools/probe_tap_to_seek_targets.py") --decoded-root $decoded --output-json $json --output-markdown $markdown
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $json -PathType Leaf) -or -not (Test-Path -LiteralPath $markdown -PathType Leaf)) {
+            throw "Pinned stock DEX Tap to seek discovery failed."
+          }
+          Get-Content -LiteralPath $markdown | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "TAP_TO_SEEK_DEX_DISCOVERY=PASS"
+          Write-Host "TAP_TO_SEEK_DEX_REPORT_JSON_BYTES=$((Get-Item -LiteralPath $json).Length)"
+          Write-Host "TAP_TO_SEEK_DEX_REPORT_MD_BYTES=$((Get-Item -LiteralPath $markdown).Length)"
+
+      - name: Upload Tap to seek DEX discovery report (one-day retention)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: youtube-21.39.525-tap-to-seek-dex-${{ github.run_id }}
+          path: |
+            tap-to-seek-dex-report.json
+            tap-to-seek-dex-report.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
       - name: Restore only current 21.39.525 source baseline and build RVP
         shell: pwsh
