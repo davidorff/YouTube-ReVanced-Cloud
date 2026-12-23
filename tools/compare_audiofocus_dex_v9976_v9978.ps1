@@ -3,6 +3,7 @@ param()
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $ProgressPreference = 'SilentlyContinue'
 
 $workingRoot = Join-Path $env:RUNNER_TEMP 'audiofocus-dex-comparison'
@@ -42,8 +43,8 @@ Write-Host "APKTOOL_VERSION=$apktoolVersion"
 $methods = @{}
 $methodPaths = @{}
 $reportLines = [System.Collections.Generic.List[string]]::new()
-$reportLines.Add('=== AUDIO FOCUS DEX COMPARISON: v9976 vs v9978 ===')
-$reportLines.Add('TARGET=classes4.dex / aqhw.onAudioFocusChange(I)V')
+$reportLines.Add('=== AUDIO FOCUS DEX COMPARISON: stock vs v9976 vs v9978 ===')
+$reportLines.Add('TARGET=classes4.dex / aqhw.onAudioFocusChange(I)V; compare stock baseline and patched releases')
 $reportLines.Add("APKTOOL=$apktoolVersion")
 
 foreach ($input in $apkInputs) {
