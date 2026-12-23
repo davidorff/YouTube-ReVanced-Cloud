@@ -207,6 +207,7 @@ $portManagedTargets = @(
     'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/SeekbarPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/Fingerprints.kt',
     'patches/src/main/resources/addresources/values/arrays.xml',
+    'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java',
     'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
@@ -502,6 +503,12 @@ $miniplayerPreferenceNew = @'
             } else if (is_20_03_or_greater) {
 '@
 $miniplayerText = [IO.File]::ReadAllText($miniplayerPath)
+$advancedPreferencesStart = '        if (is_19_25_or_greater) {'
+$advancedPreferencesEnd = '        PreferenceScreen.PLAYER.addPreferences('
+if (-not $miniplayerText.Contains('if (!is_20_37_or_greater) {') -and $miniplayerText.Contains($advancedPreferencesStart)) {
+    $miniplayerText = Replace-ExactlyOnce $miniplayerText $advancedPreferencesStart ('        if (!is_20_37_or_greater) {' + [Environment]::NewLine + $advancedPreferencesStart) 'Hide unsupported 21.39 miniplayer sub-options'
+    $miniplayerText = Replace-ExactlyOnce $miniplayerText $advancedPreferencesEnd ('        }' + [Environment]::NewLine + $advancedPreferencesEnd) 'Close legacy Miniplayer preferences gate'
+}
 if (-not $miniplayerText.Contains('revanced_miniplayer_type_21_29_entries')) {
     $miniplayerText = Replace-ExactlyOnce $miniplayerText $miniplayerPreferenceOld $miniplayerPreferenceNew 'Restrict 21.39 miniplayer choices'
 }
@@ -515,10 +522,29 @@ $modernBranchInsert = @'
                 MINIPLAYER_MODERN_FEATURE_KEY,
                 "getModernFeatureFlagsActiveOverride",
             )
-            miniplayerOnCloseHandlerMethod.insertMiniplayerFeatureFlagBooleanOverride(
-                MINIPLAYER_DISABLED_FEATURE_KEY,
-                "getMiniplayerOnCloseHandler",
-            )
+            // YouTube 21.30+ inlines this feature flag in multiple methods.
+            // Morphe's 21.39.522 port patches all matching methods; do the same
+            // rather than the old first-match-only fingerprint.
+            var disabledHandlerMatchCount = 0
+            classDefs.toList().forEach { originalClass ->
+                val mutableClass = classDefs.getOrReplaceMutable(originalClass)
+                mutableClass.methods.toList().forEach { method ->
+                    val hasDisabledFlag = runCatching {
+                        method.indexOfFirstLiteralInstructionOrThrow(MINIPLAYER_DISABLED_FEATURE_KEY)
+                    }.isSuccess
+                    if (hasDisabledFlag) {
+                        method.insertMiniplayerFeatureFlagBooleanOverride(
+                            MINIPLAYER_DISABLED_FEATURE_KEY,
+                            "getMiniplayerOnCloseHandler",
+                        )
+                        disabledHandlerMatchCount++
+                    }
+                }
+            }
+            if (disabledHandlerMatchCount < 2) {
+                throw PatchException("Expected multiple inlined miniplayer disabled-flag locations, found $disabledHandlerMatchCount")
+            }
+            AddReport("MINIPLAYER_DISABLED_FEATURE_FLAG_MATCHES=$disabledHandlerMatchCount")
         } else {
         // region Enable tablet miniplayer.
 '@
@@ -543,7 +569,7 @@ if (-not $miniplayerText.Contains('miniplayerModernFeatureMethod.insertMiniplaye
     throw 'Morphe-informed miniplayer patch source transformation incomplete.'
 }
 Add-Report 'MINIPLAYER_21_39_FEATURE_FLAG_ROUTE=ADDED'
-Add-Report 'MINIPLAYER_TYPE_CHOICES=DISABLED;DEFAULT;MODERN_4'
+Add-Report 'MINIPLAYER_TYPE_CHOICES=DISABLED;MODERN_4'
 
 # Add the narrow 21.29+ values to the official Miniplayer resource block.
 $relativeArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
@@ -573,12 +599,10 @@ if (-not $arraysText.Contains('revanced_miniplayer_type_21_29_entries')) {
             </string-array>
             <string-array name="revanced_miniplayer_type_21_29_entries">
                 <item>@string/revanced_miniplayer_type_entry_0</item>
-                <item>@string/revanced_miniplayer_type_entry_1</item>
                 <item>@string/revanced_miniplayer_type_entry_7</item>
             </string-array>
             <string-array name="revanced_miniplayer_type_21_29_entry_values">
                 <item>DISABLED</item>
-                <item>DEFAULT</item>
                 <item>MODERN_4</item>
             </string-array>
 '@
@@ -587,7 +611,22 @@ if (-not $arraysText.Contains('revanced_miniplayer_type_21_29_entries')) {
 Write-Utf8NoBom $arraysPath $arraysText
 if (-not $arraysText.Contains('revanced_miniplayer_type_21_29_entry_values')) { throw 'Miniplayer type arrays were not added.' }
 Add-Report "MINIPLAYER_TYPE_RESOURCE_SOURCE=$relativeArrays"
-Add-Report 'MINIPLAYER_TYPE_ARRAYS=DISABLED;DEFAULT;MODERN_4'
+Add-Report 'MINIPLAYER_TYPE_ARRAYS=DISABLED;MODERN_4'
+
+# On 21.29+ Modern 4 is the only native YouTube miniplayer implementation.
+# Make it the actual default enum value, matching Morphe's 21.39.522 behavior.
+$relativeExtensionSettings = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'
+$extensionSettingsPath = Join-Path $PortRoot $relativeExtensionSettings
+$extensionSettingsText = [IO.File]::ReadAllText($extensionSettingsPath)
+$oldMiniplayerDefault = '    public static final EnumSetting<MiniplayerType> MINIPLAYER_TYPE = new EnumSetting<>("revanced_miniplayer_type", MiniplayerType.DEFAULT, true);'
+$newMiniplayerDefault = '    public static final EnumSetting<MiniplayerType> MINIPLAYER_TYPE = new EnumSetting<>("revanced_miniplayer_type", VersionCheckPatch.IS_21_29_OR_GREATER ? MiniplayerType.MODERN_4 : MiniplayerType.DEFAULT, true);'
+if (-not $extensionSettingsText.Contains($newMiniplayerDefault)) {
+    $extensionSettingsText = Replace-ExactlyOnce $extensionSettingsText $oldMiniplayerDefault $newMiniplayerDefault 'Set the supported miniplayer default to Modern 4 on YouTube 21.29+'
+}
+Write-Utf8NoBom $extensionSettingsPath $extensionSettingsText
+if (-not $extensionSettingsText.Contains($newMiniplayerDefault)) { throw 'Miniplayer enum default adaptation failed.' }
+Add-Report "MINIPLAYER_EXTENSION_SETTINGS_SOURCE=$relativeExtensionSettings"
+Add-Report 'MINIPLAYER_DEFAULT_TYPE=MODERN_4'
 
 # The pinned Seekbar parent is otherwise retained. Replace its rigid
 # onTouchEvent opcode sequence with the more tolerant matcher used in current
