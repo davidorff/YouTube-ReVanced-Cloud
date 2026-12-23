@@ -26,6 +26,31 @@ private const val MINIMAL_EXTENSION_CLASS =
 private const val MINIMAL_BOUNDS_INTERFACE =
     "Lapp/revanced/extension/youtube/patches/MinimalMiniplayerPatch\$MiniplayerBoundsController;"
 
+// YouTube 21.17+ changed the miniplayer play/pause icon path. Match the
+// method which calculates the shadowed drawable pair, then the sibling method
+// which applies it through ImageView.setImageDrawable. The removed
+// yt_fill_pause_white_36 resource is not present on YouTube 21.29+.
+internal val BytecodePatchContext.miniplayerModernSetIconsParentMethodMatch by composingFirstMethod {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("Landroid/graphics/drawable/Drawable;")
+    instructions(
+        ResourceType.DIMEN("shadow_icon_offset_x"),
+        ResourceType.DIMEN("shadow_icon_offset_y"),
+    )
+}
+
+internal val ClassDef.miniplayerModernSetIconsMethodMatch by
+    ClassDefComposing.composingFirstMethod {
+        returnType("V")
+        parameterTypes("Landroid/graphics/drawable/Drawable;", "I")
+        instructions(
+            method {
+                toString() ==
+                    "Landroid/widget/ImageView;->setImageDrawable(Landroid/graphics/drawable/Drawable;)V"
+            },
+        )
+    }
+
 internal val BytecodePatchContext.miniplayerLegacyControlsMethodMatch by composingFirstMethod {
     accessFlags(AccessFlags.PUBLIC, AccessFlags.CONSTRUCTOR)
     returnType("V")
@@ -206,7 +231,13 @@ internal fun BytecodePatchContext.applyMinimalMiniplayerPatch() {
         """,
     )
 
-    // YouTube 21.29+ removed the legacy non-bold pause/play drawables
-    // used by miniplayerSetIconsMethod. Leave the native icon implementation
-    // untouched on 21.39.525 rather than resolving a resource that no longer exists.
+    // Keep the Minimal 1 play/pause icon synchronized with YouTube's
+    // content-description state using the modern Drawable setter path.
+    val iconParentMatch = miniplayerModernSetIconsParentMethodMatch
+    val iconSetterMatch =
+        ClassDef::miniplayerModernSetIconsMethodMatch.get(iconParentMatch.classDef)
+    iconSetterMatch.method.addInstruction(
+        iconSetterMatch[0] + 1,
+        "invoke-static { p2 }, $MINIMAL_EXTENSION_CLASS->setPlaybackIcon(I)V",
+    )
 }
