@@ -222,7 +222,7 @@ $playerPatchCandidates = @(
     'Downloads',
     'Playback speed',
     'Video quality',
-    'Seekbar'
+    'Tap to seek'
 )
 $playerPatchNames = [System.Collections.Generic.List[string]]::new()
 $playerProbeRoot = Join-Path $WorkRoot "player-patch-probes-$stamp"
