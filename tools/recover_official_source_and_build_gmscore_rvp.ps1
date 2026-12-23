@@ -443,31 +443,39 @@ if ($miniplayerText -notmatch '"21\.39\.525"') { throw 'Miniplayer compatibility
 Add-Report "MINIPLAYER_PATCH_SOURCE=$relativeMiniplayer"
 Add-Report 'MINIPLAYER_21_39_525_COMPATIBILITY=ADDED'
 
-# Seekbar is a parent patch over four child bytecode patches. Extend the exact
-# target compatibility on each upstream source file, then require the CLI's
-# independent probe to resolve every dependency before inclusion.
-$seekbarRelativePaths = @(
-    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/SeekbarPatch.kt'
-)
-foreach ($relativeSeekbar in $seekbarRelativePaths) {
-    $seekbarPath = Join-Path $PortRoot $relativeSeekbar
-    if (-not (Test-Path -LiteralPath $seekbarPath -PathType Leaf)) {
-        throw "Required official Seekbar source is missing: $relativeSeekbar"
-    }
-    $seekbarText = [IO.File]::ReadAllText($seekbarPath)
-    if ($seekbarText -notmatch '"21\.39\.525"') {
-        $seekbarText = Replace-ExactlyOnce $seekbarText '            "20.40.45"' (
-            '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
-        ) "Seekbar 21.39.525 compatibility: $relativeSeekbar"
-    }
-    Write-Utf8NoBom $seekbarPath $seekbarText
-    if ($seekbarText -notmatch '"21\.39\.525"') {
-        throw "Seekbar compatibility port failed: $relativeSeekbar"
-    }
-    Add-Report "SEEKBAR_PATCH_SOURCE=$relativeSeekbar"
+# Expose only ReVanced's dedicated tap-to-seek child patch. The broad
+# Seekbar parent also enables three unrelated features, which the user did
+# not request. This patch contributes the single "Tap to seek" setting.
+$relativeTapToSeek = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt'
+$tapToSeekPath = Join-Path $PortRoot $relativeTapToSeek
+$tapToSeekText = [IO.File]::ReadAllText($tapToSeekPath)
+$tapHeader = 'val enableTapToSeekPatch = bytecodePatch('
+$tapHeaderNew = 'val enableTapToSeekPatch = bytecodePatch(' + [Environment]::NewLine + '    name = "Tap to seek",'
+$tapToSeekText = Replace-ExactlyOnce $tapToSeekText $tapHeader $tapHeaderNew 'Name the standalone Tap to seek patch'
+$tapDepends = @'
+        addResourcesPatch,
+    )
+
+    apply {
+'@
+$tapDependsNew = @'
+        addResourcesPatch,
+    )
+
+    compatibleWith(
+        "com.google.android.youtube"("21.39.525"),
+    )
+
+    apply {
+'@
+$tapToSeekText = Replace-ExactlyOnce $tapToSeekText $tapDepends $tapDependsNew 'Gate Tap to seek to the pinned YouTube target'
+Write-Utf8NoBom $tapToSeekPath $tapToSeekText
+if (-not $tapToSeekText.Contains('name = "Tap to seek"') -or -not $tapToSeekText.Contains('"21.39.525"')) {
+    throw 'Standalone Tap to seek target source transformation failed.'
 }
-Add-Report 'SEEKBAR_21_39_525_COMPATIBILITY=ADDED'
-Add-Report 'MINIPLAYER_AND_SEEKBAR_PATCH_PROBES_REQUIRED=True'
+Add-Report "TAP_TO_SEEK_PATCH_SOURCE=$relativeTapToSeek"
+Add-Report 'TAP_TO_SEEK_21_39_525_COMPATIBILITY=ADDED'
+Add-Report 'PLAYER_FEATURES_SELECTED=MINIPLAYER_DEFAULT_OR_MINIMAL_1;TAP_TO_SEEK_ONLY'
 
 # Morphe's 2026-10-04 source explicitly supported YouTube 21.39.522
 # experimentally. Its 21.29+ strategy no longer requires the retired
@@ -607,12 +615,12 @@ if (-not $arraysText.Contains('revanced_miniplayer_type_21_29_entries')) {
                 <item>MODERN_4</item>
             </string-array>
             <string-array name="revanced_miniplayer_type_21_29_entries">
-                <item>@string/revanced_miniplayer_type_entry_0</item>
-                <item>@string/revanced_miniplayer_type_entry_7</item>
+                <item>@string/revanced_miniplayer_type_entry_1</item>
+                <item>@string/revanced_miniplayer_type_entry_8</item>
             </string-array>
             <string-array name="revanced_miniplayer_type_21_29_entry_values">
-                <item>DISABLED</item>
-                <item>MODERN_4</item>
+                <item>DEFAULT</item>
+                <item>MINIMAL_BAR</item>
             </string-array>
 '@
     $arraysText = Replace-ExactlyOnce $arraysText $arraysAnchor $arraysReplacement 'Add supported miniplayer type arrays'
@@ -620,22 +628,59 @@ if (-not $arraysText.Contains('revanced_miniplayer_type_21_29_entries')) {
 Write-Utf8NoBom $arraysPath $arraysText
 if (-not $arraysText.Contains('revanced_miniplayer_type_21_29_entry_values')) { throw 'Miniplayer type arrays were not added.' }
 Add-Report "MINIPLAYER_TYPE_RESOURCE_SOURCE=$relativeArrays"
-Add-Report 'MINIPLAYER_TYPE_ARRAYS=DISABLED;MODERN_4'
+Add-Report 'MINIPLAYER_TYPE_ARRAYS=DEFAULT;MINIMAL_BAR'
+
+$relativeMiniplayerStrings = 'patches/src/main/resources/addresources/values/strings.xml'
+$miniplayerStringsPath = Join-Path $PortRoot $relativeMiniplayerStrings
+$miniplayerStringsText = [IO.File]::ReadAllText($miniplayerStringsPath)
+if (-not $miniplayerStringsText.Contains('revanced_miniplayer_type_entry_8')) {
+    $stringOld = '<string name="revanced_miniplayer_type_entry_7">Modern 4</string>'
+    $stringNew = $stringOld + [Environment]::NewLine + '            <string name="revanced_miniplayer_type_entry_8">Minimal 1</string>'
+    $miniplayerStringsText = Replace-ExactlyOnce $miniplayerStringsText $stringOld $stringNew 'Add Minimal 1 player type label'
+    Write-Utf8NoBom $miniplayerStringsPath $miniplayerStringsText
+}
+if (-not $miniplayerStringsText.Contains('revanced_miniplayer_type_entry_8">Minimal 1</string>')) {
+    throw 'Minimal 1 player type label was not added.'
+}
+Add-Report "MINIPLAYER_TYPE_STRINGS_SOURCE=$relativeMiniplayerStrings"
+Add-Report 'MINIPLAYER_TYPE_CHOICES=DEFAULT;MINIMAL_1'
 
 # On 21.29+ Modern 4 is the only native YouTube miniplayer implementation.
 # Make it the actual default enum value, matching Morphe's 21.39.522 behavior.
 $relativeExtensionSettings = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'
 $extensionSettingsPath = Join-Path $PortRoot $relativeExtensionSettings
 $extensionSettingsText = [IO.File]::ReadAllText($extensionSettingsPath)
-$oldMiniplayerDefault = '    public static final EnumSetting<MiniplayerType> MINIPLAYER_TYPE = new EnumSetting<>("revanced_miniplayer_type", MiniplayerType.DEFAULT, true);'
-$newMiniplayerDefault = '    public static final EnumSetting<MiniplayerType> MINIPLAYER_TYPE = new EnumSetting<>("revanced_miniplayer_type", MiniplayerType.MODERN_4, true);'
-if (-not $extensionSettingsText.Contains($newMiniplayerDefault)) {
-    $extensionSettingsText = Replace-ExactlyOnce $extensionSettingsText $oldMiniplayerDefault $newMiniplayerDefault 'Set the supported miniplayer default to Modern 4 on YouTube 21.29+'
+$expectedMiniplayerDefault = '    public static final EnumSetting<MiniplayerType> MINIPLAYER_TYPE = new EnumSetting<>("revanced_miniplayer_type", MiniplayerType.DEFAULT, true);'
+if (-not $extensionSettingsText.Contains($expectedMiniplayerDefault)) {
+    throw 'The Miniplayer type must retain the original Default behavior.'
 }
 Write-Utf8NoBom $extensionSettingsPath $extensionSettingsText
-if (-not $extensionSettingsText.Contains($newMiniplayerDefault)) { throw 'Miniplayer enum default adaptation failed.' }
 Add-Report "MINIPLAYER_EXTENSION_SETTINGS_SOURCE=$relativeExtensionSettings"
-Add-Report 'MINIPLAYER_DEFAULT_TYPE=MODERN_4'
+Add-Report 'MINIPLAYER_DEFAULT_TYPE=DEFAULT'
+
+$relativeMiniplayerExtension = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MiniplayerPatch.java'
+$miniplayerExtensionPath = Join-Path $PortRoot $relativeMiniplayerExtension
+$miniplayerExtensionText = [IO.File]::ReadAllText($miniplayerExtensionPath)
+$oldEnumTail = '        MODERN_5(null, 5);'
+$newEnumTail = @'
+        MODERN_5(null, 5),
+        /** Minimal 1 bar restored from the hidden YouTube 21.39 controls layout. */
+        MINIMAL_BAR(null, 4);
+'@
+$miniplayerExtensionText = Replace-ExactlyOnce $miniplayerExtensionText $oldEnumTail $newEnumTail 'Add Minimal 1 miniplayer type'
+$oldDrag = '            CURRENT_TYPE.isModern() && !Settings.MINIPLAYER_DISABLE_DRAG_AND_DROP.get();'
+$newDrag = '            CURRENT_TYPE.isModern() && (CURRENT_TYPE == MINIMAL_BAR || !Settings.MINIPLAYER_DISABLE_DRAG_AND_DROP.get());'
+$miniplayerExtensionText = Replace-ExactlyOnce $miniplayerExtensionText $oldDrag $newDrag 'Keep native miniplayer drag hooks for Minimal 1'
+$oldHorizontal = '            DRAG_AND_DROP_ENABLED && !Settings.MINIPLAYER_DISABLE_HORIZONTAL_DRAG.get();'
+$newHorizontal = '            DRAG_AND_DROP_ENABLED && (CURRENT_TYPE == MINIMAL_BAR || !Settings.MINIPLAYER_DISABLE_HORIZONTAL_DRAG.get());'
+$miniplayerExtensionText = Replace-ExactlyOnce $miniplayerExtensionText $oldHorizontal $newHorizontal 'Keep horizontal gesture path for Minimal 1'
+Write-Utf8NoBom $miniplayerExtensionPath $miniplayerExtensionText
+if (-not $miniplayerExtensionText.Contains('MINIMAL_BAR(null, 4)') -or
+    -not $miniplayerExtensionText.Contains('CURRENT_TYPE == MINIMAL_BAR ||')) {
+    throw 'Minimal 1 runtime enum/gesture integration failed.'
+}
+Add-Report "MINIPLAYER_EXTENSION_RUNTIME_SOURCE=$relativeMiniplayerExtension"
+Add-Report 'MINIPLAYER_RUNTIME_TYPE=MINIMAL_BAR_OVER_MODERN_4'
 
 # The pinned Seekbar parent is otherwise retained. Replace its rigid
 # onTouchEvent opcode sequence with the more tolerant matcher used in current
