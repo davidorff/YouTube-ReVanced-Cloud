@@ -62,7 +62,7 @@ concurrency:
 
 jobs:
   probe-required-patch-targets:
-    if: github.ref_name == 'work/revanced-v9979-audiofocus-verifyerror-isolation-20261223'
+    if: github.ref_name == 'work/revanced-v9984-morphe-miniplayer-seekbar-20261224'
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
@@ -77,6 +77,7 @@ jobs:
           sparse-checkout: |
             /tools/probe_required_youtube_patch_targets.py
             /tools/inspect_ad_player_dex.py
+            /tools/probe_tap_to_seek_targets.py
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -137,6 +138,24 @@ jobs:
           }
           Write-Host "STOCK_APK_DECODE=PASS"
 
+      - name: Inspect native Tap to seek touch and seek call paths
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded"
+          $scanner = Join-Path $env:GITHUB_WORKSPACE "tools/probe_tap_to_seek_targets.py"
+          $json = Join-Path $env:GITHUB_WORKSPACE "tap-to-seek-dex-report.json"
+          $markdown = Join-Path $env:GITHUB_WORKSPACE "tap-to-seek-dex-report.md"
+          & python -m py_compile $scanner
+          if ($LASTEXITCODE -ne 0) { throw "Tap-to-seek DEX scanner Python syntax check failed." }
+          & python $scanner --decoded-root $decoded --output-json $json --output-markdown $markdown
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $json -PathType Leaf) -or !(Test-Path -LiteralPath $markdown -PathType Leaf)) {
+            throw "Pinned 21.39.525 Tap to seek DEX analysis failed."
+          }
+          Get-Content -LiteralPath $markdown | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "TAP_TO_SEEK_DEX_DISCOVERY=PASS"
+          Write-Host "TAP_TO_SEEK_DEX_CANDIDATE_REPORT=$json"
+
       - name: Probe required Auto captions and Ads fingerprints
         shell: pwsh
         run: |
@@ -189,10 +208,13 @@ jobs:
             required-patch-targets.md
             ad-player-dex-summary.txt
             ad-player-dex-inspection.txt
+            tap-to-seek-dex-report.json
+            tap-to-seek-dex-report.md
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
   build-and-verify:
+    if: github.ref_name != 'work/revanced-v9984-morphe-miniplayer-seekbar-20261224'
     # Standard GitHub-hosted Windows Server 2025 VM. No self-hosted runner or cache; verified outputs use a run artifact.
     runs-on: windows-2025
     timeout-minutes: 120
@@ -212,7 +234,6 @@ jobs:
             /tools/recover_official_source_and_build_gmscore_rvp.ps1
             /tools/apply_and_build_vertical_video_swipe_source.ps1
             /tools/build_independent_package_test.ps1
-            /tools/probe_tap_to_seek_targets.py
             /MORPHE-PORT-NOTICE.txt
             /tools/verify_dex_move_result_pairing.py
             /compatibility/21.39.525/feature-profile.json
@@ -442,51 +463,7 @@ jobs:
           Write-Host "STOCK_APK_SHA256=$stockHash"
           Write-Host "APKTOOL_BYTES=$((Get-Item -LiteralPath $apktool).Length)"
 
-      - name: Discover native Tap to seek hook points in pinned stock DEX
-        id: tapseek_probe
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $stock = Join-Path $env:REVANCED_DOWNLOADS_ROOT "youtube-21.39.525-original.apk"
-          $apktool = Join-Path $env:REVANCED_DOWNLOADS_ROOT "apktool_2.11.1.jar"
-          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-tap-to-seek-dex"
-          $json = Join-Path $env:GITHUB_WORKSPACE "tap-to-seek-dex-report.json"
-          $markdown = Join-Path $env:GITHUB_WORKSPACE "tap-to-seek-dex-report.md"
-          foreach ($required in @($stock,$apktool,(Join-Path $env:GITHUB_WORKSPACE "tools/probe_tap_to_seek_targets.py"))) {
-            if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Tap-to-seek DEX probe input missing: $required" }
-          }
-          $scanner = Join-Path $env:GITHUB_WORKSPACE "tools/probe_tap_to_seek_targets.py"
-          & python -m py_compile $scanner
-          if ($LASTEXITCODE -ne 0) { throw "Tap-to-seek DEX scanner Python syntax check failed." }
-          if (Test-Path -LiteralPath $decoded) { throw "Refusing to reuse existing DEX decode directory: $decoded" }
-          & java -jar $apktool d -f $stock -o $decoded
-          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $decoded -PathType Container)) {
-            throw "Pinned stock APK decode for Tap to seek analysis failed."
-          }
-          & python (Join-Path $env:GITHUB_WORKSPACE "tools/probe_tap_to_seek_targets.py") --decoded-root $decoded --output-json $json --output-markdown $markdown
-          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $json -PathType Leaf) -or -not (Test-Path -LiteralPath $markdown -PathType Leaf)) {
-            throw "Pinned stock DEX Tap to seek discovery failed."
-          }
-          Get-Content -LiteralPath $markdown | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          Write-Host "TAP_TO_SEEK_DEX_DISCOVERY=PASS"
-          Write-Host "TAP_TO_SEEK_DEX_REPORT_JSON_BYTES=$((Get-Item -LiteralPath $json).Length)"
-          Write-Host "TAP_TO_SEEK_DEX_REPORT_MD_BYTES=$((Get-Item -LiteralPath $markdown).Length)"
-          # Discovery-only until the native tap hook is implemented and source-reviewed.
-          "build_allowed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-
-      - name: Upload Tap to seek DEX discovery report (one-day retention)
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: youtube-21.39.525-tap-to-seek-dex-${{ github.run_id }}
-          path: |
-            tap-to-seek-dex-report.json
-            tap-to-seek-dex-report.md
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-
       - name: Restore only current 21.39.525 source baseline and build RVP
-        if: ${{ steps.tapseek_probe.outputs.build_allowed == 'true' }}
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -537,7 +514,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Official source recovery/RVP build failed: $LASTEXITCODE" }
 
       - name: Build independent package and same-signer update candidate
-        if: ${{ steps.tapseek_probe.outputs.build_allowed == 'true' }}
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -565,7 +541,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Independent package/update build failed: $LASTEXITCODE" }
 
       - name: Prepare verified delivery bundle and SHA-256 manifest
-        if: ${{ steps.tapseek_probe.outputs.build_allowed == 'true' }}
         if: success()
         shell: pwsh
         run: |
@@ -621,7 +596,6 @@ jobs:
           Write-Host "DELIVERY_BUNDLE_PREPARATION=PASS"
 
       - name: Upload verified YouTube ReVanced distribution artifact
-        if: ${{ steps.tapseek_probe.outputs.build_allowed == 'true' }}
         if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -632,7 +606,6 @@ jobs:
           retention-days: 1
 
       - name: Create draft GitHub Release
-        if: ${{ steps.tapseek_probe.outputs.build_allowed == 'true' }}
         if: success()
         shell: pwsh
         env:
@@ -688,7 +661,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not verify draft ReVanced Release." }
 
       - name: Remove superseded oversized YouTube build artifacts
-        if: ${{ steps.tapseek_probe.outputs.build_allowed == 'true' }}
         if: success()
         continue-on-error: true
         shell: pwsh
