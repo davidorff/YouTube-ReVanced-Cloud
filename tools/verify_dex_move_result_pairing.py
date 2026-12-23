@@ -84,7 +84,7 @@ def check_file(path: Path) -> list[str]:
                         previous_instruction,
                     )
                     register_match = re.search(
-                        r"invoke-static\s+\\{\s*([vp]\d+)\s*\\}",
+                        r"invoke-static\s+\{\s*([vp]\d+)\s*\}",
                         call_instruction,
                     )
                     if not result_match or not register_match or result_match.group(1) != register_match.group(1):
