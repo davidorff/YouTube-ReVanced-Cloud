@@ -211,9 +211,10 @@ def check_ofg_autoplay_free_registers(path: Path) -> list[str]:
             )
             continue
 
-        result_instruction = instructions[index + 1][2]
-        branch_instruction = instructions[index + 2][2]
-        resource_instruction = instructions[index + 3][2]
+        # executable_instructions yields (source_line_number, instruction_text).
+        _, result_instruction = instructions[index + 1]
+        _, branch_instruction = instructions[index + 2]
+        _, resource_instruction = instructions[index + 3]
 
         result_match = re.match(r"^move-result\s+([vp]\d+)$", result_instruction)
         branch_match = re.match(r"^if-nez\s+([vp]\d+)\s*,", branch_instruction)
