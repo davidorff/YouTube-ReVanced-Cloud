@@ -46,6 +46,7 @@ on:
       - migration-inputs/official-revanced-extension-gradle-environment.txt
       - patch-source-port-overlay/**
       - tools/probe_required_youtube_patch_targets.py
+      - MORPHE-PORT-NOTICE.txt
   workflow_dispatch:
 
 permissions:
@@ -594,12 +595,16 @@ jobs:
           if ($apks.Count -ne 1 -or $sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
             throw "Draft Release inputs are incomplete: APKs=$($apks.Count) source reports=$($sourceReports.Count) package reports=$($packageReports.Count) RVPs=$($rvps.Count)."
           }
+          $morpheNotice = Join-Path $output "MORPHE-PORT-NOTICE.txt"
+          if (!(Test-Path -LiteralPath $morpheNotice -PathType Leaf)) {
+            throw "Morphe port notice is missing from the distribution output."
+          }
           $packageReportText = Get-Content -LiteralPath $packageReports[0].FullName -Raw
           $versionMatch = [regex]::Match($packageReportText,'(?m)^UPDATE_CANDIDATE_VERSION_CODE=(\d+)\s*$')
           if (!$versionMatch.Success) { throw "The package report has no verified update-candidate versionCode." }
           $updateVersionCode = $versionMatch.Groups[1].Value
           if ([int]$updateVersionCode -lt 1561299984) { throw "Release versionCode is below the required in-place update floor: $updateVersionCode" }
-          $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($sumPath)
+          $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($morpheNotice) + @($sumPath)
           $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
           $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
           $notes = @"
