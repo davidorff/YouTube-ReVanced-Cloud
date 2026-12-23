@@ -243,6 +243,13 @@ def check_ofg_autoplay_free_registers(path: Path) -> list[str]:
 
         result_register = result_match.group(1)
         resource_register = resource_match.group(1)
+        result_index = int(result_register[1:])
+        if result_index >= 16:
+            errors.append(
+                f"{path}:{line_no} {owner}->{method_name}: result register "
+                f"{result_register} exceeds the 4-bit if-nez operand range"
+            )
+            continue
         if result_register == resource_register:
             errors.append(
                 f"{path}:{line_no} {owner}->{method_name}: Boolean result reuses "
@@ -252,7 +259,8 @@ def check_ofg_autoplay_free_registers(path: Path) -> list[str]:
 
         print(
             f"OFG_AUTOPLAY_FREE_REGISTER=PASS owner={owner} "
-            f"result={result_register} resource={resource_register}"
+            f"result={result_register} resource={resource_register} "
+            f"if_nez_register_bits=4"
         )
 
     return errors
