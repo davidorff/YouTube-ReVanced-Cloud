@@ -947,6 +947,125 @@ Add-Report "HIDE_PLAYER_OVERLAY_BUTTONS_SOURCE_SHA256=$(Get-Hash $hidePlayerOver
 Add-Report 'HIDE_PLAYER_OVERLAY_VOID_HOOK_ORDER=AFTER_EXISTING_MOVE_RESULT'
 Add-Report 'HIDE_PLAYER_OVERLAY_MOVE_RESULT_VERIFIER_FIX=VERIFIED'
 
+# Both Hide player overlay buttons and Hide autoplay preview inject conditional
+# branches into the same Lofg.E() layout-constructor method. Their original
+# implementation overwrites the resource-ID register with a Boolean move-result.
+# On 21.39.525 that register can be live as a different type on a merge path,
+# producing ART VerifyError (Conflict where Integer is expected). Allocate a
+# branch-safe scratch register and leave the original resource register intact.
+$hidePlayerOverlayButtonsAutoplayBlock = @'
+            val constIndex = indexOfFirstResourceIdOrThrow("autonav_toggle")
+            val constRegister = getInstruction<OneRegisterInstruction>(constIndex).registerA
+
+            // Add a conditional branch around the code that inflates and adds the auto-repeat button.
+            val gotoIndex = indexOfFirstInstructionOrThrow(constIndex) {
+                val parameterTypes = methodReference?.parameterTypes
+                opcode == Opcode.INVOKE_VIRTUAL &&
+                        parameterTypes?.size == 2 &&
+                        parameterTypes.first() == "Landroid/view/ViewStub;"
+            } + 1
+
+            addInstructionsWithLabels(
+                constIndex,
+                """
+                    invoke-static {}, $EXTENSION_CLASS_DESCRIPTOR->hideAutoplayButton()Z
+                    move-result v$constRegister
+                    if-nez v$constRegister, :hidden
+                """,
+                ExternalLabel("hidden", getInstruction(gotoIndex)),
+            )
+'@
+$hidePlayerOverlayButtonsAutoplaySafeBlock = @'
+            val constIndex = indexOfFirstResourceIdOrThrow("autonav_toggle")
+            val constRegister = getInstruction<OneRegisterInstruction>(constIndex).registerA
+            val freeRegister = findFreeRegister(constIndex, constRegister)
+
+            // Keep the resource-ID register untouched. The conditional result lives
+            // in a register proven unused across both branch paths at this insertion point.
+            val gotoIndex = indexOfFirstInstructionOrThrow(constIndex) {
+                val parameterTypes = methodReference?.parameterTypes
+                opcode == Opcode.INVOKE_VIRTUAL &&
+                        parameterTypes?.size == 2 &&
+                        parameterTypes.first() == "Landroid/view/ViewStub;"
+            } + 1
+
+            addInstructionsWithLabels(
+                constIndex,
+                """
+                    invoke-static {}, $EXTENSION_CLASS_DESCRIPTOR->hideAutoplayButton()Z
+                    move-result v$freeRegister
+                    if-nez v$freeRegister, :hidden
+                """,
+                ExternalLabel("hidden", getInstruction(gotoIndex)),
+            )
+'@
+if (-not $hidePlayerOverlayButtonsText.Contains('val freeRegister = findFreeRegister(constIndex, constRegister)')) {
+    $hidePlayerOverlayButtonsText = Replace-ExactlyOnce $hidePlayerOverlayButtonsText $hidePlayerOverlayButtonsAutoplayBlock $hidePlayerOverlayButtonsAutoplaySafeBlock 'Hide player overlay autoplay branch scratch register'
+    Write-Utf8NoBom $hidePlayerOverlayButtonsPath $hidePlayerOverlayButtonsText
+}
+if (-not $hidePlayerOverlayButtonsText.Contains('move-result v$freeRegister') -or
+    -not $hidePlayerOverlayButtonsText.Contains('if-nez v$freeRegister, :hidden')) {
+    throw 'Hide player overlay autoplay scratch-register source fix failed verification.'
+}
+Add-Report 'HIDE_PLAYER_OVERLAY_AUTOPLAY_REGISTER_LIVENESS=SAFE_FREE_REGISTER'
+
+$relativeHideAutoplayPreview = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/autoplaypreview/HideAutoplayPreviewPatch.kt'
+$hideAutoplayPreviewPath = Join-Path $PortRoot $relativeHideAutoplayPreview
+$hideAutoplayPreviewText = [IO.File]::ReadAllText($hideAutoplayPreviewPath)
+$hideAutoplayPreviewText = Replace-ExactlyOnce $hideAutoplayPreviewText 'import app.revanced.util.indexOfFirstResourceIdOrThrow' ('import app.revanced.util.findFreeRegister' + [Environment]::NewLine + 'import app.revanced.util.indexOfFirstResourceIdOrThrow') 'Hide autoplay preview free-register import'
+$oldHideAutoplayPreviewBranch = @'
+            val constIndex = indexOfFirstResourceIdOrThrow("autonav_preview_stub")
+            val constRegister = getInstruction<OneRegisterInstruction>(constIndex).registerA
+            val gotoIndex = indexOfFirstInstructionOrThrow(constIndex) {
+                val parameterTypes = methodReference?.parameterTypes
+                opcode == Opcode.INVOKE_VIRTUAL &&
+                        parameterTypes?.size == 2 &&
+                        parameterTypes.first() == "Landroid/view/ViewStub;"
+            } + 1
+
+            addInstructionsWithLabels(
+                constIndex,
+                """
+                    invoke-static {}, $EXTENSION_CLASS_DESCRIPTOR->hideAutoplayPreview()Z
+                    move-result v$constRegister
+                    if-nez v$constRegister, :hidden
+                """,
+                ExternalLabel("hidden", getInstruction(gotoIndex)),
+            )
+'@
+$newHideAutoplayPreviewBranch = @'
+            val constIndex = indexOfFirstResourceIdOrThrow("autonav_preview_stub")
+            val constRegister = getInstruction<OneRegisterInstruction>(constIndex).registerA
+            val freeRegister = findFreeRegister(constIndex, constRegister)
+            val gotoIndex = indexOfFirstInstructionOrThrow(constIndex) {
+                val parameterTypes = methodReference?.parameterTypes
+                opcode == Opcode.INVOKE_VIRTUAL &&
+                        parameterTypes?.size == 2 &&
+                        parameterTypes.first() == "Landroid/view/ViewStub;"
+            } + 1
+
+            addInstructionsWithLabels(
+                constIndex,
+                """
+                    invoke-static {}, $EXTENSION_CLASS_DESCRIPTOR->hideAutoplayPreview()Z
+                    move-result v$freeRegister
+                    if-nez v$freeRegister, :hidden
+                """,
+                ExternalLabel("hidden", getInstruction(gotoIndex)),
+            )
+'@
+if (-not $hideAutoplayPreviewText.Contains('val freeRegister = findFreeRegister(constIndex, constRegister)')) {
+    $hideAutoplayPreviewText = Replace-ExactlyOnce $hideAutoplayPreviewText $oldHideAutoplayPreviewBranch $newHideAutoplayPreviewBranch 'Hide autoplay preview branch scratch register'
+    Write-Utf8NoBom $hideAutoplayPreviewPath $hideAutoplayPreviewText
+}
+if (-not $hideAutoplayPreviewText.Contains('move-result v$freeRegister') -or
+    -not $hideAutoplayPreviewText.Contains('if-nez v$freeRegister, :hidden')) {
+    throw 'Hide autoplay preview scratch-register source fix failed verification.'
+}
+Add-Report "HIDE_AUTOPLAY_PREVIEW_SOURCE=$relativeHideAutoplayPreview"
+Add-Report "HIDE_AUTOPLAY_PREVIEW_SOURCE_SHA256=$(Get-Hash $hideAutoplayPreviewPath)"
+Add-Report 'HIDE_AUTOPLAY_PREVIEW_REGISTER_LIVENESS=SAFE_FREE_REGISTER'
+
 
 # YouTube 21.39.525 now returns android.net.Uri.Builder from the player request
 # URL factory. Retain the legacy String fingerprint and add a precise Builder
