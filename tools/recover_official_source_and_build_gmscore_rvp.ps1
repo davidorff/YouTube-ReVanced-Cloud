@@ -620,7 +620,7 @@ $relativeExtensionSettings = 'extensions/youtube/src/main/java/app/revanced/exte
 $extensionSettingsPath = Join-Path $PortRoot $relativeExtensionSettings
 $extensionSettingsText = [IO.File]::ReadAllText($extensionSettingsPath)
 $oldMiniplayerDefault = '    public static final EnumSetting<MiniplayerType> MINIPLAYER_TYPE = new EnumSetting<>("revanced_miniplayer_type", MiniplayerType.DEFAULT, true);'
-$newMiniplayerDefault = '    public static final EnumSetting<MiniplayerType> MINIPLAYER_TYPE = new EnumSetting<>("revanced_miniplayer_type", VersionCheckPatch.IS_21_29_OR_GREATER ? MiniplayerType.MODERN_4 : MiniplayerType.DEFAULT, true);'
+$newMiniplayerDefault = '    public static final EnumSetting<MiniplayerType> MINIPLAYER_TYPE = new EnumSetting<>("revanced_miniplayer_type", MiniplayerType.MODERN_4, true);'
 if (-not $extensionSettingsText.Contains($newMiniplayerDefault)) {
     $extensionSettingsText = Replace-ExactlyOnce $extensionSettingsText $oldMiniplayerDefault $newMiniplayerDefault 'Set the supported miniplayer default to Modern 4 on YouTube 21.29+'
 }
