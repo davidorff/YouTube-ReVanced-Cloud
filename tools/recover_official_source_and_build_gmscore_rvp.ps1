@@ -603,7 +603,7 @@ $minimalHookTailReplacement = @'
         // endregion
         }
 
-        if (is_21_29_or_greater) {
+        if (is_20_37_or_greater) {
             applyMinimalMiniplayerPatch()
         }
     }
