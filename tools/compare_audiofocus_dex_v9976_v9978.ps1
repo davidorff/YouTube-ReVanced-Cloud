@@ -62,8 +62,23 @@ foreach ($input in $apkInputs) {
             --output $apk $assetUri
         if ($LASTEXITCODE -ne 0) { throw "Could not download authenticated draft asset $($input.AssetId) for $($input.Label)." }
     } else {
-        & curl.exe --fail --location --retry 3 --retry-delay 2 --silent --show-error --output $apk $input.Uri
-        if ($LASTEXITCODE -ne 0) { throw "Could not download public stock APK for $($input.Label)." }
+        if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) { throw 'Cross-repository stock APK download requires GH_TOKEN.' }
+        $stockAssetUri = 'https://api.github.com/repos/davidorff/youtube-apk-compare/releases/assets/781462510'
+        $stockMetaHeaders = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+        }
+        $stockMeta = Invoke-RestMethod -Uri $stockAssetUri -Headers $stockMetaHeaders -Method Get
+        if ($stockMeta.id -ne 781462510 -or $stockMeta.state -ne 'uploaded' -or $stockMeta.size -ne 204622029 -or $stockMeta.digest -ne "sha256:$($input.SHA256)") {
+            throw 'Pinned stock APK release asset metadata does not match expected id, size or SHA-256.'
+        }
+        $stockDownloadHeaders = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/octet-stream'
+            'X-GitHub-Api-Version' = '2022-11-28'
+        }
+        Invoke-WebRequest -Uri $stockAssetUri -Headers $stockDownloadHeaders -OutFile $apk
     }
 
     $actualHash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
