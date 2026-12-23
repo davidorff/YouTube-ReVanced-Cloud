@@ -233,7 +233,7 @@ New-Item -ItemType Directory -Force -Path $playerProbeRoot | Out-Null
 # unless ReVanced CLI independently confirms its patch succeeded.
 $stockTapProbeApktool = Get-ChildItem -LiteralPath $DownloadsRoot -Filter 'apktool_2.11.1.jar' -File -Recurse |
     Select-Object -First 1
-if (-not $stockTapProbeApktool) { throw 'Apktool 2.11.1 is required for stock Tap to seek target diagnostics.' }
+if (-not $stockTapProbeApktool) { throw 'Apktool 2.11.1 is required for stock Tap to seek diagnostics.' }
 $stockTapProbeRoot = Join-Path $WorkRoot "stock-tap-to-seek-target-diagnostics-$stamp"
 if (Test-Path -LiteralPath $stockTapProbeRoot) { throw "Stock Tap to seek diagnostic directory already exists: $stockTapProbeRoot" }
 $stockTapDecode = Invoke-Captured 'DECODE PINNED STOCK DEX FOR TAP TO SEEK TARGET DIAGNOSTICS' $javaPath @(
@@ -244,7 +244,41 @@ if ($stockTapDecode.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $stockTapPro
 }
 $stockSmaliFiles = @(Get-ChildItem -LiteralPath $stockTapProbeRoot -Filter '*.smali' -File -Recurse)
 if ($stockSmaliFiles.Count -eq 0) { throw 'Stock APK DEX decode produced no Smali files.' }
-$tapMethodPattern = '(?ms)^[ \t]*\.method[^\r\n]*\bonTouchEvent\([^)]*\)Z[ \t]*\r?\n.*?^[ \t]*\.end method[ \t]*foreach ($playerPatchName in $playerPatchCandidates) {
+$tapMethodPattern = '(?ms)^\.method[^\r\n]*onTouchEvent[^\r\n]*\r?\n.*?^\.end method'
+$tapDiagnosticCandidates = [System.Collections.Generic.List[object]]::new()
+foreach ($smaliFile in $stockSmaliFiles) {
+    $smaliText = [IO.File]::ReadAllText($smaliFile.FullName)
+    $classMatch = [regex]::Match($smaliText,'(?m)^\.class[^\r\n]*\s+(L[^;]+;)')
+    if (-not $classMatch.Success) { continue }
+    $classDescriptor = $classMatch.Groups[1].Value
+    foreach ($methodMatch in [regex]::Matches($smaliText,$tapMethodPattern)) {
+        $body = $methodMatch.Value
+        $score = 0
+        foreach ($token in @('invoke-virtual','return','iget-object','iget-boolean','if-eqz','int-to-float','move-result','new-instance')) {
+            if ($body.Contains($token)) { $score++ }
+        }
+        if ($score -ge 5 -or $body.Contains('Landroid/graphics/Point;-><init>(II)V')) {
+            $tapDiagnosticCandidates.Add([PSCustomObject]@{ Class=$classDescriptor; Score=$score; Body=$body })
+        }
+    }
+}
+Add-Report "TAP_DIAG_STOCK_SMALI_FILE_COUNT=$($stockSmaliFiles.Count)"
+Add-Report "TAP_DIAG_ON_TOUCH_EVENT_CANDIDATES=$($tapDiagnosticCandidates.Count)"
+$tapDiagIndex = 0
+foreach ($candidate in @($tapDiagnosticCandidates | Sort-Object Score -Descending | Select-Object -First 12)) {
+    $tapDiagIndex++
+    Add-Report "TAP_DIAG_HANDLER_$tapDiagIndex CLASS=$($candidate.Class) SCORE=$($candidate.Score)"
+    $lineIndex = 0
+    foreach ($line in @($candidate.Body -split '\r?\n' | Select-Object -First 65)) {
+        Add-Report "TAP_DIAG_HANDLER_$tapDiagIndex $line"
+        $lineIndex++
+    }
+}
+Add-Report 'TAP_TO_SEEK_STOCK_TARGET_DIAGNOSTICS=COMPLETE'
+Remove-Item -LiteralPath $stockTapProbeRoot -Recurse -Force
+
+Add-Report "PLAYER_PATCH_PROBE_COUNT=$($playerPatchCandidates.Count)"
+foreach ($playerPatchName in $playerPatchCandidates) {
     $safePatchName = $playerPatchName -replace '[^A-Za-z0-9]+','_'
     $probeApk = Join-Path $playerProbeRoot "$safePatchName.apk"
     $probeArgs = @(
