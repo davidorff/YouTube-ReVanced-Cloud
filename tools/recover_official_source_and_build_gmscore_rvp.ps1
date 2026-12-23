@@ -388,6 +388,78 @@ Add-Report 'ACCOUNT_ERROR_TEXT_PATCH_OPTIONAL_MATCH_GUARD=True'
 Add-Report 'ACCOUNT_LOADING_FRAME_LAYOUT_UNMATCHED_VARIANT_SKIPPED=True'
 Add-Report 'ACCOUNT_ERROR_TEXT_MISSING_TARGET_WILL_NOT_BLOCK_GMSCORE=True'
 
+# v9983: keep the native Cairo settings fragment when app-version spoofing is active.
+# Older spoof targets otherwise force the legacy settings fragment, which omits
+# the native Time management entry. The native menu is retained; the spoofed
+# version itself and all other compatibility behavior remain unchanged.
+$relativeActivityHook = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/YouTubeActivityHook.java'
+$activityHookPath = Join-Path $PortRoot $relativeActivityHook
+$activityHookText = [IO.File]::ReadAllText($activityHookPath)
+$oldSpoofSettingsGate = @'
+        // Spoofing can cause half broken settings menus of old and new settings.
+        if (SpoofAppVersionPatch.isSpoofingToLessThan("19.35.36")) {
+            return false;
+        }
+
+'@
+$activityHookText = Replace-ExactlyOnce $activityHookText $oldSpoofSettingsGate @'
+        // Keep the native settings fragment while app-version spoofing is active.
+        // The legacy fallback omits the native Time management menu.
+'@ 'Keep native Time management settings entry with app-version spoofing'
+if ($activityHookText.Contains('isSpoofingToLessThan("19.35.36")')) {
+    throw 'The old spoof-version settings fallback guard remains.'
+}
+Write-Utf8NoBom $activityHookPath $activityHookText
+Add-Report "SPOOF_APP_VERSION_TIME_MANAGEMENT_SOURCE=$relativeActivityHook"
+Add-Report 'SPOOF_APP_VERSION_TIME_MANAGEMENT_NATIVE_SETTINGS=FORCED'
+Add-Report 'SPOOF_APP_VERSION_TIME_MANAGEMENT_SOURCE_FIX=VERIFIED'
+
+# Add the target version to the official Miniplayer patch. The full patch
+# application probe below remains authoritative: compatibility alone does not
+# authorize inclusion if a required target fingerprint is absent.
+$relativeMiniplayer = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MiniplayerPatch.kt'
+$miniplayerPath = Join-Path $PortRoot $relativeMiniplayer
+$miniplayerText = [IO.File]::ReadAllText($miniplayerPath)
+if ($miniplayerText -notmatch '"21\.39\.525"') {
+    $miniplayerText = Replace-ExactlyOnce $miniplayerText '            "20.40.45"' (
+        '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+    ) 'Miniplayer 21.39.525 compatibility'
+}
+Write-Utf8NoBom $miniplayerPath $miniplayerText
+if ($miniplayerText -notmatch '"21\.39\.525"') { throw 'Miniplayer compatibility port failed.' }
+Add-Report "MINIPLAYER_PATCH_SOURCE=$relativeMiniplayer"
+Add-Report 'MINIPLAYER_21_39_525_COMPATIBILITY=ADDED'
+
+# Seekbar is a parent patch over four child bytecode patches. Extend the exact
+# target compatibility on each upstream source file, then require the CLI's
+# independent probe to resolve every dependency before inclusion.
+$seekbarRelativePaths = @(
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/SeekbarPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/DisablePreciseSeekingGesturePatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableSlideToSeekPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/HideSeekbarPatch.kt'
+)
+foreach ($relativeSeekbar in $seekbarRelativePaths) {
+    $seekbarPath = Join-Path $PortRoot $relativeSeekbar
+    if (-not (Test-Path -LiteralPath $seekbarPath -PathType Leaf)) {
+        throw "Required official Seekbar source is missing: $relativeSeekbar"
+    }
+    $seekbarText = [IO.File]::ReadAllText($seekbarPath)
+    if ($seekbarText -notmatch '"21\.39\.525"') {
+        $seekbarText = Replace-ExactlyOnce $seekbarText '            "20.40.45"' (
+            '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+        ) "Seekbar 21.39.525 compatibility: $relativeSeekbar"
+    }
+    Write-Utf8NoBom $seekbarPath $seekbarText
+    if ($seekbarText -notmatch '"21\.39\.525"') {
+        throw "Seekbar compatibility port failed: $relativeSeekbar"
+    }
+    Add-Report "SEEKBAR_PATCH_SOURCE=$relativeSeekbar"
+}
+Add-Report 'SEEKBAR_21_39_525_COMPATIBILITY=ADDED'
+Add-Report 'MINIPLAYER_AND_SEEKBAR_PATCH_PROBES_REQUIRED=True'
+
 # Extend only the official GmsCore support target version list.
 $relativeGms = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt'
 $gmsPath = Join-Path $PortRoot $relativeGms
