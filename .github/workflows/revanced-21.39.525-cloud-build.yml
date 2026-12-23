@@ -38,6 +38,7 @@ on:
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
       - tools/apply_and_build_vertical_video_swipe_source.ps1
       - tools/build_independent_package_test.ps1
+      - tools/verify_dex_move_result_pairing.py
       - compatibility/21.39.525/feature-profile.json
       - migration-inputs/official-revanced-extension-gradle-environment.txt
       - patch-source-port-overlay/**
