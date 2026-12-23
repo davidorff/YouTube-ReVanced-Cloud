@@ -80,11 +80,11 @@ def check_file(path: Path) -> list[str]:
                 else:
                     previous_instruction = instructions[call_index - 1][1]
                     result_match = re.match(
-                        r"^move-result-object\\s+([vp]\\d+)$",
+                        r"^move-result-object\s+([vp]\d+)$",
                         previous_instruction,
                     )
                     register_match = re.search(
-                        r"invoke-static\\s+\\{\\s*([vp]\\d+)\\s*\\}",
+                        r"invoke-static\s+\\{\s*([vp]\d+)\s*\\}",
                         call_instruction,
                     )
                     if not result_match or not register_match or result_match.group(1) != register_match.group(1):
@@ -195,7 +195,7 @@ def main() -> int:
         else:
             ofg_text = ofg_files[0].read_text(encoding="utf-8", errors="replace")
             ofg_method = re.search(
-                r"(?s)^\\.method public final E\\(\\)V(.*?)^\\.end method$",
+                r"(?s)^\.method public final E\(\)V(.*?)^\.end method$",
                 ofg_text,
                 re.M,
             )
