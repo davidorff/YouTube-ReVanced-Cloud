@@ -1057,26 +1057,23 @@ $newHideAutoplayPreviewBranch = @'
                         parameterTypes?.size == 2 &&
                         parameterTypes.first() == "Landroid/view/ViewStub;"
             } + 1
-
-            // Intersect the original fall-through and new hidden-target paths.
-            // Keep the original resource-ID register intact and choose a 4-bit
-            // scratch register that is free on both paths before inserting if-nez.
+            // gotoIndex is immediately after the void Ljzj.g(ViewStub, int) call.
+            // Insert the guard immediately before that call, after the existing
+            // move/from16 that initializes its integer argument register. Skipping
+            // only a void helper cannot bypass the required integer assignment.
+            val helperCallIndex = gotoIndex - 1
             val registerCount = implementation!!.registerCount
-            val unavailableOnFallthrough = getFreeRegisterProvider(
-                constIndex, registerCount, constRegister
-            ).getUsedAndUnAvailableRegisters().toSet()
-            val unavailableOnHiddenPath = getFreeRegisterProvider(
-                gotoIndex, registerCount, constRegister
-            ).getUsedAndUnAvailableRegisters().toSet()
-            val unavailableOnEitherPath = unavailableOnFallthrough + unavailableOnHiddenPath
-            val freeRegister = (0 until minOf(registerCount, 16)).firstOrNull {
-                it !in unavailableOnEitherPath
-            } ?: throw IllegalStateException(
-                "No 4-bit scratch register is safe on both autoplay-preview branch paths."
-            )
+            val freeRegister = getFreeRegisterProvider(
+                helperCallIndex, registerCount, constRegister
+            ).getFreeRegister()
+            if (freeRegister >= 16) {
+                throw IllegalStateException(
+                    "No 4-bit scratch register is available before the autoplay-preview helper call."
+                )
+            }
 
             addInstructionsWithLabels(
-                constIndex,
+                helperCallIndex,
                 """
                     invoke-static {}, $EXTENSION_CLASS_DESCRIPTOR->hideAutoplayPreview()Z
                     move-result v$freeRegister
@@ -1085,19 +1082,21 @@ $newHideAutoplayPreviewBranch = @'
                 ExternalLabel("hidden", getInstruction(gotoIndex)),
             )
 '@
-if (-not $hideAutoplayPreviewText.Contains('gotoIndex, registerCount, constRegister')) {
+if (-not $hideAutoplayPreviewText.Contains('helperCallIndex, registerCount, constRegister')) {
     $hideAutoplayPreviewText = Replace-ExactlyOnce $hideAutoplayPreviewText $oldHideAutoplayPreviewBranch $newHideAutoplayPreviewBranch 'Hide autoplay preview branch scratch register'
     Write-Utf8NoBom $hideAutoplayPreviewPath $hideAutoplayPreviewText
 }
-if (-not $hideAutoplayPreviewText.Contains('gotoIndex, registerCount, constRegister') -or
-    -not $hideAutoplayPreviewText.Contains('minOf(registerCount, 16)') -or
+if (-not $hideAutoplayPreviewText.Contains('helperCallIndex = gotoIndex - 1') -or
+    -not $hideAutoplayPreviewText.Contains('helperCallIndex, registerCount, constRegister') -or
+    -not $hideAutoplayPreviewText.Contains('addInstructionsWithLabels(' + [Environment]::NewLine + '                helperCallIndex,') -or
     -not $hideAutoplayPreviewText.Contains('move-result v$freeRegister') -or
-    -not $hideAutoplayPreviewText.Contains('if-nez v$freeRegister, :hidden')) {
-    throw 'Hide autoplay preview scratch-register source fix failed verification.'
+    -not $hideAutoplayPreviewText.Contains('if-nez v$freeRegister, :hidden') -or
+    -not $hideAutoplayPreviewText.Contains('ExternalLabel("hidden", getInstruction(gotoIndex))')) {
+    throw 'Hide autoplay preview void-helper-only branch placement failed verification.'
 }
 Add-Report "HIDE_AUTOPLAY_PREVIEW_SOURCE=$relativeHideAutoplayPreview"
 Add-Report "HIDE_AUTOPLAY_PREVIEW_SOURCE_SHA256=$(Get-Hash $hideAutoplayPreviewPath)"
-Add-Report 'HIDE_AUTOPLAY_PREVIEW_REGISTER_LIVENESS=BOTH_PATH_INTERSECTION'
+Add-Report 'HIDE_AUTOPLAY_PREVIEW_BRANCH_SCOPE=VOID_HELPER_ONLY_AFTER_INTEGER_ARGUMENT_INITIALIZATION'
 
 
 # YouTube 21.39.525 now returns android.net.Uri.Builder from the player request
