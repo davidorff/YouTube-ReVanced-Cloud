@@ -8,6 +8,7 @@ import app.revanced.patcher.ClassDefComposing
 import app.revanced.patcher.extensions.addInstruction
 import app.revanced.patcher.extensions.addInstructions
 import app.revanced.patcher.extensions.getInstruction
+import app.revanced.patcher.extensions.methodReference
 import app.revanced.patcher.patch.BytecodePatchContext
 import app.revanced.patches.shared.misc.mapping.ResourceType
 import app.revanced.util.*
@@ -172,17 +173,16 @@ internal fun BytecodePatchContext.applyMinimalMiniplayerPatch() {
     )
 
     // Crop the video rectangle to the 16:9 thumbnail at the start of Minimal 1.
-    repositionMatch.method.findInstructionIndicesReversedOrThrow(
-        methodCall(
-            opcode = Opcode.INVOKE_STATIC,
-            parameters = listOf(
+    repositionMatch.method.findInstructionIndicesReversedOrThrow {
+        val reference = methodReference
+        opcode == Opcode.INVOKE_STATIC &&
+            reference?.parameterTypes == listOf(
                 "F",
                 "Landroid/graphics/Rect;",
                 "Landroid/graphics/Rect;",
-            ),
-            returnType = "V",
-        ),
-    ).forEach { index ->
+            ) &&
+            reference.returnType == "V"
+    }.forEach { index ->
         val videoRectRegister = repositionMatch.method
             .getInstruction<FiveRegisterInstruction>(index).registerE
         repositionMatch.method.addInstruction(
