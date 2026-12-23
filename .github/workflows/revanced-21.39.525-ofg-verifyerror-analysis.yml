@@ -9,7 +9,7 @@ on:
       - tools/inspect_ofg_verifyerror.py
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: revanced-v9979-ofg-verifyerror-analysis
