@@ -583,10 +583,29 @@ if (-not $miniplayerText.Contains('miniplayerModernFeatureMethod.insertMiniplaye
     throw 'Morphe-informed miniplayer patch source transformation incomplete.'
 }
 Add-Report 'MINIPLAYER_21_39_FEATURE_FLAG_ROUTE=ADDED'
-Add-Report 'MINIPLAYER_TYPE_CHOICES=DISABLED;MODERN_4'
+Add-Report 'MINIPLAYER_TYPE_CHOICES=DEFAULT;MINIMAL_1'
 Add-Report 'MINIPLAYER_DISABLED_FEATURE_FLAG_PATCH_ALL=REQUIRED'
 Add-Report 'MINIPLAYER_LEGACY_SUBOPTIONS=HIDDEN_ON_20_37_PLUS'
 Add-Report 'MINIPLAYER_PREFERENCE_GATE=V9984_ONLY_TYPE_PREFERENCE'
+
+$miniplayerText = [IO.File]::ReadAllText($miniplayerPath)
+$minimalHookTail = @'
+        // endregion
+    }
+}
+'@
+$minimalHookTailReplacement = @'
+        // endregion
+
+        if (is_21_29_or_greater) {
+            applyMinimalMiniplayerPatch()
+        }
+    }
+}
+'@
+$miniplayerText = Replace-ExactlyOnce $miniplayerText $minimalHookTail $minimalHookTailReplacement 'Integrate Minimal 1 hooks into official Miniplayer patch'
+Write-Utf8NoBom $miniplayerPath $miniplayerText
+Add-Report 'MINIPLAYER_21_39_MINIMAL_1_HOOKS=INTEGRATED'
 
 # Add the narrow 21.29+ values to the official Miniplayer resource block.
 $relativeArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
@@ -645,8 +664,7 @@ if (-not $miniplayerStringsText.Contains('revanced_miniplayer_type_entry_8">Mini
 Add-Report "MINIPLAYER_TYPE_STRINGS_SOURCE=$relativeMiniplayerStrings"
 Add-Report 'MINIPLAYER_TYPE_CHOICES=DEFAULT;MINIMAL_1'
 
-# On 21.29+ Modern 4 is the only native YouTube miniplayer implementation.
-# Make it the actual default enum value, matching Morphe's 21.39.522 behavior.
+# Keep the original Default setting as the real default; Minimal 1 is opt-in.
 $relativeExtensionSettings = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'
 $extensionSettingsPath = Join-Path $PortRoot $relativeExtensionSettings
 $extensionSettingsText = [IO.File]::ReadAllText($extensionSettingsPath)
