@@ -533,7 +533,9 @@ jobs:
           $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
           if ($rvps.Count -ne 1) { throw "Expected exactly one verified GmsCore RVP; found $($rvps.Count)." }
 
-          $releaseAssets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName)
+          $morpheNotice = Join-Path $output "MORPHE-PORT-NOTICE.txt"
+          if (!(Test-Path -LiteralPath $morpheNotice -PathType Leaf)) { throw "Morphe port notice is missing from the delivery output." }
+          $releaseAssets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($morpheNotice)
           $sumPath = Join-Path $output "SHA256SUMS.txt"
           $hashLines = @($releaseAssets | ForEach-Object {
             $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -542,7 +544,7 @@ jobs:
           [IO.File]::WriteAllLines($sumPath,$hashLines,(New-Object System.Text.UTF8Encoding($false)))
 
           # Actions Artifact is report-only. APKs and RVP are uploaded to the Draft Release.
-          $reportAssets = @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($sumPath)
+          $reportAssets = @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($morpheNotice) + @($sumPath)
           $stage = Join-Path $env:RUNNER_TEMP "YouTube-ReVanced-21.39.525-artifact"
           if (Test-Path -LiteralPath $stage) { throw "Artifact staging folder already exists; refusing reuse: $stage" }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
