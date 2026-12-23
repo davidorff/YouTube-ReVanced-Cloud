@@ -32,6 +32,7 @@ on:
       - work/revanced-v9978-recovery-known-good-20261223
       - work/revanced-v9979-audiofocus-verifyerror-isolation-20261223
       - work/revanced-v9980-ofg-move-result-fix-20261223
+      - work/revanced-v9981-ofg-register-liveness-fix-20261223
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -458,6 +459,12 @@ jobs:
             }
             Write-Host "POWERSHELL_SYNTAX_PREFLIGHT=PASS path=$syntaxPath"
           }
+          $env:PYTHONPYCACHEPREFIX = Join-Path $env:RUNNER_TEMP "python-pycache"
+          $python = Get-Command python.exe -ErrorAction Stop
+          $scanner = Join-Path $env:GITHUB_WORKSPACE "tools/verify_dex_move_result_pairing.py"
+          & $python.Source -m py_compile $scanner
+          if ($LASTEXITCODE -ne 0) { throw "DEX verifier Python syntax preflight failed." }
+          Write-Host "PYTHON_DEX_VERIFIER_SYNTAX_PREFLIGHT=PASS"
           $script = Join-Path $env:GITHUB_WORKSPACE "tools/recover_official_source_and_build_gmscore_rvp.ps1"
           $recoveryArguments = @(
             "-NoLogo","-NoProfile","-File",$script,
