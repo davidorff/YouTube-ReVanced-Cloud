@@ -37,6 +37,14 @@ $logPath = Join-Path $LogRoot "GMSCORE-SOURCE-RECOVERY-BUILD-$stamp.log"
 $reportLines = [System.Collections.Generic.List[string]]::new()
 New-Item -ItemType Directory -Force -Path $recoveryParent,(Split-Path -Parent $reportPath),(Split-Path -Parent $logPath),$OutputRoot | Out-Null
 
+$MorpheNoticeSource = Join-Path $RepositoryRoot 'MORPHE-PORT-NOTICE.txt'
+$MorpheNoticeOutput = Join-Path $OutputRoot 'MORPHE-PORT-NOTICE.txt'
+if (-not (Test-Path -LiteralPath $MorpheNoticeSource -PathType Leaf)) {
+    throw "Required Morphe port notice is missing: $MorpheNoticeSource"
+}
+Copy-Item -LiteralPath $MorpheNoticeSource -Destination $MorpheNoticeOutput -Force
+Add-Report 'MORPHE_PORT_NOTICE_COPIED=True'
+
 $script:Git = (Get-Command git -ErrorAction Stop).Source
 
 function Add-Report([string]$Value) {
