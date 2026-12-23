@@ -434,11 +434,7 @@ Add-Report 'MINIPLAYER_21_39_525_COMPATIBILITY=ADDED'
 # target compatibility on each upstream source file, then require the CLI's
 # independent probe to resolve every dependency before inclusion.
 $seekbarRelativePaths = @(
-    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/SeekbarPatch.kt',
-    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/DisablePreciseSeekingGesturePatch.kt',
-    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableSlideToSeekPatch.kt',
-    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt',
-    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/HideSeekbarPatch.kt'
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/SeekbarPatch.kt'
 )
 foreach ($relativeSeekbar in $seekbarRelativePaths) {
     $seekbarPath = Join-Path $PortRoot $relativeSeekbar
