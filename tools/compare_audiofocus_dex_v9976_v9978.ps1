@@ -13,12 +13,12 @@ New-Item -ItemType Directory -Force -Path $downloadsRoot, $decodedRoot | Out-Nul
 $apkInputs = @(
     [PSCustomObject]@{
         Label = 'v9976'
-        Uri = 'https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/download/untagged-40e57dcd771302221cb1/YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-1561299976-20261222-154515.apk'
+        AssetId = 922568502
         SHA256 = '3822e5f3ae7f97a1d1e72aca3969549e8fe6ccc081c03ab3537afc995691fd9b'
     },
     [PSCustomObject]@{
         Label = 'v9978'
-        Uri = 'https://github.com/davidorff/YouTube-ReVanced-Cloud/releases/download/untagged-be53831ffab8fe217c92/YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-1561299978-20261223-022515.apk'
+        AssetId = 925399373
         SHA256 = 'b36211344c7cfe1d36b1a7f2385f874bb3a901a4828a4794b062080d98dee392'
     }
 )
@@ -44,8 +44,16 @@ $reportLines.Add("APKTOOL=$apktoolVersion")
 foreach ($input in $apkInputs) {
     $apk = Join-Path $downloadsRoot "$($input.Label).apk"
     Write-Host "DOWNLOAD_START=$($input.Label)"
-    & curl.exe --fail --location --retry 3 --retry-delay 2 --silent --show-error --output $apk $input.Uri
-    if ($LASTEXITCODE -ne 0) { throw "Could not download $($input.Label) APK." }
+    if ([string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN) -or [string]::IsNullOrWhiteSpace($env:GITHUB_REPOSITORY)) {
+        throw 'Authenticated GitHub release download requires GITHUB_TOKEN and GITHUB_REPOSITORY.'
+    }
+    $assetUri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$($input.AssetId)"
+    & curl.exe --fail --location --retry 3 --retry-delay 2 --silent --show-error `
+        --header 'Accept: application/octet-stream' `
+        --header "Authorization: Bearer $env:GITHUB_TOKEN" `
+        --header 'X-GitHub-Api-Version: 2022-11-28' `
+        --output $apk $assetUri
+    if ($LASTEXITCODE -ne 0) { throw "Could not download authenticated draft asset $($input.AssetId) for $($input.Label)." }
 
     $actualHash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actualHash -ne $input.SHA256) {
