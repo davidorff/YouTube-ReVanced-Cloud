@@ -28,6 +28,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /tools/inspect_ofg_verifyerror.py
+            /tools/verify_dex_move_result_pairing.py
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -95,6 +96,54 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "v9979 APK decode failed." }
           "STOCK_DEX_DECODE=PASS"
           "V9979_DEX_DECODE=PASS"
+
+      - name: Verify stock and candidate DEX move-result pairing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stockOut = Join-Path $env:RUNNER_TEMP "youtube-stock-decoded"
+          $candidateOut = Join-Path $env:RUNNER_TEMP "youtube-v9979-decoded"
+          $script = Join-Path $env:GITHUB_WORKSPACE "tools/verify_dex_move_result_pairing.py"
+
+          $stockOutput = @(& python $script $stockOut 2>&1 | ForEach-Object { [string]$_ })
+          $stockExit = $LASTEXITCODE
+          $stockText = $stockOutput -join [Environment]::NewLine
+          $stockOutput | ForEach-Object { Write-Host $_ }
+          if ($stockExit -ne 0 -or $stockText -notmatch '(?m)^DEX_MOVE_RESULT_PAIRING=PASS
+      - name: Compare ofg.E()V and upload report
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $report = Join-Path $env:GITHUB_WORKSPACE "ofg-verifyerror-comparison.txt"
+          python tools/inspect_ofg_verifyerror.py (Join-Path $env:RUNNER_TEMP "youtube-stock-decoded") (Join-Path $env:RUNNER_TEMP "youtube-v9979-decoded") $report
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $report -PathType Leaf)) { throw "OFG comparison failed." }
+          if ((Select-String -LiteralPath $report -Pattern "OFG_VERIFYERROR_DEX_COMPARISON=INCOMPLETE" -Quiet)) { throw "ofg.E()V was not found in both APKs." }
+          Write-Host "OFG_VERIFYERROR_DEX_COMPARISON=COMPLETE"
+
+      - name: Upload compact comparison report (one-day retention)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
+        with:
+          name: youtube-21.39.525-v9979-ofg-verifyerror-comparison
+          path: ofg-verifyerror-comparison.txt
+          if-no-files-found: error
+          compression-level: 9
+          retention-days: 1
+) {
+            throw "Pinned stock APK failed DEX move-result validation: $stockText"
+          }
+          Write-Host "STOCK_DEX_MOVE_RESULT_PAIRING=PASS"
+
+          $candidateOutput = @(& python $script $candidateOut 2>&1 | ForEach-Object { [string]$_ })
+          $candidateExit = $LASTEXITCODE
+          $candidateText = $candidateOutput -join [Environment]::NewLine
+          $candidateOutput | ForEach-Object { Write-Host $_ }
+          if ($candidateExit -eq 0) {
+            throw "v9979 unexpectedly has no move-result pairing errors; expected the device-reported invalid void-hook sequence."
+          }
+          if ($candidateText -notmatch 'HidePlayerOverlayButtonsPatch;->hidePlayerControlButtonsBackground\(Landroid/view/View;\)V') {
+            throw "v9979 did not reproduce the known HidePlayerOverlayButtonsPatch VerifyError signature: $candidateText"
+          }
+          Write-Host "V9979_KNOWN_BAD_MOVE_RESULT=REPRODUCED"
 
       - name: Compare ofg.E()V and upload report
         shell: pwsh
