@@ -991,10 +991,10 @@ $hidePlayerOverlayButtonsAutoplaySafeBlock = @'
             val registerCount = implementation!!.registerCount
             val unavailableOnFallthrough = getFreeRegisterProvider(
                 constIndex, registerCount, constRegister
-            ).getUsedAndUnavailableRegisters().toSet()
+            ).getUsedAndUnAvailableRegisters().toSet()
             val unavailableOnHiddenPath = getFreeRegisterProvider(
                 gotoIndex, registerCount, constRegister
-            ).getUsedAndUnavailableRegisters().toSet()
+            ).getUsedAndUnAvailableRegisters().toSet()
             val unavailableOnEitherPath = unavailableOnFallthrough + unavailableOnHiddenPath
             val freeRegister = (0 until minOf(registerCount, 16)).firstOrNull {
                 it !in unavailableOnEitherPath
@@ -1064,10 +1064,10 @@ $newHideAutoplayPreviewBranch = @'
             val registerCount = implementation!!.registerCount
             val unavailableOnFallthrough = getFreeRegisterProvider(
                 constIndex, registerCount, constRegister
-            ).getUsedAndUnavailableRegisters().toSet()
+            ).getUsedAndUnAvailableRegisters().toSet()
             val unavailableOnHiddenPath = getFreeRegisterProvider(
                 gotoIndex, registerCount, constRegister
-            ).getUsedAndUnavailableRegisters().toSet()
+            ).getUsedAndUnAvailableRegisters().toSet()
             val unavailableOnEitherPath = unavailableOnFallthrough + unavailableOnHiddenPath
             val freeRegister = (0 until minOf(registerCount, 16)).firstOrNull {
                 it !in unavailableOnEitherPath
