@@ -454,6 +454,9 @@ jobs:
           foreach ($required in @($stock,$apktool,(Join-Path $env:GITHUB_WORKSPACE "tools/probe_tap_to_seek_targets.py"))) {
             if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Tap-to-seek DEX probe input missing: $required" }
           }
+          $scanner = Join-Path $env:GITHUB_WORKSPACE "tools/probe_tap_to_seek_targets.py"
+          & python -m py_compile $scanner
+          if ($LASTEXITCODE -ne 0) { throw "Tap-to-seek DEX scanner Python syntax check failed." }
           if (Test-Path -LiteralPath $decoded) { throw "Refusing to reuse existing DEX decode directory: $decoded" }
           & java -jar $apktool d -f $stock -o $decoded
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $decoded -PathType Container)) {
