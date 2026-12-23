@@ -759,24 +759,160 @@ $seekImportReplacement = $seekImportAnchor + [Environment]::NewLine + 'import co
 if (-not $seekbarFingerprintsText.Contains('import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction')) {
     $seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $seekImportAnchor $seekImportReplacement 'Import 32-bit literal instruction type'
 }
-$wideLiteralAnchor = '        Int.MAX_VALUE.toLong()(),'
-$narrowLiteralReplacement = @'
-        instruction {
-            opcode == Opcode.CONST &&
-                (this as? NarrowLiteralInstruction)?.narrowLiteral == Int.MAX_VALUE
-        },
-'@
-$seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $wideLiteralAnchor $narrowLiteralReplacement 'Match Integer.MAX_VALUE as a 32-bit const'
-Write-Utf8NoBom $seekbarFingerprintsPath $seekbarFingerprintsText
-if (-not $seekbarFingerprintsText.Contains('afterAtMost(1, Opcode.IGET_OBJECT())') -or
-    -not $seekbarFingerprintsText.Contains('tapToSeekMethodMatch by composingFirstMethod') -or
-    -not $seekbarFingerprintsText.Contains('NarrowLiteralInstruction)?.narrowLiteral == Int.MAX_VALUE')) {
-    throw 'Tap to seek narrow-literal CompositeMatch fingerprint port failed.'
+$tapSeekMatcherOld = @'
+internal val BytecodePatchContext.tapToSeekMethodMatch by composingFirstMethod {
+    name("onTouchEvent")
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("Z")
+    parameterTypes("Landroid/view/MotionEvent;")
+    instructions(
+        Int.MAX_VALUE.toLong()(),
+        allOf(Opcode.NEW_INSTANCE(), type("Landroid/graphics/Point;")),
+        after(method { toString() == "Landroid/graphics/Point;-><init>(II)V" }),
+        after(method { toString() == "Lj$/util/Optional;->of(Ljava/lang/Object;)Lj$/util/Optional;" }),
+        after(Opcode.MOVE_RESULT_OBJECT()),
+        after(allOf(Opcode.IPUT_OBJECT(), field { type == "Lj$/util/Optional;" })),
+        afterAtMost(10, Opcode.INVOKE_VIRTUAL()),
+    )
 }
-Add-Report 'TAP_TO_SEEK_MAX_LITERAL_MATCHER=32BIT_CONST_NARROW'
-Add-Report 'TAP_TO_SEEK_COMPOSITE_MATCH_INDICES=PRESERVED'
+'@
+$tapSeekMatcherNew = @'
+internal val BytecodePatchContext.tapToSeekMethodMatch by gettingFirstMethodDeclaratively {
+    definingClass("Ljol;")
+    name("onTouchEvent")
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("Z")
+    parameterTypes("Landroid/view/MotionEvent;")
+}
+'@
+$seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $tapSeekMatcherOld $tapSeekMatcherNew 'Select pinned native seekbar onTouchEvent method'
+Write-Utf8NoBom $seekbarFingerprintsPath $seekbarFingerprintsText
+if (-not $seekbarFingerprintsText.Contains('tapToSeekMethodMatch by gettingFirstMethodDeclaratively') -or
+    -not $seekbarFingerprintsText.Contains('definingClass("Ljol;")')) {
+    throw 'Tap to seek pinned native seekbar method selector failed.'
+}
+Add-Report 'TAP_TO_SEEK_MATCHER=PINNED_LJOL_ONTOUCHEVENT'
+Add-Report 'TAP_TO_SEEK_INDEX_RESOLUTION=DEX_INSTRUCTION_SCAN'
 Add-Report "TAP_TO_SEEK_FINGERPRINT_SOURCE=$relativeSeekbarFingerprints"
 Add-Report 'TAP_TO_SEEK_HANDLER_FINGERPRINT=RETURN_TOLERANT'
+$relativeTapToSeekPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt'
+$tapToSeekPatchPath = Join-Path $PortRoot $relativeTapToSeekPatch
+$tapToSeekPatchText = [IO.File]::ReadAllText($tapToSeekPatchPath)
+$tapSeekImportsOld = 'import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction'
+$tapSeekImportsNew = @'
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+'@
+$tapToSeekPatchText = Replace-ExactlyOnce $tapToSeekPatchText $tapSeekImportsOld $tapSeekImportsNew 'Tap to seek DEX scanner imports'
+$tapSeekPatchOld = @'
+        tapToSeekMethodMatch.let {
+            val insertIndex = it[-1] + 1
+
+            it.method.apply {
+                val thisInstanceRegister = getInstruction<FiveRegisterInstruction>(
+                    insertIndex - 1,
+                ).registerC
+
+                val xAxisRegister = this.getInstruction<FiveRegisterInstruction>(
+                    it[2],
+                ).registerD
+
+                val freeRegister = findFreeRegister(
+                    insertIndex,
+                    thisInstanceRegister,
+                    xAxisRegister,
+                )
+
+                val oMethod = tapToSeekMethods[0]
+                val nMethod = tapToSeekMethods[1]
+
+                addInstructionsWithLabels(
+                    insertIndex,
+                    """
+                        invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->tapToSeekEnabled()Z
+                        move-result v$freeRegister
+                        if-eqz v$freeRegister, :disabled
+                        invoke-virtual { v$thisInstanceRegister, v$xAxisRegister }, $oMethod
+                        invoke-virtual { v$thisInstanceRegister, v$xAxisRegister }, $nMethod
+                    """,
+                    ExternalLabel("disabled", getInstruction(insertIndex)),
+                )
+            }
+        }
+'@
+$tapSeekPatchNew = @'
+        tapToSeekMethodMatch.let { method ->
+            val instructions = method.implementation!!.instructions.toList()
+            val maxLiteralIndex = instructions.indexOfFirst { instruction ->
+                instruction.opcode == Opcode.CONST &&
+                    (instruction as? NarrowLiteralInstruction)?.narrowLiteral == Int.MAX_VALUE
+            }
+            check(maxLiteralIndex >= 0) {
+                "Tap to seek: Integer.MAX_VALUE anchor was not found in the selected native handler."
+            }
+
+            val pointConstructorIndex = instructions.indices.firstOrNull { index ->
+                index > maxLiteralIndex &&
+                    instructions[index].opcode == Opcode.INVOKE_DIRECT &&
+                    ((instructions[index] as? ReferenceInstruction)?.reference as? MethodReference)
+                        ?.let { reference ->
+                            reference.definingClass == "Landroid/graphics/Point;" &&
+                                reference.name == "<init>" &&
+                                reference.parameterTypes == listOf("I", "I")
+                        } == true
+            } ?: error("Tap to seek: native Point(II) X-coordinate constructor was not found.")
+
+            val lastOptionalFieldWriteIndex = instructions.indices.lastOrNull { index ->
+                index > pointConstructorIndex &&
+                    instructions[index].opcode == Opcode.IPUT_OBJECT &&
+                    ((instructions[index] as? ReferenceInstruction)?.reference as? FieldReference)
+                        ?.type == "Lj\$/util/Optional;"
+            } ?: error("Tap to seek: final native Optional state write was not found.")
+
+            val callbackIndex = (lastOptionalFieldWriteIndex + 1 until instructions.size)
+                .firstOrNull { index -> instructions[index].opcode == Opcode.INVOKE_VIRTUAL }
+                ?: error("Tap to seek: native seek callback after Optional state writes was not found.")
+
+            val insertIndex = callbackIndex + 1
+            val thisInstanceRegister =
+                method.getInstruction<FiveRegisterInstruction>(callbackIndex).registerC
+            val xAxisRegister =
+                method.getInstruction<FiveRegisterInstruction>(pointConstructorIndex).registerD
+            val freeRegister = findFreeRegister(
+                insertIndex,
+                thisInstanceRegister,
+                xAxisRegister,
+            )
+
+            val oMethod = tapToSeekMethods[0]
+            val nMethod = tapToSeekMethods[1]
+
+            method.addInstructionsWithLabels(
+                insertIndex,
+                """
+                    invoke-static { }, $EXTENSION_CLASS_DESCRIPTOR->tapToSeekEnabled()Z
+                    move-result v$freeRegister
+                    if-eqz v$freeRegister, :disabled
+                    invoke-virtual { v$thisInstanceRegister, v$xAxisRegister }, $oMethod
+                    invoke-virtual { v$thisInstanceRegister, v$xAxisRegister }, $nMethod
+                """,
+                ExternalLabel("disabled", method.getInstruction(insertIndex)),
+            )
+        }
+'@
+$tapToSeekPatchText = Replace-ExactlyOnce $tapToSeekPatchText $tapSeekPatchOld $tapSeekPatchNew 'Resolve seekbar registers from pinned native DEX instructions'
+Write-Utf8NoBom $tapToSeekPatchPath $tapToSeekPatchText
+if (-not $tapToSeekPatchText.Contains('Integer.MAX_VALUE anchor was not found') -or
+    -not $tapToSeekPatchText.Contains('final native Optional state write') -or
+    -not $tapToSeekPatchText.Contains('method.getInstruction<FiveRegisterInstruction>(pointConstructorIndex).registerD')) {
+    throw 'Tap to seek direct DEX index resolver port failed.'
+}
+Add-Report "TAP_TO_SEEK_PATCH_SOURCE=$relativeTapToSeekPatch"
+Add-Report 'TAP_TO_SEEK_PATCH_REGISTER_SOURCE=POINT_CONSTRUCTOR_AND_FINAL_OPTIONAL_CALLBACK'
 Add-Report 'MORPHE_PORT_REFERENCE=af1a457e6c62888c1d5de81a54ceefe8edff9abc'
 Add-Report 'MORPHE_REFERENCE_TARGET=21.39.522_EXPERIMENTAL'
 
