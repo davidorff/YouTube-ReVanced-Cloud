@@ -62,7 +62,7 @@ concurrency:
 
 jobs:
   probe-required-patch-targets:
-    if: github.ref_name == 'work/revanced-v9984-morphe-miniplayer-seekbar-20261224'
+    if: github.ref_name == 'work/revanced-v9979-audiofocus-verifyerror-isolation-20261223'
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
@@ -214,7 +214,6 @@ jobs:
           compression-level: 0
           retention-days: 1
   build-and-verify:
-    if: github.ref_name != 'work/revanced-v9984-morphe-miniplayer-seekbar-20261224'
     # Standard GitHub-hosted Windows Server 2025 VM. No self-hosted runner or cache; verified outputs use a run artifact.
     runs-on: windows-2025
     timeout-minutes: 120
