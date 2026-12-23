@@ -30,6 +30,8 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import androidx.annotation.Nullable;
+
 import java.lang.ref.WeakReference;
 
 import app.revanced.extension.shared.Logger;
