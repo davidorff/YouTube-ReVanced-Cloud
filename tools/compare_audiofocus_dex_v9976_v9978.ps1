@@ -100,7 +100,11 @@ foreach ($input in $apkInputs) {
     $smaliFolder = $classFiles[0].Directory.Name
     if ($smaliFolder -eq 'smali') {
         $classDexEntryName = 'classes.dex'
-    } elseif ($smaliFolder -match '^smali_classes(?<number>\d+)
+    } elseif ($smaliFolder -match '^smali_classes(?<number>\d+)$') {
+        $classDexEntryName = "classes$($Matches.number).dex"
+    } else {
+        throw "$($input.Label): could not map smali folder to a DEX entry: $smaliFolder"
+    }
 
     $classText = [System.IO.File]::ReadAllText($classFiles[0].FullName)
     $methodMatches = [regex]::Matches(
