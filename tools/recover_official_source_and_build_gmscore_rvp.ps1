@@ -202,6 +202,11 @@ $portManagedTargets = @(
     'patches/src/main/kotlin/app/revanced/patches/shared/misc/debugging/EnableDebuggingPatch.kt',
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java',
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MiniplayerPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/Fingerprints.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/SeekbarPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/Fingerprints.kt',
+    'patches/src/main/resources/addresources/values/arrays.xml',
     'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
@@ -455,6 +460,186 @@ foreach ($relativeSeekbar in $seekbarRelativePaths) {
 }
 Add-Report 'SEEKBAR_21_39_525_COMPATIBILITY=ADDED'
 Add-Report 'MINIPLAYER_AND_SEEKBAR_PATCH_PROBES_REQUIRED=True'
+
+# Morphe's 2026-10-04 source explicitly supported YouTube 21.39.522
+# experimentally. Its 21.29+ strategy no longer requires the retired
+# Modern-miniplayer constructor fingerprint: it targets the feature-flag
+# method instead. Port only the safe type controls supported by the target:
+# Disabled, Default, and Modern 4. Do not expose retired Modern 1/2/3 values.
+$relativeMiniplayerFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/Fingerprints.kt'
+$miniplayerFingerprintsPath = Join-Path $PortRoot $relativeMiniplayerFingerprints
+$miniplayerFingerprintsText = [IO.File]::ReadAllText($miniplayerFingerprintsPath)
+$constructorFingerprintAnchor = 'internal val BytecodePatchContext.miniplayerModernConstructorMethod by gettingFirstMethodDeclaratively {'
+if (-not $miniplayerFingerprintsText.Contains('miniplayerModernFeatureMethod')) {
+    $featureFingerprint = @'
+internal val BytecodePatchContext.miniplayerModernFeatureMethod by gettingFirstMethodDeclaratively {
+    instructions(
+        MINIPLAYER_MODERN_FEATURE_KEY(),
+    )
+}
+
+'@
+    $miniplayerFingerprintsText = Replace-ExactlyOnce $miniplayerFingerprintsText $constructorFingerprintAnchor ($featureFingerprint + $constructorFingerprintAnchor) 'Add 21.39+ miniplayer feature flag fingerprint'
+}
+Write-Utf8NoBom $miniplayerFingerprintsPath $miniplayerFingerprintsText
+if (-not $miniplayerFingerprintsText.Contains('miniplayerModernFeatureMethod')) { throw 'Modern miniplayer feature fingerprint port failed.' }
+Add-Report "MINIPLAYER_MODERN_FEATURE_FINGERPRINT=$relativeMiniplayerFingerprints"
+
+# Keep the existing Miniplayer type setting key, but present only choices
+# that remain valid after YouTube 21.29 removed legacy Modern 1/2/3.
+$miniplayerPreferenceOld = @'
+            if (is_20_37_or_greater) {
+                ListPreference("revanced_miniplayer_type")
+            } else if (is_20_03_or_greater) {
+'@
+$miniplayerPreferenceNew = @'
+            if (is_20_37_or_greater) {
+                ListPreference(
+                    key = "revanced_miniplayer_type",
+                    entriesKey = "revanced_miniplayer_type_21_29_entries",
+                    entryValuesKey = "revanced_miniplayer_type_21_29_entry_values",
+                )
+            } else if (is_20_03_or_greater) {
+'@
+$miniplayerText = [IO.File]::ReadAllText($miniplayerPath)
+if (-not $miniplayerText.Contains('revanced_miniplayer_type_21_29_entries')) {
+    $miniplayerText = Replace-ExactlyOnce $miniplayerText $miniplayerPreferenceOld $miniplayerPreferenceNew 'Restrict 21.39 miniplayer choices'
+}
+$modernBranchAnchor = '        // region Enable tablet miniplayer.'
+$modernBranchInsert = @'
+        if (is_20_37_or_greater) {
+            // The old constructor-based type override was removed from newer
+            // YouTube builds. Match the surviving 45622882 / 45657015 feature
+            // flags, as done by Morphe for the 21.39.522 experimental target.
+            miniplayerModernFeatureMethod.insertMiniplayerFeatureFlagBooleanOverride(
+                MINIPLAYER_MODERN_FEATURE_KEY,
+                "getModernFeatureFlagsActiveOverride",
+            )
+            miniplayerOnCloseHandlerMethod.insertMiniplayerFeatureFlagBooleanOverride(
+                MINIPLAYER_DISABLED_FEATURE_KEY,
+                "getMiniplayerOnCloseHandler",
+            )
+        } else {
+        // region Enable tablet miniplayer.
+'@
+if (-not $miniplayerText.Contains('miniplayerModernFeatureMethod.insertMiniplayerFeatureFlagBooleanOverride')) {
+    $miniplayerText = Replace-ExactlyOnce $miniplayerText $modernBranchAnchor $modernBranchInsert 'Use feature flags instead of retired constructor on 21.39+'
+    $tailOld = @'
+        // endregion
+    }
+}
+'@
+    $tailNew = @'
+        // endregion
+        }
+    }
+}
+'@
+    $miniplayerText = replaceOnce $miniplayerText $tailOld $tailNew 'close legacy-only miniplayer branch'
+}
+Write-Utf8NoBom $miniplayerPath $miniplayerText
+if (-not $miniplayerText.Contains('miniplayerModernFeatureMethod.insertMiniplayerFeatureFlagBooleanOverride') -or
+    -not $miniplayerText.Contains('revanced_miniplayer_type_21_29_entries')) {
+    throw 'Morphe-informed miniplayer patch source transformation incomplete.'
+}
+Add-Report 'MINIPLAYER_21_39_FEATURE_FLAG_ROUTE=ADDED'
+Add-Report 'MINIPLAYER_TYPE_CHOICES=DISABLED;DEFAULT;MODERN_4'
+
+# Add the narrow 21.29+ values to the official Miniplayer resource block.
+$relativeArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
+$arraysPath = Join-Path $PortRoot $relativeArrays
+$arraysText = [IO.File]::ReadAllText($arraysPath)
+if (-not $arraysText.Contains('revanced_miniplayer_type_21_29_entries')) {
+    $arraysAnchor = @'
+            <string-array name="revanced_miniplayer_type_entry_values">
+                <item>DISABLED</item>
+                <item>DEFAULT</item>
+                <item>MINIMAL</item>
+                <item>MODERN_1</item>
+                <item>MODERN_2</item>
+                <item>MODERN_3</item>
+                <item>MODERN_4</item>
+            </string-array>
+'@
+    $arraysReplacement = @'
+            <string-array name="revanced_miniplayer_type_entry_values">
+                <item>DISABLED</item>
+                <item>DEFAULT</item>
+                <item>MINIMAL</item>
+                <item>MODERN_1</item>
+                <item>MODERN_2</item>
+                <item>MODERN_3</item>
+                <item>MODERN_4</item>
+            </string-array>
+            <string-array name="revanced_miniplayer_type_21_29_entries">
+                <item>@string/revanced_miniplayer_type_entry_0</item>
+                <item>@string/revanced_miniplayer_type_entry_1</item>
+                <item>@string/revanced_miniplayer_type_entry_7</item>
+            </string-array>
+            <string-array name="revanced_miniplayer_type_21_29_entry_values">
+                <item>DISABLED</item>
+                <item>DEFAULT</item>
+                <item>MODERN_4</item>
+            </string-array>
+'@
+    $arraysText = Replace-ExactlyOnce $arraysText $arraysAnchor $arraysReplacement 'Add supported miniplayer type arrays'
+}
+Write-Utf8NoBom $arraysPath $arraysText
+if (-not $arraysText.Contains('revanced_miniplayer_type_21_29_entry_values')) { throw 'Miniplayer type arrays were not added.' }
+Add-Report "MINIPLAYER_TYPE_RESOURCE_SOURCE=$relativeArrays"
+Add-Report 'MINIPLAYER_TYPE_ARRAYS=DISABLED;DEFAULT;MODERN_4'
+
+# The pinned Seekbar parent is otherwise retained. Replace its rigid
+# onTouchEvent opcode sequence with the more tolerant matcher used in current
+# Morphe sources: 21.41 and lower may contain one intervening return.
+$relativeSeekbarFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/Fingerprints.kt'
+$seekbarFingerprintsPath = Join-Path $PortRoot $relativeSeekbarFingerprints
+$seekbarFingerprintsText = [IO.File]::ReadAllText($seekbarFingerprintsPath)
+$seekbarOldPattern = @'
+    opcodes(
+        Opcode.INVOKE_VIRTUAL, // nMethodReference
+        Opcode.RETURN,
+        Opcode.IGET_OBJECT,
+        Opcode.IGET_BOOLEAN,
+        Opcode.IF_EQZ,
+        Opcode.INVOKE_VIRTUAL,
+        Opcode.RETURN,
+        Opcode.INT_TO_FLOAT,
+        Opcode.INT_TO_FLOAT,
+        Opcode.INVOKE_VIRTUAL,
+        Opcode.MOVE_RESULT,
+        Opcode.IF_EQZ,
+        Opcode.INVOKE_VIRTUAL,
+        Opcode.INVOKE_VIRTUAL, // oMethodReference
+    )
+'@
+$seekbarNewPattern = @'
+    instructions(
+        Opcode.INVOKE_VIRTUAL(),
+        afterAtMost(1, Opcode.IGET_OBJECT()),
+        after(Opcode.IGET_BOOLEAN()),
+        after(Opcode.IF_EQZ()),
+        after(Opcode.INVOKE_VIRTUAL()),
+        afterAtMost(1, Opcode.INT_TO_FLOAT()),
+        after(Opcode.INT_TO_FLOAT()),
+        after(Opcode.INVOKE_VIRTUAL()),
+        after(Opcode.MOVE_RESULT()),
+        after(Opcode.IF_EQZ()),
+        after(Opcode.INVOKE_VIRTUAL()),
+        after(Opcode.INVOKE_VIRTUAL()),
+    )
+'@
+if ($seekbarFingerprintsText.Contains($seekbarOldPattern)) {
+    $seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $seekbarOldPattern $seekbarNewPattern 'Relax Seekbar onTouchEvent target matcher'
+}
+Write-Utf8NoBom $seekbarFingerprintsPath $seekbarFingerprintsText
+if (-not $seekbarFingerprintsText.Contains('afterAtMost(1, Opcode.IGET_OBJECT())')) {
+    throw 'Seekbar Morphe-informed fingerprint port failed.'
+}
+Add-Report "SEEKBAR_FINGERPRINT_SOURCE=$relativeSeekbarFingerprints"
+Add-Report 'SEEKBAR_ONTOUCH_FINGERPRINT=RETURN_OR_GOTO_TOLERANT'
+Add-Report 'MORPHE_PORT_REFERENCE=30ab48c3537d0b642525ea6b2a6c0bf9aba64e73'
+Add-Report 'MORPHE_REFERENCE_TARGET=21.39.522_EXPERIMENTAL'
 
 # Extend only the official GmsCore support target version list.
 $relativeGms = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsCoreSupportPatch.kt'
