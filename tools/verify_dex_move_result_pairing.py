@@ -163,7 +163,7 @@ def check_file(path: Path) -> list[str]:
 
 
 def check_ofg_autoplay_free_registers(path: Path) -> list[str]:
-    """Ensure autoplay Boolean results never overwrite the resource-ID register."""
+    """Verify the overlay guard and the preview guard's post-initialization branch."""
     errors: list[str] = []
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -176,14 +176,15 @@ def check_ofg_autoplay_free_registers(path: Path) -> list[str]:
         None,
     )
     if method_start is None:
-        return [f"{path}: Lofg;->E()V not found for autoplay register-liveness audit"]
+        return [f"{path}: Lofg;->E()V not found for autoplay branch audit"]
 
     method_end = next(
         (j for j in range(method_start + 1, len(lines))
          if lines[j].strip() == ".end method"),
         len(lines),
     )
-    instructions = list(executable_instructions(lines[method_start + 1:method_end]))
+    method_lines = lines[method_start + 1:method_end]
+    instructions = list(executable_instructions(method_lines))
 
     required = (
         ("HidePlayerOverlayButtonsPatch", "hideAutoplayButton"),
@@ -204,23 +205,19 @@ def check_ofg_autoplay_free_registers(path: Path) -> list[str]:
             continue
 
         index, line_no, call = matches[0]
-        if index + 3 >= len(instructions):
+        if index < 1 or index + 3 >= len(instructions):
             errors.append(
                 f"{path}:{method_start + 1} {owner}->{method_name}: "
-                "injected result/branch/resource sequence is truncated"
+                "injected guard sequence is truncated"
             )
             continue
 
-        # executable_instructions yields (source_line_number, instruction_text).
         _, result_instruction = instructions[index + 1]
         _, branch_instruction = instructions[index + 2]
-        _, resource_instruction = instructions[index + 3]
-
         result_match = re.match(r"^move-result\s+([vp]\d+)$", result_instruction)
-        branch_match = re.match(r"^if-nez\s+([vp]\d+)\s*,", branch_instruction)
-        resource_match = re.match(
-            r"^const(?:/4|/16|/high16)?\s+([vp]\d+)\s*,",
-            resource_instruction,
+        branch_match = re.match(
+            r"^if-nez\s+([vp]\d+)\s*,\s*(:[A-Za-z0-9_]+)$",
+            branch_instruction,
         )
 
         if not result_match:
@@ -235,15 +232,8 @@ def check_ofg_autoplay_free_registers(path: Path) -> list[str]:
                 f"if-nez must consume the Boolean result register; got={branch_instruction}"
             )
             continue
-        if not resource_match:
-            errors.append(
-                f"{path}:{instructions[index + 3][0]} {owner}->{method_name}: "
-                f"expected original resource-ID const after branch; got={resource_instruction}"
-            )
-            continue
 
         result_register = result_match.group(1)
-        resource_register = resource_match.group(1)
         result_index = int(result_register[1:])
         if result_index >= 16:
             errors.append(
@@ -251,21 +241,109 @@ def check_ofg_autoplay_free_registers(path: Path) -> list[str]:
                 f"{result_register} exceeds the 4-bit if-nez operand range"
             )
             continue
-        if result_register == resource_register:
+
+        if method_name == "hideAutoplayButton":
+            resource_instruction = instructions[index + 3][1]
+            resource_match = re.match(
+                r"^const(?:/4|/16|/high16)?\s+([vp]\d+)\s*,",
+                resource_instruction,
+            )
+            if not resource_match:
+                errors.append(
+                    f"{path}:{instructions[index + 3][0]} {owner}->{method_name}: "
+                    f"expected resource-ID const after branch; got={resource_instruction}"
+                )
+                continue
+
+            resource_register = resource_match.group(1)
+            if result_register == resource_register:
+                errors.append(
+                    f"{path}:{line_no} {owner}->{method_name}: Boolean result reuses "
+                    f"resource-ID register {resource_register}"
+                )
+                continue
+
+            print(
+                f"OFG_AUTOPLAY_FREE_REGISTER=PASS owner={owner} "
+                f"result={result_register} resource={resource_register} "
+                "if_nez_register_bits=4"
+            )
+            continue
+
+        # The preview guard must be immediately before the existing void
+        # Ljzj.g(ViewStub, int) helper, not before the resource const. This keeps
+        # the original move/from16 assignment of the helper's integer argument
+        # on both sides of the conditional branch.
+        helper_instruction = instructions[index + 3][1]
+        helper_match = re.match(
+            r"^invoke-virtual\s+\{\s*([^}]+)\s*\},\s*"
+            r"Ljzj;->g\(Landroid/view/ViewStub;I\)V$",
+            helper_instruction,
+        )
+        if not helper_match:
             errors.append(
-                f"{path}:{line_no} {owner}->{method_name}: Boolean result reuses "
-                f"resource-ID register {resource_register}; unsafe at ART type merges"
+                f"{path}:{instructions[index + 3][0]} {owner}->{method_name}: "
+                "preview guard must branch only around the void ViewStub helper; "
+                f"got={helper_instruction}"
+            )
+            continue
+
+        helper_registers = [item.strip() for item in helper_match.group(1).split(",")]
+        if len(helper_registers) != 3:
+            errors.append(
+                f"{path}:{instructions[index + 3][0]} {owner}->{method_name}: "
+                f"expected receiver, ViewStub and int registers; got={helper_registers}"
+            )
+            continue
+
+        integer_argument_register = helper_registers[2]
+        previous_instruction = instructions[index - 1][1]
+        move_match = re.match(
+            r"^move(?:/from16|/16)?\s+([vp]\d+)\s*,\s*([vp]\d+)$",
+            previous_instruction,
+        )
+        if not move_match or move_match.group(1) != integer_argument_register:
+            errors.append(
+                f"{path}:{instructions[index - 1][0]} {owner}->{method_name}: "
+                "the helper's integer argument must be initialized immediately "
+                "before the preview guard; "
+                f"argument={integer_argument_register}; previous={previous_instruction}"
+            )
+            continue
+
+        if result_register in helper_registers:
+            errors.append(
+                f"{path}:{line_no} {owner}->{method_name}: scratch result register "
+                f"{result_register} aliases a live ViewStub helper argument"
+            )
+            continue
+
+        # The branch label must resolve to the instruction immediately following
+        # the skipped void helper call. It must not jump over the integer move.
+        target_label = branch_match.group(2)
+        helper_source_line = instructions[index + 3][0] - 1
+        next_source_line = (
+            instructions[index + 4][0] - 1
+            if index + 4 < len(instructions)
+            else len(method_lines)
+        )
+        lines_after_helper = method_lines[helper_source_line + 1:next_source_line + 1]
+        labels_after_helper = {raw.strip() for raw in lines_after_helper if raw.strip().startswith(":")}
+        if target_label not in labels_after_helper:
+            errors.append(
+                f"{path}:{instructions[index + 2][0]} {owner}->{method_name}: "
+                f"branch target {target_label} is not immediately after helper call; "
+                f"labels_after_helper={sorted(labels_after_helper)}"
             )
             continue
 
         print(
-            f"OFG_AUTOPLAY_FREE_REGISTER=PASS owner={owner} "
-            f"result={result_register} resource={resource_register} "
-            f"if_nez_register_bits=4"
+            f"OFG_AUTOPLAY_PREVIEW_HELPER_GUARD=PASS result={result_register} "
+            f"integer_argument={integer_argument_register} "
+            f"branch_target={target_label} scope=void_helper_only"
         )
 
     return errors
-
 
 def main() -> int:
     valid_options = {
