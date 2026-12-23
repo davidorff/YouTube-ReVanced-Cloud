@@ -505,8 +505,8 @@ $miniplayerPreferenceNew = @'
 $miniplayerText = [IO.File]::ReadAllText($miniplayerPath)
 $advancedPreferencesStart = '        if (is_19_25_or_greater) {'
 $advancedPreferencesEnd = '        PreferenceScreen.PLAYER.addPreferences('
-if (-not $miniplayerText.Contains('if (!is_20_37_or_greater) {') -and $miniplayerText.Contains($advancedPreferencesStart)) {
-    $miniplayerText = Replace-ExactlyOnce $miniplayerText $advancedPreferencesStart ('        if (!is_20_37_or_greater) {' + [Environment]::NewLine + $advancedPreferencesStart) 'Hide unsupported 21.39 miniplayer sub-options'
+if (-not $miniplayerText.Contains('V9984_ONLY_TYPE_PREFERENCE') -and $miniplayerText.Contains($advancedPreferencesStart)) {
+    $miniplayerText = Replace-ExactlyOnce $miniplayerText $advancedPreferencesStart ('        if (!is_20_37_or_greater) { // V9984_ONLY_TYPE_PREFERENCE' + [Environment]::NewLine + $advancedPreferencesStart) 'Hide unsupported 21.39 miniplayer sub-options'
     $miniplayerText = Replace-ExactlyOnce $miniplayerText $advancedPreferencesEnd ('        }' + [Environment]::NewLine + $advancedPreferencesEnd) 'Close legacy Miniplayer preferences gate'
 }
 if (-not $miniplayerText.Contains('revanced_miniplayer_type_21_29_entries')) {
@@ -571,6 +571,7 @@ Add-Report 'MINIPLAYER_21_39_FEATURE_FLAG_ROUTE=ADDED'
 Add-Report 'MINIPLAYER_TYPE_CHOICES=DISABLED;MODERN_4'
 Add-Report 'MINIPLAYER_DISABLED_FEATURE_FLAG_PATCH_ALL=REQUIRED'
 Add-Report 'MINIPLAYER_LEGACY_SUBOPTIONS=HIDDEN_ON_20_37_PLUS'
+Add-Report 'MINIPLAYER_PREFERENCE_GATE=V9984_ONLY_TYPE_PREFERENCE'
 
 # Add the narrow 21.29+ values to the official Miniplayer resource block.
 $relativeArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
