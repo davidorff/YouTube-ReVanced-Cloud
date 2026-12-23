@@ -215,6 +215,7 @@ try {
         'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java',
         'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MiniplayerPatch.java',
         'patches/src/main/resources/addresources/values/strings.xml',
+        'patches/src/main/resources/addresources/values/arrays.xml',
         'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/SeekbarPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/Fingerprints.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/relatedvideooverlay/HideRelatedVideoOverlayPatch.kt',
