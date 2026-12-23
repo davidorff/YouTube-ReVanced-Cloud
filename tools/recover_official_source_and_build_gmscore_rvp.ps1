@@ -871,6 +871,83 @@ foreach ($playerPatchSource in $playerPatchSourcePaths) {
 }
 Add-Report 'PLAYER_PATCH_TARGET_COMPATIBILITY_SOURCE_PORT=COMPLETE'
 
+# The pinned HidePlayerOverlayButtonsPatch source was written for older YouTube
+# bytecode where the matched ViewStub.inflate() result is not already consumed.
+# On 21.39.525 the original move-result-object is present immediately after
+# inflate(); inject the void helper only after that instruction, otherwise the
+# original move-result becomes orphaned after a void invoke and ART rejects
+# Lofg;->E()V at DEX offset 0xB2.
+$relativeHidePlayerOverlayButtons = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/buttons/overlay/HidePlayerOverlayButtonsPatch.kt'
+$hidePlayerOverlayButtonsPath = Join-Path $PortRoot $relativeHidePlayerOverlayButtons
+$hidePlayerOverlayButtonsText = [IO.File]::ReadAllText($hidePlayerOverlayButtonsPath)
+$oldHidePlayerOverlayInjection = @'
+        inflateControlsGroupLayoutStubMethodMatch.let {
+            it.method.apply {
+                val insertIndex = it[-1] + 1
+                val freeRegister = findFreeRegister(insertIndex)
+
+                addInstructions(
+                    insertIndex,
+                    """
+                        # Move the inflated layout to a temporary register.
+                        # The result of the inflate method is by default not moved to a register after the method is called.
+                        move-result-object v$freeRegister
+                        invoke-static { v$freeRegister }, $EXTENSION_CLASS_DESCRIPTOR->hidePlayerControlButtonsBackground(Landroid/view/View;)V
+                    """,
+                )
+            }
+        }
+'@
+$newHidePlayerOverlayInjection = @'
+        inflateControlsGroupLayoutStubMethodMatch.let {
+            it.method.apply {
+                val invokeIndex = it[-1]
+                val resultInstructionIndex = invokeIndex + 1
+                val nextInstruction = getInstruction(resultInstructionIndex)
+
+                if (nextInstruction.opcode == Opcode.MOVE_RESULT_OBJECT) {
+                    // YouTube 21.39.525 already moves the ViewStub.inflate() result.
+                    // Place the void hook after that existing move-result instruction.
+                    val viewRegister =
+                        getInstruction<OneRegisterInstruction>(resultInstructionIndex).registerA
+                    addInstruction(
+                        resultInstructionIndex + 1,
+                        "invoke-static { v$viewRegister }, $EXTENSION_CLASS_DESCRIPTOR->hidePlayerControlButtonsBackground(Landroid/view/View;)V",
+                    )
+                } else {
+                    // Older targets may omit the move-result; consume the result here.
+                    if (nextInstruction.opcode == Opcode.MOVE_RESULT ||
+                        nextInstruction.opcode == Opcode.MOVE_RESULT_WIDE
+                    ) {
+                        throw IllegalStateException("Unexpected non-object inflate() result instruction.")
+                    }
+                    val freeRegister = findFreeRegister(resultInstructionIndex)
+                    addInstructions(
+                        resultInstructionIndex,
+                        """
+                            move-result-object v$freeRegister
+                            invoke-static { v$freeRegister }, $EXTENSION_CLASS_DESCRIPTOR->hidePlayerControlButtonsBackground(Landroid/view/View;)V
+                        """,
+                    )
+                }
+            }
+        }
+'@
+if (-not $hidePlayerOverlayButtonsText.Contains('if (nextInstruction.opcode == Opcode.MOVE_RESULT_OBJECT)')) {
+    $hidePlayerOverlayButtonsText = Replace-ExactlyOnce $hidePlayerOverlayButtonsText $oldHidePlayerOverlayInjection $newHidePlayerOverlayInjection 'Hide player overlay buttons move-result ordering fix'
+    Write-Utf8NoBom $hidePlayerOverlayButtonsPath $hidePlayerOverlayButtonsText
+}
+if (-not $hidePlayerOverlayButtonsText.Contains('if (nextInstruction.opcode == Opcode.MOVE_RESULT_OBJECT)') -or
+    -not $hidePlayerOverlayButtonsText.Contains('addInstruction(' + [Environment]::NewLine + '                        resultInstructionIndex + 1') -or
+    -not $hidePlayerOverlayButtonsText.Contains('Opcode.MOVE_RESULT_WIDE')) {
+    throw 'Hide player overlay buttons move-result ordering source fix failed verification.'
+}
+Add-Report "HIDE_PLAYER_OVERLAY_BUTTONS_SOURCE=$relativeHidePlayerOverlayButtons"
+Add-Report "HIDE_PLAYER_OVERLAY_BUTTONS_SOURCE_SHA256=$(Get-Hash $hidePlayerOverlayButtonsPath)"
+Add-Report 'HIDE_PLAYER_OVERLAY_VOID_HOOK_ORDER=AFTER_EXISTING_MOVE_RESULT'
+Add-Report 'HIDE_PLAYER_OVERLAY_MOVE_RESULT_VERIFIER_FIX=VERIFIED'
+
+
 # YouTube 21.39.525 now returns android.net.Uri.Builder from the player request
 # URL factory. Retain the legacy String fingerprint and add a precise Builder
 # fingerprint anchored to the ordered InnerTube path and key/asig query calls.
