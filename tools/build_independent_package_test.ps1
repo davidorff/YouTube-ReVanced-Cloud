@@ -228,9 +228,8 @@ $playerPatchNames = [System.Collections.Generic.List[string]]::new()
 $playerProbeRoot = Join-Path $WorkRoot "player-patch-probes-$stamp"
 New-Item -ItemType Directory -Force -Path $playerProbeRoot | Out-Null
 
-# Decode only the pinned stock APK's DEX code to discover the exact 21.39.525
-# onTouchEvent methods. The report is diagnostic only; no candidate is accepted
-# unless ReVanced CLI independently confirms its patch succeeded.
+# Requested Player patches are accepted only after the pinned stock APK
+# independently confirms each patcher's success.
 Add-Report "PLAYER_PATCH_PROBE_COUNT=$($playerPatchCandidates.Count)"
 foreach ($playerPatchName in $playerPatchCandidates) {
     $safePatchName = $playerPatchName -replace '[^A-Za-z0-9]+','_'
