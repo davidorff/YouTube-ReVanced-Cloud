@@ -207,7 +207,6 @@ $portManagedTargets = @(
     'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/SeekbarPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/Fingerprints.kt',
     'patches/src/main/resources/addresources/values/arrays.xml',
-    'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java',
     'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt'
