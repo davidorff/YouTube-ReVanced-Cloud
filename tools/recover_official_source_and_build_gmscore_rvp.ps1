@@ -1012,11 +1012,11 @@ $hidePlayerOverlayButtonsAutoplaySafeBlock = @'
                 ExternalLabel("hidden", getInstruction(gotoIndex)),
             )
 '@
-if (-not $hidePlayerOverlayButtonsText.Contains('getFreeRegisterProvider(gotoIndex, registerCount, constRegister)')) {
+if (-not $hidePlayerOverlayButtonsText.Contains('gotoIndex, registerCount, constRegister')) {
     $hidePlayerOverlayButtonsText = Replace-ExactlyOnce $hidePlayerOverlayButtonsText $hidePlayerOverlayButtonsAutoplayBlock $hidePlayerOverlayButtonsAutoplaySafeBlock 'Hide player overlay autoplay branch scratch register'
     Write-Utf8NoBom $hidePlayerOverlayButtonsPath $hidePlayerOverlayButtonsText
 }
-if (-not $hidePlayerOverlayButtonsText.Contains('getFreeRegisterProvider(gotoIndex, registerCount, constRegister)') -or
+if (-not $hidePlayerOverlayButtonsText.Contains('gotoIndex, registerCount, constRegister') -or
     -not $hidePlayerOverlayButtonsText.Contains('minOf(registerCount, 16)') -or
     -not $hidePlayerOverlayButtonsText.Contains('move-result v$freeRegister') -or
     -not $hidePlayerOverlayButtonsText.Contains('if-nez v$freeRegister, :hidden')) {
@@ -1085,11 +1085,11 @@ $newHideAutoplayPreviewBranch = @'
                 ExternalLabel("hidden", getInstruction(gotoIndex)),
             )
 '@
-if (-not $hideAutoplayPreviewText.Contains('getFreeRegisterProvider(gotoIndex, registerCount, constRegister)')) {
+if (-not $hideAutoplayPreviewText.Contains('gotoIndex, registerCount, constRegister')) {
     $hideAutoplayPreviewText = Replace-ExactlyOnce $hideAutoplayPreviewText $oldHideAutoplayPreviewBranch $newHideAutoplayPreviewBranch 'Hide autoplay preview branch scratch register'
     Write-Utf8NoBom $hideAutoplayPreviewPath $hideAutoplayPreviewText
 }
-if (-not $hideAutoplayPreviewText.Contains('getFreeRegisterProvider(gotoIndex, registerCount, constRegister)') -or
+if (-not $hideAutoplayPreviewText.Contains('gotoIndex, registerCount, constRegister') -or
     -not $hideAutoplayPreviewText.Contains('minOf(registerCount, 16)') -or
     -not $hideAutoplayPreviewText.Contains('move-result v$freeRegister') -or
     -not $hideAutoplayPreviewText.Contains('if-nez v$freeRegister, :hidden')) {
