@@ -312,6 +312,89 @@ def main() -> int:
                 "lines": [line.strip()[:300] for line in text.splitlines() if any(n in line for n in names)][:60],
             })
 
+    # Preserve the complete real Player seekbar event path, not only a
+    # short prefix. The high-scoring target is the app's obfuscated time-bar
+    # view; its direct superclass chain and seek callbacks are needed to
+    # distinguish tap completion from horizontal drag updates.
+    method_index = {
+        f"{method.owner}->{method.name}{method.descriptor}": method
+        for method in methods
+    }
+    primary_row = next(
+        (row for row in candidate_rows
+         if row[2].owner == "Ljol;" and row[2].name == "onTouchEvent"),
+        candidate_rows[0] if candidate_rows else None,
+    )
+    tap_seek_runtime_context = None
+    if primary_row is not None:
+        score, reasons, primary_method, primary_info = primary_row
+        hierarchy = []
+        hierarchy_owners = []
+        owner = primary_info.owner
+        for _ in range(8):
+            info = class_by_owner.get(owner)
+            if info is None or owner in hierarchy_owners:
+                break
+            hierarchy_owners.append(owner)
+            hierarchy.append({
+                "owner": info.owner,
+                "path": info.path,
+                "superclass": info.superclass,
+                "interfaces": info.interfaces,
+                "fields": [
+                    {"flags": flags, "name": name, "type": typ}
+                    for flags, name, typ in info.fields
+                ],
+            })
+            owner = info.superclass
+
+        runtime_owners = set(hierarchy_owners) | {"Ljol;", "Larcm;"}
+        important_method_names = {
+            "onTouchEvent", "l", "k", "Y", "J", "I", "K",
+            "N", "S", "T", "R", "Q", "gY", "r", "isEnabled",
+        }
+        requested_refs = set(primary_method.invokes)
+        requested_methods = []
+        seen_refs = set()
+        for info in classes:
+            if info.owner not in runtime_owners:
+                continue
+            for method in info.methods:
+                ref = f"{method.owner}->{method.name}{method.descriptor}"
+                should_include = (
+                    ref in requested_refs
+                    or (method.owner == "Ljol;" and method.name == "l" and method.descriptor == "(I)V")
+                    or (method.owner == "Larcm;" and method.name in important_method_names)
+                )
+                if should_include and ref not in seen_refs:
+                    seen_refs.add(ref)
+                    requested_methods.append({
+                        "owner": method.owner,
+                        "name": method.name,
+                        "descriptor": method.descriptor,
+                        "flags": list(method.flags),
+                        "path": method.path,
+                        "instruction_count": len(method.opcodes),
+                        "body": method.lines,
+                        "invokes": method.invokes,
+                    })
+        tap_seek_runtime_context = {
+            "primary_method": {
+                "owner": primary_method.owner,
+                "name": primary_method.name,
+                "descriptor": primary_method.descriptor,
+                "flags": list(primary_method.flags),
+                "path": primary_method.path,
+                "score": score,
+                "reasons": reasons,
+                "instruction_count": len(primary_method.opcodes),
+                "body": primary_method.lines,
+                "invokes": primary_method.invokes,
+            },
+            "class_hierarchy": hierarchy,
+            "related_seek_methods": requested_methods,
+        }
+
     report = {
         "target": {"youtube_version": "21.39.525", "version_code": "1561299928",
                    "stock_apk_sha256": "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807"},
@@ -333,6 +416,7 @@ def main() -> int:
         "seek_layouts": layout_hits,
         "legacy_handler_fingerprint_matches": handler_details,
         "legacy_handler_direct_callers": handler_callers,
+        "tap_seek_runtime_context": tap_seek_runtime_context,
         "tap_seek_candidates": [
             {"score": score, "reasons": reasons, "owner": method.owner, "name": method.name,
              "descriptor": method.descriptor, "flags": list(method.flags), "path": method.path,
@@ -387,6 +471,41 @@ def main() -> int:
         method = next((m for m in methods if m.owner == item["owner"] and m.name == item["name"] and m.descriptor == item["descriptor"]), None)
         if method:
             lines.extend(render_method(method, "Caller"))
+    lines += ["", "## Full primary Player seekbar method and related callbacks", ""]
+    if tap_seek_runtime_context is None:
+        lines.append("No primary seekbar touch-handler candidate was resolved.")
+    else:
+        primary = tap_seek_runtime_context["primary_method"]
+        lines.append(
+            f"Primary method: {primary['owner']}->{primary['name']}{primary['descriptor']} "
+            f"score={primary['score']} path={primary['path']}"
+        )
+        lines.extend(render_method(
+            method_index[f"{primary['owner']}->{primary['name']}{primary['descriptor']}"],
+            "Complete primary seekbar onTouchEvent method",
+            limit=len(primary["body"]),
+        ))
+        lines += ["### Class hierarchy", ""]
+        for info in tap_seek_runtime_context["class_hierarchy"]:
+            lines.append(
+                f"- {info['owner']} extends {info['superclass']}; "
+                f"interfaces={info['interfaces']}; file={info['path']}"
+            )
+        lines += ["", "### Related seek/touch helper methods", ""]
+        for helper in tap_seek_runtime_context["related_seek_methods"]:
+            lines.append(
+                f"- {helper['owner']}->{helper['name']}{helper['descriptor']} "
+                f"file={helper['path']} instructions={helper['instruction_count']}"
+            )
+            helper_method = method_index.get(
+                f"{helper['owner']}->{helper['name']}{helper['descriptor']}"
+            )
+            if helper_method is not None:
+                lines.extend(render_method(
+                    helper_method,
+                    "Related seek/touch helper",
+                    limit=len(helper_method.lines),
+                ))
     lines += ["", "## Ranked MotionEvent touch-handler candidates", ""]
     for index, (score, reasons, method, info) in enumerate(candidate_rows[:40], 1):
         lines.append(f"### Candidate {index} - score {score}")
