@@ -33,6 +33,7 @@ on:
       - work/revanced-v9979-audiofocus-verifyerror-isolation-20261223
       - work/revanced-v9980-ofg-move-result-fix-20261223
       - work/revanced-v9981-ofg-register-liveness-fix-20261223
+      - work/revanced-v9982-ofg-preview-branch-target-fix-20261223
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -595,7 +596,7 @@ jobs:
           $versionMatch = [regex]::Match($packageReportText,'(?m)^UPDATE_CANDIDATE_VERSION_CODE=(\d+)\s*$')
           if (!$versionMatch.Success) { throw "The package report has no verified update-candidate versionCode." }
           $updateVersionCode = $versionMatch.Groups[1].Value
-          if ([int]$updateVersionCode -lt 1561299981) { throw "Release versionCode is below the required in-place update floor: $updateVersionCode" }
+          if ([int]$updateVersionCode -lt 1561299982) { throw "Release versionCode is below the required in-place update floor: $updateVersionCode" }
           $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($sumPath)
           $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
           $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
@@ -617,7 +618,7 @@ jobs:
           The update APK and pinned source RVP are accompanied by build reports and a SHA256SUMS manifest. The update APK retains the existing signing certificate and package identity.
           Install this APK as an in-place update. Do not uninstall the existing app or clear app data.
           CI verifies APK metadata, signing continuity, the initplayback-to-get_watch fallback source marker, the official final Uri.Builder get_watch hook, Spoof and Enable debugging patch application, GmsCore manifest metadata, final DEX hooks, instance-based debugging helpers, log-export resources and vertical-swipe animation/navigation markers. CI does not establish real-device ordinary-video playback, audio/video decoder start, GmsCore service binding or Google sign-in. Actual device testing remains required. To capture a diagnostic session, enable ReVanced > Miscellaneous > Debugging > Enable debugging, restart the app, reproduce one normal-video failure, then use Export debugging logs to clipboard.
-          This v9981 candidate retains the v9980 feature set and fixes the second ART VerifyError in Lofg.E by allocating branch-safe scratch registers for the Hide player overlay buttons and Hide autoplay preview Boolean guards. Final DEX validation checks that each guard result uses a register distinct from the following resource-ID register. Pause on audio interrupt remains excluded. The update versionCode is 1561299981. It remains an unverified device-test candidate; CI cannot establish Android class verification or app launch.
+          This v9982 candidate retains the v9981 feature set and fixes the observed ART VerifyError in Lofg.E at DEX offset 0x386. The Hide autoplay preview Boolean guard is now inserted immediately before the existing void ViewStub helper call, after the helper's integer argument register has been initialized; the branch skips only that void helper and cannot bypass the required integer-register move. Final DEX validation checks the preceding integer-register move, helper argument register, Boolean branch register, and branch target immediately after the helper. Pause on audio interrupt remains excluded. The update versionCode is 1561299982. It remains an unverified device-test candidate; CI cannot establish Android class verification or app launch.
           "@
           gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
           if ($LASTEXITCODE -ne 0) { throw "Could not create draft ReVanced Release." }
