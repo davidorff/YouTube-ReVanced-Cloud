@@ -12,6 +12,11 @@ New-Item -ItemType Directory -Force -Path $downloadsRoot, $decodedRoot | Out-Nul
 
 $apkInputs = @(
     [PSCustomObject]@{
+        Label = 'stock'
+        Uri = 'https://github.com/davidorff/youtube-apk-compare/releases/download/comparison-1/com.google.android.youtube_21.39.525-1561299928_minAPI29.arm64-v8a.armeabi-v7a.x86.x86_64.nodpi._apkmirror.com.apk'
+        SHA256 = '6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807'
+    },
+    [PSCustomObject]@{
         Label = 'v9976'
         AssetId = 922568502
         SHA256 = '3822e5f3ae7f97a1d1e72aca3969549e8fe6ccc081c03ab3537afc995691fd9b'
@@ -44,16 +49,21 @@ $reportLines.Add("APKTOOL=$apktoolVersion")
 foreach ($input in $apkInputs) {
     $apk = Join-Path $downloadsRoot "$($input.Label).apk"
     Write-Host "DOWNLOAD_START=$($input.Label)"
-    if ([string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN) -or [string]::IsNullOrWhiteSpace($env:GITHUB_REPOSITORY)) {
-        throw 'Authenticated GitHub release download requires GITHUB_TOKEN and GITHUB_REPOSITORY.'
+    if ($input.PSObject.Properties.Name -contains 'AssetId') {
+        if ([string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN) -or [string]::IsNullOrWhiteSpace($env:GITHUB_REPOSITORY)) {
+            throw 'Authenticated GitHub release download requires GITHUB_TOKEN and GITHUB_REPOSITORY.'
+        }
+        $assetUri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$($input.AssetId)"
+        & curl.exe --fail --location --retry 3 --retry-delay 2 --silent --show-error `
+            --header 'Accept: application/octet-stream' `
+            --header "Authorization: Bearer $env:GITHUB_TOKEN" `
+            --header 'X-GitHub-Api-Version: 2022-11-28' `
+            --output $apk $assetUri
+        if ($LASTEXITCODE -ne 0) { throw "Could not download authenticated draft asset $($input.AssetId) for $($input.Label)." }
+    } else {
+        & curl.exe --fail --location --retry 3 --retry-delay 2 --silent --show-error --output $apk $input.Uri
+        if ($LASTEXITCODE -ne 0) { throw "Could not download public stock APK for $($input.Label)." }
     }
-    $assetUri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$($input.AssetId)"
-    & curl.exe --fail --location --retry 3 --retry-delay 2 --silent --show-error `
-        --header 'Accept: application/octet-stream' `
-        --header "Authorization: Bearer $env:GITHUB_TOKEN" `
-        --header 'X-GitHub-Api-Version: 2022-11-28' `
-        --output $apk $assetUri
-    if ($LASTEXITCODE -ne 0) { throw "Could not download authenticated draft asset $($input.AssetId) for $($input.Label)." }
 
     $actualHash = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($actualHash -ne $input.SHA256) {
@@ -88,11 +98,31 @@ foreach ($input in $apkInputs) {
     $methodHash = [Convert]::ToHexString(
         [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($methodText))
     ).ToLowerInvariant()
+    $classHash = (Get-FileHash -LiteralPath $classFiles[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     $hasPauseHook = $methodText.Contains('PauseOnAudioInterruptPatch;->overrideAudioFocusChange(I)I')
     $hasMoveResultP1 = $methodText -match '(?m)^\s*move-result(?:-object|-wide)?\s+p1\s*$'
+    $firstInstruction = @($methodText -split '\r?\n' | Where-Object { $_ -match '^\s{4}[a-z][A-Za-z0-9_/-]*\s+' } | Select-Object -First 1)
+    if ($firstInstruction.Count -eq 0) { $firstInstructionText = '<none>' } else { $firstInstructionText = $firstInstruction[0].Trim() }
+
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($apk)
+    try {
+        $dexEntry = $zip.GetEntry('classes4.dex')
+        if ($null -eq $dexEntry) { throw "$($input.Label): classes4.dex is missing from the APK." }
+        $dexStream = $dexEntry.Open()
+        try {
+            $dexHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($dexStream)).ToLowerInvariant()
+        } finally {
+            $dexStream.Dispose()
+        }
+    } finally {
+        $zip.Dispose()
+    }
 
     $reportLines.Add("$($input.Label)_CLASS_PATH=classes4.dex!/aqhw.smali")
+    $reportLines.Add("$($input.Label)_CLASSES4_DEX_SHA256=$dexHash")
+    $reportLines.Add("$($input.Label)_AQHW_CLASS_SHA256=$classHash")
     $reportLines.Add("$($input.Label)_METHOD_SHA256=$methodHash")
+    $reportLines.Add("$($input.Label)_FIRST_INSTRUCTION=$firstInstructionText")
     $reportLines.Add("$($input.Label)_PAUSE_ON_AUDIO_INTERRUPT_CALL_PRESENT=$hasPauseHook")
     $reportLines.Add("$($input.Label)_MOVE_RESULT_P1_PRESENT=$hasMoveResultP1")
     $reportLines.Add('')
@@ -103,19 +133,29 @@ foreach ($input in $apkInputs) {
     Write-Host "$($input.Label)_PAUSE_ON_AUDIO_INTERRUPT_CALL_PRESENT=$hasPauseHook"
 }
 
-$referenceLines = @($methods['v9976'] -split '\r?\n')
-$comparisonLines = @($methods['v9978'] -split '\r?\n')
-$diff = @(Compare-Object -ReferenceObject $referenceLines -DifferenceObject $comparisonLines)
-$reportLines.Add('===== METHOD DIFF (v9976 reference / v9978 comparison) =====')
-if ($diff.Count -eq 0) {
-    $reportLines.Add('METHOD_DIFF=IDENTICAL')
-} else {
-    foreach ($entry in $diff) {
-        $side = if ($entry.SideIndicator -eq '<=') { 'V9976_ONLY' } else { 'V9978_ONLY' }
-        $reportLines.Add("$side | $($entry.InputObject)")
+$pairs = @(
+    [PSCustomObject]@{ Left = 'stock'; Right = 'v9976' },
+    [PSCustomObject]@{ Left = 'stock'; Right = 'v9978' },
+    [PSCustomObject]@{ Left = 'v9976'; Right = 'v9978' }
+)
+foreach ($pair in $pairs) {
+    $left = $pair.Left
+    $right = $pair.Right
+    $leftLines = @($methods[$left] -split '\r?\n')
+    $rightLines = @($methods[$right] -split '\r?\n')
+    $diff = @(Compare-Object -ReferenceObject $leftLines -DifferenceObject $rightLines)
+    $reportLines.Add("===== METHOD DIFF ($left reference / $right comparison) =====")
+    if ($diff.Count -eq 0) {
+        $reportLines.Add("METHOD_DIFF_$($left.ToUpperInvariant())_VS_$($right.ToUpperInvariant())=IDENTICAL")
+    } else {
+        foreach ($entry in $diff) {
+            $side = if ($entry.SideIndicator -eq '<=') { "$($left.ToUpperInvariant())_ONLY" } else { "$($right.ToUpperInvariant())_ONLY" }
+            $reportLines.Add("$side | $($entry.InputObject)")
+        }
     }
+    $reportLines.Add('')
 }
-$reportLines.Add('')
+
 $reportLines.Add('NOTE=Static DEX comparison only; Android ART runtime verification still requires real-device testing.')
 
 $reportPath = Join-Path $env:GITHUB_WORKSPACE 'audiofocus-dex-comparison-v9976-v9978.txt'
