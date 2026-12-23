@@ -227,6 +227,588 @@ $playerPatchCandidates = @(
 $playerPatchNames = [System.Collections.Generic.List[string]]::new()
 $playerProbeRoot = Join-Path $WorkRoot "player-patch-probes-$stamp"
 New-Item -ItemType Directory -Force -Path $playerProbeRoot | Out-Null
+
+# Decode only the pinned stock APK's DEX code to discover the exact 21.39.525
+# onTouchEvent methods. The report is diagnostic only; no candidate is accepted
+# unless ReVanced CLI independently confirms its patch succeeded.
+$stockTapProbeApktool = Get-ChildItem -LiteralPath $DownloadsRoot -Filter 'apktool_2.11.1.jar' -File -Recurse |
+    Select-Object -First 1
+if (-not $stockTapProbeApktool) { throw 'Apktool 2.11.1 is required for stock Tap to seek target diagnostics.' }
+$stockTapProbeRoot = Join-Path $WorkRoot "stock-tap-to-seek-target-diagnostics-$stamp"
+if (Test-Path -LiteralPath $stockTapProbeRoot) { throw "Stock Tap to seek diagnostic directory already exists: $stockTapProbeRoot" }
+$stockTapDecode = Invoke-Captured 'DECODE PINNED STOCK DEX FOR TAP TO SEEK TARGET DIAGNOSTICS' $javaPath @(
+    '-jar',$stockTapProbeApktool.FullName,'d','-f','-r','-o',$stockTapProbeRoot,$stock
+)
+if ($stockTapDecode.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $stockTapProbeRoot -PathType Container)) {
+    throw 'Could not decode the pinned stock APK for Tap to seek target diagnostics.'
+}
+$stockSmaliFiles = @(Get-ChildItem -LiteralPath $stockTapProbeRoot -Filter '*.smali' -File -Recurse)
+if ($stockSmaliFiles.Count -eq 0) { throw 'Stock APK DEX decode produced no Smali files.' }
+$tapMethodPattern = '(?ms)^[ \t]*\.method[^\r\n]*\bonTouchEvent\([^)]*\)Z[ \t]*\r?\n.*?^[ \t]*\.end method[ \t]*foreach ($playerPatchName in $playerPatchCandidates) {
+    $safePatchName = $playerPatchName -replace '[^A-Za-z0-9]+','_'
+    $probeApk = Join-Path $playerProbeRoot "$safePatchName.apk"
+    $probeArgs = @(
+        '-jar',$cli,
+        'patch','-b',
+        '-p',$rvp,
+        '--exclusive',
+        '-e',$playerPatchName,
+        '-o',$probeApk,
+        $stock
+    )
+    $oldPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $probeOutput = @(& $javaPath @probeArgs 2>&1)
+        $probeExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $oldPreference
+    }
+    $probeText = ($probeOutput | ForEach-Object { [string]$_ }) -join [Environment]::NewLine
+    $probeSuccessPattern = '(?m)"' + [regex]::Escape($playerPatchName) + '"[ \t]+succeeded\b'
+    $probeFailedPattern = '(?m)"' + [regex]::Escape($playerPatchName) + '"[ \t]+failed\s*:'
+    if ($probeExit -eq 0 -and (Test-Path -LiteralPath $probeApk -PathType Leaf) -and
+        $probeText -match $probeSuccessPattern -and $probeText -notmatch $probeFailedPattern) {
+        $playerPatchNames.Add($playerPatchName)
+        Add-Report "PLAYER_PATCH_PROBE=PASS NAME=$playerPatchName"
+    } else {
+        Add-Report "PLAYER_PATCH_PROBE=BLOCKED NAME=$playerPatchName EXIT=$probeExit"
+        $detail = @($probeOutput | ForEach-Object { [string]$_ } | Where-Object {
+            $_ -match 'failed|incompatible|fingerprint|Required value|not found|Exception|ERROR|Caused by:|^\s*at app\.revanced|^\s*at java\.'
+        } | Select-Object -Last 24)
+        foreach ($detailLine in $detail) { Add-Report "PLAYER_PATCH_PROBE_DETAIL=$detailLine" }
+    }
+    if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
+}
+if (-not $playerPatchNames.Contains('Spoof app version')) {
+    throw "Required user-requested patch 'Spoof app version' did not pass its independent 21.39.525 application probe."
+}
+Add-Report "PLAYER_PATCH_PROBE_PASSED=$($playerPatchNames -join ';')"
+Add-Report "PLAYER_PATCH_PROBE_BLOCKED=$(@($playerPatchCandidates | Where-Object { -not $playerPatchNames.Contains($_) }) -join ';')"
+$requiredUserPlayerPatches = @('Miniplayer','Tap to seek')
+$missingRequiredUserPlayerPatches = @($requiredUserPlayerPatches | Where-Object { -not $playerPatchNames.Contains($_) })
+Add-Report "USER_REQUESTED_PLAYER_PATCHES_REQUIRED=$($requiredUserPlayerPatches -join ';')"
+Add-Report "USER_REQUESTED_PLAYER_PATCHES_MISSING=$($missingRequiredUserPlayerPatches -join ';')"
+if ($missingRequiredUserPlayerPatches.Count -gt 0) {
+    throw "Requested player feature probe did not pass for: $($missingRequiredUserPlayerPatches -join ', '). Refusing to build or release an APK without both Miniplayer (Default/Minimal 1) and standalone Tap to seek."
+}
+if ($playerPatchNames.Contains('Pause on audio interrupt')) { throw 'Crash isolation failed: Pause on audio interrupt must remain excluded.' }
+Add-Report 'CRASH_ISOLATION_EXCLUDED_PATCH=Pause on audio interrupt'
+Add-Report 'CRASH_ISOLATION_REASON=Device ART VerifyError in aqhw.onAudioFocusChange(int)'
+if (Test-Path -LiteralPath $playerProbeRoot) { Remove-Item -LiteralPath $playerProbeRoot -Recurse -Force }
+
+$outApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-$ExpectedVersionCode-$stamp.apk"
+if (Test-Path -LiteralPath $outApk) { throw "Output already exists; refusing to overwrite: $outApk" }
+
+$patchArgs = @(
+    '-jar',$cli,
+    'patch','-b',
+    '-p',$rvp,
+    '--exclusive',
+    '-e','Vertical video swipe',
+    '-e','Disable auto captions',
+    '-e','Hide ads',
+    '-e','Video ads',
+    '-e','Swipe controls',
+    '-e','GmsCore support',
+    '-e','Suppress GmsCore uncertified-device screen',
+    '-e','Spoof video streams',
+    '-e','Enable debugging',
+    '-e','Spoof app version',
+    '-e','Change package name',
+    '-OPackage name=app.revanced.android.youtube',
+    '-OGmsCore vendor group ID=app.revanced',
+    '-OUpdate permissions=true',
+    '-OUpdate providers=true',
+    '--keystore',$backupKey,
+    '--keystore-entry-alias','ReVanced Key',
+    '-o',$outApk,
+    $stock
+)
+foreach ($playerPatchName in $playerPatchNames) {
+    if ($playerPatchName -ne 'Spoof app version') { $patchArgs += @('-e',$playerPatchName) }
+}
+$build = Invoke-Captured 'BUILD INDEPENDENT PACKAGE APK' $javaPath $patchArgs
+if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Leaf)) {
+    throw "Independent-package patch build failed. See $log"
+}
+foreach ($patchName in (@('Vertical video swipe','Disable auto captions','Hide ads','Video ads','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name') + @($playerPatchNames))) {
+    Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
+    }
+Add-Report "OUTPUT_APK=$outApk"
+Add-Report "OUTPUT_APK_SIZE=$((Get-Item -LiteralPath $outApk).Length)"
+
+$badging = Invoke-Captured 'VERIFY INDEPENDENT APK METADATA' $aapt @('dump','badging',$outApk)
+if ($badging.ExitCode -ne 0) { throw 'AAPT could not read the newly built independent APK.' }
+$packageLine = @($badging.Lines | Where-Object { $_ -match '^package: name=' } | Select-Object -First 1)
+if ($packageLine.Count -eq 0) { throw 'AAPT did not report package metadata.' }
+if ($packageLine[0] -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$ExpectedVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
+    throw "Unexpected package/version metadata: $($packageLine[0])"
+}
+Add-Report 'PACKAGE_IDENTITY_RESULT=PASS'
+
+$newCert = Get-CertificateFingerprint $outApk $apksigner
+Add-Report "NEW_APK_CERT_SHA256=$newCert"
+if ($newCert -ne $oldCert) { throw 'New APK signer certificate differs from the prior test build. Update installation is not safe.' }
+Add-Report 'SIGNING_CONTINUITY_RESULT=PASS'
+
+$permissions = Invoke-Captured 'VERIFY PERMISSIONS AND RECEIVER AUTHORITY' $aapt @('dump','permissions',$outApk)
+if ($permissions.ExitCode -ne 0) { throw 'AAPT could not read permissions from the independent APK.' }
+$oldDynamic = $permissions.Text -match 'com\.google\.android\.youtube\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+$newDynamic = $permissions.Text -match 'app\.revanced\.android\.youtube\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+if ($oldDynamic -or -not $newDynamic) {
+    throw "Dynamic receiver permission rename failed. old=$oldDynamic new=$newDynamic"
+}
+$legacyPermissionRefs = @([regex]::Matches($permissions.Text,'com\.google\.android\.youtube\.permission\.[A-Za-z0-9_.]+') |
+    ForEach-Object { $_.Value } | Sort-Object -Unique)
+if ($legacyPermissionRefs.Count -gt 0) {
+    Add-Report "LEGACY_APP_PERMISSION_REFERENCES=$($legacyPermissionRefs -join ';')"
+    throw 'Independent APK still declares or requests a stock YouTube-owned permission. Refusing distribution and desktop copy.'
+} else {
+    Add-Report 'LEGACY_APP_PERMISSION_REFERENCES=NONE'
+    Add-Report 'APP_PERMISSION_ISOLATION_RESULT=PASS'
+}
+Add-Report 'DYNAMIC_RECEIVER_PERMISSION_RESULT=PASS'
+
+$manifestTree = Invoke-Captured 'VERIFY PROVIDER AUTHORITIES' $aapt @('dump','xmltree',$outApk,'AndroidManifest.xml')
+if ($manifestTree.ExitCode -ne 0) { throw 'AAPT could not decode the patched AndroidManifest.xml.' }
+Assert-GmsCoreManifest $manifestTree.Text 'BASE_APK'
+$authorityLines = @($manifestTree.Lines | Where-Object { $_ -match 'android:authorities' })
+$oldAuthorityLines = @($authorityLines | Where-Object { $_ -match 'com\.google\.android\.youtube' })
+Add-Report "PROVIDER_AUTHORITY_COUNT=$($authorityLines.Count)"
+foreach($line in $authorityLines) { Add-Report "PROVIDER_AUTHORITY=$line" }
+if ($oldAuthorityLines.Count -gt 0) {
+    foreach($line in $oldAuthorityLines) { Add-Report "LEGACY_PROVIDER_AUTHORITY=$line" }
+    throw 'One or more provider authorities still use the stock YouTube namespace.'
+}
+Add-Report 'PROVIDER_AUTHORITY_RESULT=PASS'
+
+$adbState = 'ADB_NOT_AVAILABLE'
+if (Test-Path -LiteralPath $adb -PathType Leaf) {
+    $devices = Invoke-Captured 'ADB DEVICE INVENTORY (READ ONLY)' $adb @('devices','-l')
+    $connected = @($devices.Lines | Where-Object { $_ -match '^\S+\s+device(\s|$)' })
+    if ($connected.Count -eq 1) {
+        $adbState = 'ONE_DEVICE_CONNECTED; no install performed automatically'
+        Add-Report "ADB_DEVICE=$($connected[0])"
+    } elseif ($connected.Count -gt 1) {
+        $adbState = "MULTIPLE_DEVICES_CONNECTED=$($connected.Count); no device selected"
+    } else {
+        $adbState = 'NO_DEVICE_CONNECTED'
+    }
+}
+Add-Report "ADB_INSTALL_TEST_STATUS=$adbState"
+
+# Static APK metadata is not proof of a working GmsCore bytecode integration.
+# The explicit patch-result gate above must pass before desktop copying or an update build.
+# Real-device launch, GmsCore service binding, Google sign-in and playback remain separate
+# acceptance tests and must not be marked complete from this build script alone.
+
+$statusAfter = Read-Git @('status','--porcelain','--untracked-files=all')
+Add-Report "PORT_STATUS_AFTER=$($statusAfter -replace [regex]::Escape([Environment]::NewLine),' | ')"
+if ($statusBefore -ne $statusAfter) { throw 'Official patch source worktree changed during package build.' }
+Add-Report 'OFFICIAL_SOURCE_WORKTREE_MODIFIED=False'
+Add-Report "OUTPUT_APK_SHA256=$((Get-FileHash -LiteralPath $outApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+
+Add-Report 'BASELINE_APK_STAGED_FOR_AUDIT_ONLY=True'
+
+# Build a second APK as an update candidate for the version above. It must keep
+# the same package ID and signing identity while increasing only versionCode.
+$UpdateVersionCode = ([int]$MinimumInstalledVersionCode + 1).ToString()
+if ([int]$UpdateVersionCode -lt 1561299984 -or [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
+    throw 'Update candidate versionCode must be greater than both the prior base APK and the currently installed candidate.'
+}
+$updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
+if (Test-Path -LiteralPath $updateApk) { throw "Update output already exists; refusing to overwrite: $updateApk" }
+$updateArgs = @(
+    '-jar',$cli,
+    'patch','-b',
+    '-p',$rvp,
+    '--exclusive',
+    '-e','Vertical video swipe',
+    '-e','Disable auto captions',
+    '-e','Hide ads',
+    '-e','Video ads',
+    '-e','Swipe controls',
+    '-e','GmsCore support',
+    '-e','Suppress GmsCore uncertified-device screen',
+    '-e','Spoof video streams',
+    '-e','Enable debugging',
+    '-e','Spoof app version',
+    '-e','Change package name',
+    '-e','Change version code',
+    '-OPackage name=app.revanced.android.youtube',
+    '-OGmsCore vendor group ID=app.revanced',
+    '-OUpdate permissions=true',
+    '-OUpdate providers=true',
+    "-OVersion code=$UpdateVersionCode",
+    '--keystore',$backupKey,
+    '--keystore-entry-alias','ReVanced Key',
+    '-o',$updateApk,
+    $stock
+)
+foreach ($playerPatchName in $playerPatchNames) {
+    if ($playerPatchName -ne 'Spoof app version') { $updateArgs += @('-e',$playerPatchName) }
+}
+$updateBuild = Invoke-Captured 'BUILD SAME-PACKAGE UPDATE CANDIDATE' $javaPath $updateArgs
+if ($updateBuild.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $updateApk -PathType Leaf)) {
+    throw 'Could not build the same-package versionCode increment candidate.'
+}
+foreach ($patchName in (@('Vertical video swipe','Disable auto captions','Hide ads','Video ads','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Spoof app version','Change package name','Change version code') + @($playerPatchNames))) {
+    Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
+    Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
+    }
+Add-Report "UPDATE_CANDIDATE_APK=$updateApk"
+Add-Report "UPDATE_CANDIDATE_VERSION_CODE=$UpdateVersionCode"
+$updateBadging = Invoke-Captured 'VERIFY UPDATE CANDIDATE PACKAGE AND VERSION' $aapt @('dump','badging',$updateApk)
+if ($updateBadging.ExitCode -ne 0 -or $updateBadging.Text -notmatch "package: name='$([regex]::Escape($ExpectedPackage))' versionCode='$UpdateVersionCode' versionName='$([regex]::Escape($ExpectedVersionName))'") {
+    throw "Update candidate package/version metadata mismatch. Expected $ExpectedPackage/$UpdateVersionCode/$ExpectedVersionName"
+}
+Add-Report 'UPDATE_CANDIDATE_PACKAGE_VERSION_RESULT=PASS'
+$updateCert = Get-CertificateFingerprint $updateApk $apksigner
+Add-Report "UPDATE_CANDIDATE_CERT_SHA256=$updateCert"
+if ($updateCert -ne $oldCert -or $updateCert -ne $newCert) {
+    throw 'Update candidate signer differs from the installed test APK identity.'
+}
+Add-Report 'UPDATE_CANDIDATE_SIGNING_CONTINUITY_RESULT=PASS'
+$updatePermissions = Invoke-Captured 'VERIFY UPDATE CANDIDATE PERMISSIONS' $aapt @('dump','permissions',$updateApk)
+if ($updatePermissions.ExitCode -ne 0) { throw 'Could not inspect update candidate permissions.' }
+if ($updatePermissions.Text -match 'com\.google\.android\.youtube\.') {
+    throw 'Update candidate still contains a stock YouTube permission identity.'
+}
+if ($updatePermissions.Text -notmatch 'app\.revanced\.android\.youtube\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' -or
+    $updatePermissions.Text -notmatch 'app\.revanced\.android\.youtube\.permission\.C2D_MESSAGE') {
+    throw 'Update candidate is missing one or more independent app permission names.'
+}
+Add-Report 'UPDATE_CANDIDATE_PERMISSION_ISOLATION_RESULT=PASS'
+$updateManifest = Invoke-Captured 'VERIFY UPDATE CANDIDATE PROVIDER AUTHORITIES' $aapt @('dump','xmltree',$updateApk,'AndroidManifest.xml')
+if ($updateManifest.ExitCode -ne 0) { throw 'Could not inspect update candidate provider authorities.' }
+Assert-GmsCoreManifest $updateManifest.Text 'UPDATE_CANDIDATE_APK'
+$updateOldAuthorities = @($updateManifest.Lines | Where-Object { $_ -match 'android:authorities' -and $_ -match 'com\.google\.android\.youtube' })
+if ($updateOldAuthorities.Count -gt 0) { throw "Update candidate contains stock provider authorities: $($updateOldAuthorities -join '; ')" }
+Add-Report 'UPDATE_CANDIDATE_PROVIDER_AUTHORITY_RESULT=PASS'
+
+# Decode the final update and verify pinned official Spoof hooks and animated vertical swipe.
+$apktoolJar = Get-ChildItem -LiteralPath $DownloadsRoot -Filter 'apktool_2.11.1.jar' -File -Recurse |
+    Select-Object -First 1
+if (-not $apktoolJar) { throw 'Apktool 2.11.1 is required for final DEX verification.' }
+$dexDecodeRoot = Join-Path $WorkRoot "minimal-update-dex-validation-$stamp"
+if (Test-Path -LiteralPath $dexDecodeRoot) { throw "DEX validation directory already exists: $dexDecodeRoot" }
+$decodeUpdate = Invoke-Captured 'DECODE FINAL UPDATE FOR OFFICIAL SPOOF AND VERTICAL SWIPE DEX VERIFICATION' $javaPath @(
+    '-jar',$apktoolJar.FullName,'d','-f','-o',$dexDecodeRoot,$updateApk
+)
+if ($decodeUpdate.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $dexDecodeRoot -PathType Container)) {
+    throw 'Apktool could not decode the final update APK.'
+}
+$updateSmaliFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.smali' -File -Recurse)
+if ($updateSmaliFiles.Count -eq 0) { throw 'Final update DEX decode contains no Smali files.' }
+$updateSmaliText = ($updateSmaliFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+
+# Reject invalid DEX move-result consumers before signing or distributing the update.
+$pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
+if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
+    throw 'Final DEX move-result verifier is missing.'
+}
+$python = Get-Command python.exe -ErrorAction Stop
+$pairingAudit = Invoke-Captured 'VERIFY FINAL DEX MOVE-RESULT PAIRING AND OFG AUTOPLAY REGISTER LIVENESS' $python.Source @(
+    $pairingVerifier,
+    $dexDecodeRoot,
+    '--require-player-overlay-hook',
+    '--require-ofg-autoplay-free-registers'
+)
+if ($pairingAudit.ExitCode -ne 0) {
+    throw 'Final DEX move-result and player-background hook validation failed.'
+}
+Add-Report 'FINAL_DEX_MOVE_RESULT_PAIRING=VERIFIED'
+Add-Report 'FINAL_DEX_OFG_HIDE_PLAYER_BACKGROUND_HOOK_ORDER=VERIFIED'
+Add-Report 'FINAL_DEX_OFG_AUTOPLAY_FREE_REGISTER_LIVENESS=VERIFIED'
+foreach ($marker in @(
+    'VerticalVideoSwipeController;->registerNavigationCallbacks(Ljava/lang/Object;)V',
+    'VerticalVideoSwipeController;->dispatchTouchEventOrContinue(Landroid/app/Activity;Landroid/view/MotionEvent;)Landroid/view/MotionEvent;',
+    'cancelTouchGestures(Landroid/view/MotionEvent;)V',
+    'dispatchDownstreamTouchEvent(Landroid/view/MotionEvent;)Z',
+    'GmsCoreSupport;->checkGmsCore(Landroid/app/Activity;)V',
+    'blockInitPlaybackRequest(Ljava/lang/String;)Ljava/lang/String;',
+    'blockGetWatchRequest(Landroid/net/Uri;)Landroid/net/Uri;',
+    'blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;',
+    'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V',
+    'DisableAutoCaptionsPatch;->disableAutoCaptions()Z',
+    'DisableAutoCaptionsPatch;->setCaptionsButtonStatus(Z)V',
+    'VideoAdsPatch;->shouldShowAds()Z',
+
+
+    'AdsFilter;->hideGetPremiumView()Z',
+    'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
+    'AdsFilter;->hideAdAttributionView(Landroid/view/View;)V',
+    'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z',
+    'SpoofAppVersionPatch;->getYouTubeVersionOverride(Ljava/lang/String;)Ljava/lang/String;'
+)) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a required official Spoof/GmsCore/vertical-swipe hook: $marker"
+    }
+    Add-Report "FINAL_DEX_HOOK_VERIFIED=$marker"
+}
+# The Shorts feed OS-name rewrite is not yet ported to the 21.39.525
+# ClientContext request pipeline. Keep main video-ad gating and AdsFilter hooks mandatory.
+Add-Report 'FINAL_DEX_SHORTS_REQUEST_OS_NAME_HOOK=NOT_INCLUDED_PENDING_21_39_525_CLIENT_CONTEXT_ADAPTER'
+$verticalControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'VerticalVideoSwipeController.smali' })
+if ($verticalControllerFiles.Count -ne 1) {
+    throw "Expected exactly one VerticalVideoSwipeController DEX class; found $($verticalControllerFiles.Count)."
+}
+$verticalControllerText = [IO.File]::ReadAllText($verticalControllerFiles[0].FullName)
+foreach ($marker in @('setTranslationY','scheduleNavigationSettle','invokeStockNavigationCallbacks','findScrollablePanelAtPoint','isVerticalScrollableContainer','isPointInsideView','iL','iM')) {
+    if (-not $verticalControllerText.Contains($marker)) {
+        throw "Final vertical swipe controller is missing required animation/navigation marker: $marker"
+    }
+}
+$fetchStreamsInvokeCount = [regex]::Matches(
+    $updateSmaliText,
+    '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->fetchStreams\(Ljava/lang/String;Ljava/util/Map;\)V\s*$'
+).Count
+if ($fetchStreamsInvokeCount -ne 1) {
+    throw "Expected exactly one official URI-builder Spoof fetchStreams hook; found $fetchStreamsInvokeCount."
+}
+$nativePlayerSmaliFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'Lakpz.smali' })
+if ($nativePlayerSmaliFiles.Count -gt 0 -and
+    [IO.File]::ReadAllText($nativePlayerSmaliFiles[0].FullName).Contains('SpoofVideoStreamsPatch;->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V')) {
+    throw 'A custom native Player Spoof prefetch callsite is present in the final update.'
+}
+if (-not $updateSmaliText.Contains('->blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;')) {
+    throw 'Final DEX is missing the final Chromium get_watch URL rewrite call.'
+}
+Add-Report 'FINAL_DEX_GET_WATCH_FINAL_URL_HOOK=VERIFIED'
+Add-Report 'FINAL_DEX_OFFICIAL_SPOOF_URI_BUILDER_HOOK=VERIFIED'
+Add-Report 'FINAL_DEX_NATIVE_PLAYER_PREFETCH_HOOK=ABSENT'
+
+# Verify the actual runtime handoff: helper entry, parsed streamingData field
+# assignment, and privacy-safe media datasource diagnostics must be in the APK.
+$sharedSpoofDescriptor = 'Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;'
+$sharedSpoofFiles = @($updateSmaliFiles | Where-Object {
+    $fileText = [IO.File]::ReadAllText($_.FullName)
+    $fileText -match ('(?m)^\s*\.class\b[^\r\n]*\s' + [regex]::Escape($sharedSpoofDescriptor) + '\s*$')
+})
+if ($sharedSpoofFiles.Count -ne 1) {
+    throw "Expected exactly one shared SpoofVideoStreamsPatch DEX class; found $($sharedSpoofFiles.Count)."
+}
+$sharedSpoofText = [IO.File]::ReadAllText($sharedSpoofFiles[0].FullName)
+foreach ($methodName in @('logStreamingDataHook','logStreamingDataApplied')) {
+    $methodPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\(\)V\s*$'
+    $methodMatch = [regex]::Match($sharedSpoofText,$methodPattern)
+    if (-not $methodMatch.Success -or $methodMatch.Groups['flags'].Value -notmatch '\bstatic\b') {
+        throw "Final DEX is missing static runtime marker method: $methodName"
+    }
+    Add-Report "FINAL_DEX_SPOOF_RUNTIME_MARKER_METHOD=$methodName STATIC=True"
+}
+$helperPattern = '(?ms)^\s*\.method[^\r\n]*\bpatch_setStreamingData\([^\r\n]*\r?\n.*?^\s*\.end method\s*$'
+$helperMatches = [regex]::Matches($updateSmaliText,$helperPattern)
+if ($helperMatches.Count -ne 1) {
+    throw "Expected exactly one final patch_setStreamingData helper; found $($helperMatches.Count)."
+}
+$helperText = $helperMatches[0].Value
+$hookCallPattern = 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($sharedSpoofDescriptor) + '->logStreamingDataHook\(\)V'
+$getStreamCallPattern = 'invoke-static\s+\{[^}]+\},\s+' + [regex]::Escape($sharedSpoofDescriptor) + '->getStreamingData\(Ljava/lang/String;\)\[B'
+$fieldStorePattern = '(?m)^\s*iput-object\s+v\d+,\s*p0,\s+'
+$appliedCallPattern = 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($sharedSpoofDescriptor) + '->logStreamingDataApplied\(\)V'
+$hookMatch = [regex]::Match($helperText,$hookCallPattern)
+$getStreamMatch = [regex]::Match($helperText,$getStreamCallPattern)
+$fieldStoreMatch = [regex]::Match($helperText,$fieldStorePattern)
+$appliedMatch = [regex]::Match($helperText,$appliedCallPattern)
+$hookPosition = if ($hookMatch.Success) { $hookMatch.Index } else { -1 }
+$appliedPosition = if ($appliedMatch.Success) { $appliedMatch.Index } else { -1 }
+if (-not $hookMatch.Success -or -not $getStreamMatch.Success -or -not $fieldStoreMatch.Success -or -not $appliedMatch.Success -or
+    -not ($hookPosition -lt $getStreamMatch.Index -and $getStreamMatch.Index -lt $fieldStoreMatch.Index -and $fieldStoreMatch.Index -lt $appliedPosition)) {
+    throw 'Final DEX does not preserve helper entry -> getStreamingData -> protobuf field assignment -> applied marker order.'
+}
+Add-Report 'FINAL_DEX_SPOOF_STREAMING_DATA_HELPER_ENTRY=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_STREAMING_DATA_FIELD_ASSIGNMENT=VERIFIED'
+foreach ($marker in @(
+    'PlaybackDiag event=spoof_format_summary',
+    'PlaybackDiag event=media_datasource_request',
+    'PlaybackDiag event=videoplayback_post_body_removed',
+    'PlaybackDiag event=playback_start_flag_forced_off',
+    'PlaybackDiag event=initplayback_blocked_for_get_watch_fallback',
+    'PlaybackDiag event=get_watch_blocked_at_final_url',
+    'Spoof stream get_watch route: intercepted for Player fallback',
+    'PlaybackDiag event=stream_cache_registration_wait result=',
+    'PlaybackDiag event=stream_cache_miss unauthenticated_retry=skipped'
+)) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a required playback runtime diagnostic marker: $marker"
+    }
+    Add-Report "FINAL_DEX_PLAYBACK_DIAGNOSTIC_MARKER=$marker"
+}
+Add-Report 'FINAL_DEX_PLAYBACK_START_FLAG_OVERRIDE=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_INITPLAYBACK_FALLBACK_TRIGGER=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_GET_WATCH_PLAYER_FALLBACK=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_CACHE_REGISTRATION_WAIT=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_CACHE_MISS_UNAUTHENTICATED_RETRY=DISABLED'
+
+$debuggingResourceFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.xml' -File -Recurse)
+$debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+$autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
+$autoCaptionsButtonStatusCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->setCaptionsButtonStatus\(Z\)V\s*$').Count
+if ($autoCaptionsDisableCallCount -lt 1 -or $autoCaptionsButtonStatusCallCount -lt 2) {
+    throw "Final DEX is missing auto-caption runtime hooks: disable_calls=$autoCaptionsDisableCallCount button_status_calls=$autoCaptionsButtonStatusCallCount"
+}
+if (-not $debuggingResourceText.Contains('revanced_disable_auto_captions') -and -not $updateSmaliText.Contains('revanced_disable_auto_captions')) {
+    throw 'Final update is missing the Disable auto captions preference resource.'
+}
+Add-Report "FINAL_DEX_AUTO_CAPTIONS_DISABLE_CALLS=$autoCaptionsDisableCallCount"
+Add-Report "FINAL_DEX_AUTO_CAPTIONS_BUTTON_STATUS_CALLS=$autoCaptionsButtonStatusCallCount"
+Add-Report 'FINAL_AUTO_CAPTIONS_PREFERENCE_RESOURCE=VERIFIED'
+
+foreach ($appVersionKey in @('revanced_spoof_app_version','revanced_spoof_app_version_target')) {
+    if (-not $debuggingResourceText.Contains($appVersionKey) -and -not $updateSmaliText.Contains($appVersionKey)) {
+        throw "Final update is missing the Spoof app version preference: $appVersionKey"
+    }
+    Add-Report "FINAL_SPOOF_APP_VERSION_PREFERENCE_VERIFIED=$appVersionKey"
+}
+if ($updateSmaliText -notmatch 'SpoofAppVersionPatch;->getYouTubeVersionOverride\(Ljava/lang/String;\)Ljava/lang/String;') {
+    throw 'Final update DEX is missing the Spoof app version runtime override call.'
+}
+Add-Report 'FINAL_DEX_SPOOF_APP_VERSION_OVERRIDE=VERIFIED'
+$requiredAdPreferenceKeys = @(
+    'revanced_hide_general_ads',
+    'revanced_hide_video_ads',
+    'revanced_hide_fullscreen_ads',
+    'revanced_hide_player_popup_ads',
+    'revanced_hide_end_screen_store_banner',
+    'revanced_hide_merchandise_banners',
+    'revanced_hide_paid_promotion_label',
+    'revanced_hide_self_sponsor_ads',
+    'revanced_hide_shopping_links',
+    'revanced_hide_view_products_banner',
+    'revanced_hide_youtube_premium_promotions'
+)
+foreach ($key in $requiredAdPreferenceKeys) {
+    if (-not $debuggingResourceText.Contains($key) -and -not $updateSmaliText.Contains($key)) {
+        throw "Final update is missing a required ad-blocking preference resource: $key"
+    }
+    Add-Report "FINAL_AD_PREFERENCE_RESOURCE_VERIFIED=$key"
+}
+foreach ($marker in @(
+    'VideoAdsPatch;->shouldShowAds()Z',
+
+
+    'AdsFilter;->hideGetPremiumView()Z',
+    'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
+    'AdsFilter;->hideAdAttributionView(Landroid/view/View;)V',
+    'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z'
+)) {
+    $count = ([regex]::Matches($updateSmaliText, [regex]::Escape($marker))).Count
+    if ($count -lt 1) {
+        throw "Final update DEX is missing required ad-blocking hook: $marker"
+    }
+    Add-Report "FINAL_AD_DEX_HOOK_VERIFIED=$marker COUNT=$count"
+}
+$fullscreenDialogCloseInvokeCount = [regex]::Matches(
+    $updateSmaliText,
+    '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/litho/AdsFilter;->closeFullscreenAd\(Ljava/lang/Object;\[B\)V\s*$'
+).Count
+if ($fullscreenDialogCloseInvokeCount -ne 0) {
+    throw "Unsafe fullscreen-dialog auto-close callsite remains in final DEX: $fullscreenDialogCloseInvokeCount"
+}
+Add-Report 'FINAL_AD_FULLSCREEN_DIALOG_AUTOCLOSE=OMITTED_VERIFYERROR_AVOIDANCE'
+$adsFilterClassCount = ([regex]::Matches($updateSmaliText, '(?m)^\s*\.class\s+[^\r\n]*\sLapp/revanced/extension/youtube/patches/litho/AdsFilter;\s*$')).Count
+if ($adsFilterClassCount -ne 1) {
+    throw "Expected exactly one final AdsFilter DEX class; found $adsFilterClassCount."
+}
+Add-Report 'FINAL_ADS_FILTER_CLASS=VERIFIED'
+$debugHelperNames = @(
+    'patch_getBooleanFeatureFlag',
+    'patch_getDoubleFeatureFlag',
+    'patch_getLongFeatureFlag',
+    'patch_getStringFeatureFlag'
+)
+foreach ($methodName in $debugHelperNames) {
+    $invokePattern = '(?m)^\s*invoke-virtual/range\s+\{[^}]+\},\s+Lxig;->' + [regex]::Escape($methodName) + '\('
+    $invokeCount = [regex]::Matches($updateSmaliText,$invokePattern).Count
+    $declarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\('
+    $declaration = [regex]::Match($updateSmaliText,$declarationPattern)
+    if ($invokeCount -lt 1 -or -not $declaration.Success -or $declaration.Groups['flags'].Value -match '\bstatic\b') {
+        throw "Enable debugging instance helper failed final DEX verification: $methodName invoke_count=$invokeCount"
+    }
+    Add-Report "FINAL_DEX_DEBUG_HELPER_VERIFIED=$methodName invoke_virtual_range_count=$invokeCount non_static=True"
+}
+foreach ($resourceMarker in @(
+    'revanced_debug',
+    'revanced_debug_protocolbuffer',
+    'revanced_debug_stacktrace',
+    'revanced_debug_toast_on_error',
+    'revanced_debug_export_logs_to_clipboard',
+    'revanced_debug_logs_clear_buffer',
+    'revanced_debug_feature_flags_manager'
+)) {
+    if (-not $debuggingResourceText.Contains($resourceMarker) -and -not $updateSmaliText.Contains($resourceMarker)) {
+        throw "Final update is missing Enable debugging settings resource: $resourceMarker"
+    }
+    Add-Report "FINAL_DEBUGGING_RESOURCE_VERIFIED=$resourceMarker"
+}
+Add-Report 'FINAL_DEX_ENABLE_DEBUGGING_INSTANCE_HOOKS=VERIFIED'
+Add-Report 'FINAL_DEBUGGING_LOG_EXPORT_CONTROLS=VERIFIED'
+Add-Report 'FINAL_DEX_VERTICAL_SWIPE_ANIMATION_AND_NAVIGATION=VERIFIED'
+Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
+
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
+Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
+
+$tapDiagnosticCandidates = [System.Collections.Generic.List[object]]::new()
+$pointOptionalCandidates = [System.Collections.Generic.List[object]]::new()
+foreach ($smaliFile in $stockSmaliFiles) {
+    $smaliText = [IO.File]::ReadAllText($smaliFile.FullName)
+    $classMatch = [regex]::Match($smaliText,'(?m)^\.class[^\r\n]*\s+(L[^;]+;)')
+    if (-not $classMatch.Success) { continue }
+    $classDescriptor = $classMatch.Groups[1].Value
+    foreach ($methodMatch in [regex]::Matches($smaliText,$tapMethodPattern)) {
+        $body = $methodMatch.Value
+        $score = 0
+        foreach ($token in @('invoke-virtual','return','iget-object','iget-boolean','if-eqz','int-to-float','move-result','new-instance')) {
+            if ($body.Contains($token)) { $score++ }
+        }
+        $candidate = [PSCustomObject]@{
+            Class = $classDescriptor
+            Score = $score
+            Body = $body
+        }
+        if ($score -ge 5) { $tapDiagnosticCandidates.Add($candidate) }
+        if ($body -match 'Landroid/graphics/Point;-><init>\(II\)V' -and
+            $body -match 'Lj\$/util/Optional;->of\(Ljava/lang/Object;\)Lj\$/util/Optional;' ) {
+            $pointOptionalCandidates.Add($candidate)
+        }
+    }
+}
+Add-Report "TAP_DIAG_STOCK_SMALI_FILE_COUNT=$($stockSmaliFiles.Count)"
+Add-Report "TAP_DIAG_ON_TOUCH_EVENT_CANDIDATES=$($tapDiagnosticCandidates.Count)"
+Add-Report "TAP_DIAG_POINT_OPTIONAL_CANDIDATES=$($pointOptionalCandidates.Count)"
+$tapDiagIndex = 0
+foreach ($candidate in @($tapDiagnosticCandidates | Sort-Object Score -Descending | Select-Object -First 12)) {
+    $tapDiagIndex++
+    Add-Report "TAP_DIAG_HANDLER_$tapDiagIndex CLASS=$($candidate.Class) SCORE=$($candidate.Score)"
+    foreach ($line in @($candidate.Body -split '\r?\n' | Select-Object -First 85)) {
+        Add-Report "TAP_DIAG_HANDLER_$tapDiagIndex $line"
+    }
+}
+$pointDiagIndex = 0
+foreach ($candidate in @($pointOptionalCandidates | Select-Object -First 8)) {
+    $pointDiagIndex++
+    Add-Report "TAP_DIAG_MODERN_$pointDiagIndex CLASS=$($candidate.Class)"
+    foreach ($line in @($candidate.Body -split '\r?\n' | Select-Object -First 85)) {
+        Add-Report "TAP_DIAG_MODERN_$pointDiagIndex $line"
+    }
+}
+Add-Report 'TAP_TO_SEEK_STOCK_TARGET_DIAGNOSTICS=COMPLETE'
+Remove-Item -LiteralPath $stockTapProbeRoot -Recurse -Force
+
 Add-Report "PLAYER_PATCH_PROBE_COUNT=$($playerPatchCandidates.Count)"
 foreach ($playerPatchName in $playerPatchCandidates) {
     $safePatchName = $playerPatchName -replace '[^A-Za-z0-9]+','_'
