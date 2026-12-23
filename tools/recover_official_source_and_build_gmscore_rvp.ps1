@@ -542,9 +542,8 @@ $modernBranchInsert = @'
                 }
             }
             if (disabledHandlerMatchCount < 2) {
-                throw PatchException("Expected multiple inlined miniplayer disabled-flag locations, found $disabledHandlerMatchCount")
+                throw app.revanced.patcher.patch.PatchException("Expected multiple inlined miniplayer disabled-flag locations, found $disabledHandlerMatchCount")
             }
-            AddReport("MINIPLAYER_DISABLED_FEATURE_FLAG_MATCHES=$disabledHandlerMatchCount")
         } else {
         // region Enable tablet miniplayer.
 '@
@@ -570,6 +569,8 @@ if (-not $miniplayerText.Contains('miniplayerModernFeatureMethod.insertMiniplaye
 }
 Add-Report 'MINIPLAYER_21_39_FEATURE_FLAG_ROUTE=ADDED'
 Add-Report 'MINIPLAYER_TYPE_CHOICES=DISABLED;MODERN_4'
+Add-Report 'MINIPLAYER_DISABLED_FEATURE_FLAG_PATCH_ALL=REQUIRED'
+Add-Report 'MINIPLAYER_LEGACY_SUBOPTIONS=HIDDEN_ON_20_37_PLUS'
 
 # Add the narrow 21.29+ values to the official Miniplayer resource block.
 $relativeArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
