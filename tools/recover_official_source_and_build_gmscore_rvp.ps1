@@ -518,7 +518,11 @@ $miniplayerPreferenceNew = @'
             } else if (is_20_03_or_greater) {
 '@
 $miniplayerText = [IO.File]::ReadAllText($miniplayerPath)
-$advancedPreferencesStart = '        if (is_19_25_or_greater) {'
+$advancedPreferencesStart = @'
+        if (is_19_25_or_greater) {
+            if (!is_19_29_or_greater) {
+                preferences += SwitchPreference("revanced_miniplayer_double_tap_action")
+'@
 $advancedPreferencesEnd = '        PreferenceScreen.PLAYER.addPreferences('
 if (-not $miniplayerText.Contains('V9984_ONLY_TYPE_PREFERENCE') -and $miniplayerText.Contains($advancedPreferencesStart)) {
     $miniplayerText = Replace-ExactlyOnce $miniplayerText $advancedPreferencesStart ('        if (!is_20_37_or_greater) { // V9984_ONLY_TYPE_PREFERENCE' + [Environment]::NewLine + $advancedPreferencesStart) 'Hide unsupported 21.39 miniplayer sub-options'
