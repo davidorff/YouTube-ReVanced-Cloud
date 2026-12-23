@@ -109,26 +109,7 @@ jobs:
           $stockExit = $LASTEXITCODE
           $stockText = $stockOutput -join [Environment]::NewLine
           $stockOutput | ForEach-Object { Write-Host $_ }
-          if ($stockExit -ne 0 -or $stockText -notmatch '(?m)^DEX_MOVE_RESULT_PAIRING=PASS
-      - name: Compare ofg.E()V and upload report
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $report = Join-Path $env:GITHUB_WORKSPACE "ofg-verifyerror-comparison.txt"
-          python tools/inspect_ofg_verifyerror.py (Join-Path $env:RUNNER_TEMP "youtube-stock-decoded") (Join-Path $env:RUNNER_TEMP "youtube-v9979-decoded") $report
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $report -PathType Leaf)) { throw "OFG comparison failed." }
-          if ((Select-String -LiteralPath $report -Pattern "OFG_VERIFYERROR_DEX_COMPARISON=INCOMPLETE" -Quiet)) { throw "ofg.E()V was not found in both APKs." }
-          Write-Host "OFG_VERIFYERROR_DEX_COMPARISON=COMPLETE"
-
-      - name: Upload compact comparison report (one-day retention)
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
-        with:
-          name: youtube-21.39.525-v9979-ofg-verifyerror-comparison
-          path: ofg-verifyerror-comparison.txt
-          if-no-files-found: error
-          compression-level: 9
-          retention-days: 1
-) {
+          if ($stockExit -ne 0 -or -not $stockText.Contains("DEX_MOVE_RESULT_PAIRING=PASS")) {
             throw "Pinned stock APK failed DEX move-result validation: $stockText"
           }
           Write-Host "STOCK_DEX_MOVE_RESULT_PAIRING=PASS"
@@ -138,12 +119,13 @@ jobs:
           $candidateText = $candidateOutput -join [Environment]::NewLine
           $candidateOutput | ForEach-Object { Write-Host $_ }
           if ($candidateExit -eq 0) {
-            throw "v9979 unexpectedly has no move-result pairing errors; expected the device-reported invalid void-hook sequence."
+            throw "v9979 unexpectedly has no move-result pairing errors."
           }
-          if ($candidateText -notmatch 'HidePlayerOverlayButtonsPatch;->hidePlayerControlButtonsBackground\(Landroid/view/View;\)V') {
+          if (-not $candidateText.Contains("HidePlayerOverlayButtonsPatch;->hidePlayerControlButtonsBackground")) {
             throw "v9979 did not reproduce the known HidePlayerOverlayButtonsPatch VerifyError signature: $candidateText"
           }
           Write-Host "V9979_KNOWN_BAD_MOVE_RESULT=REPRODUCED"
+
 
       - name: Compare ofg.E()V and upload report
         shell: pwsh
