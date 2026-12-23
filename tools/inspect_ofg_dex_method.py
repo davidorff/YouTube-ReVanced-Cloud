@@ -41,8 +41,7 @@ def main() -> int:
     ni=found[0]
     markers=[i for i in range(cs,ni) if MARKER_RE.match(lines[i])]
     ms=markers[-1] if markers else max(cs,ni-10)
-    next_name=next((i for i in range(ni+1,ce) if NAME_RE.match(lines[i])),ce)
-    me=next((i for i in range(next_name,ce) if MARKER_RE.match(lines[i])),ce)
+    me=next((i for i in range(ni+1,ce) if MARKER_RE.match(lines[i])),ce)
     method=lines[ms:me]
     if not any("insns size" in x for x in method):
         print("DEX_METHOD_HAS_NO_CODE=Lofg;->E()V",file=sys.stderr); return 5
