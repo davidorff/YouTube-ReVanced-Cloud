@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  actions: write
+  contents: write
 
 jobs:
   inspect-v9981-apk:
@@ -51,7 +52,7 @@ jobs:
       - name: Download exact v9981 Draft Release APK and extract classes7.dex
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
           $assetId = 927451897
