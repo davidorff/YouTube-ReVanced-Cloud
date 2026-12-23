@@ -206,9 +206,7 @@ internal fun BytecodePatchContext.applyMinimalMiniplayerPatch() {
         """,
     )
 
-    // Keep the custom play/pause icon synchronized with YouTube's state.
-    miniplayerSetIconsMethod.addInstruction(
-        0,
-        "invoke-static { p2 }, $MINIMAL_EXTENSION_CLASS->setPlaybackIcon(I)V",
-    )
+    // YouTube 21.29+ removed the legacy non-bold pause/play drawables
+    // used by miniplayerSetIconsMethod. Leave the native icon implementation
+    // untouched on 21.39.525 rather than resolving a resource that no longer exists.
 }
