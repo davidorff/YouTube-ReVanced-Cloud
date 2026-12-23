@@ -595,11 +595,13 @@ Add-Report 'MINIPLAYER_PREFERENCE_GATE=V9984_ONLY_TYPE_PREFERENCE'
 $miniplayerText = [IO.File]::ReadAllText($miniplayerPath)
 $minimalHookTail = @'
         // endregion
+        }
     }
 }
 '@
 $minimalHookTailReplacement = @'
         // endregion
+        }
 
         if (is_21_29_or_greater) {
             applyMinimalMiniplayerPatch()
