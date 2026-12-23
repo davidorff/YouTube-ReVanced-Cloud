@@ -749,20 +749,32 @@ $seekbarNewPattern = @'
 if ($seekbarFingerprintsText.Contains($seekbarOldPattern)) {
     $seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $seekbarOldPattern $seekbarNewPattern 'Relax Tap to seek onTouchEvent handler matcher'
 }
-# The stock 21.39.525 tap handler is a concrete public-final MotionEvent
-# method. Do not keep it wrapped in CompositeMatch: that lazy composite
-# returned a null immutableMethod when the patch accessed the final index.
-# Resolve the method directly while preserving the Morphe point/Optional anchors.
-$tapMatchOld = 'internal val BytecodePatchContext.tapToSeekMethodMatch by composingFirstMethod {'
-$tapMatchNew = 'internal val BytecodePatchContext.tapToSeekMethodMatch by gettingFirstMethodDeclaratively {'
-if ($seekbarFingerprintsText.Contains($tapMatchOld)) {
-    $seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $tapMatchOld $tapMatchNew 'Resolve Tap to seek target as a direct method match'
+# The pinned 21.39.525 Player uses a 32-bit const for Integer.MAX_VALUE
+# (const v0, 0x7fffffff), while the old Long.invoke matcher only inspects
+# wideLiteral. Keep the CompositeMatch because the patch consumes its indexed
+# Point constructor and terminal seek-call instructions, but match the actual
+# narrow constant explicitly.
+$seekImportAnchor = 'import com.android.tools.smali.dexlib2.iface.ClassDef'
+$seekImportReplacement = $seekImportAnchor + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction'
+if (-not $seekbarFingerprintsText.Contains('import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction')) {
+    $seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $seekImportAnchor $seekImportReplacement 'Import 32-bit literal instruction type'
 }
+$wideLiteralAnchor = '        Int.MAX_VALUE.toLong()(),'
+$narrowLiteralReplacement = @'
+        instruction {
+            opcode == Opcode.CONST &&
+                (this as? NarrowLiteralInstruction)?.narrowLiteral == Int.MAX_VALUE
+        },
+'@
+$seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $wideLiteralAnchor $narrowLiteralReplacement 'Match Integer.MAX_VALUE as a 32-bit const'
 Write-Utf8NoBom $seekbarFingerprintsPath $seekbarFingerprintsText
 if (-not $seekbarFingerprintsText.Contains('afterAtMost(1, Opcode.IGET_OBJECT())') -or
-    -not $seekbarFingerprintsText.Contains('tapToSeekMethodMatch by gettingFirstMethodDeclaratively')) {
-    throw 'Tap to seek direct-method fingerprint port failed.'
+    -not $seekbarFingerprintsText.Contains('tapToSeekMethodMatch by composingFirstMethod') -or
+    -not $seekbarFingerprintsText.Contains('NarrowLiteralInstruction)?.narrowLiteral == Int.MAX_VALUE')) {
+    throw 'Tap to seek narrow-literal CompositeMatch fingerprint port failed.'
 }
+Add-Report 'TAP_TO_SEEK_MAX_LITERAL_MATCHER=32BIT_CONST_NARROW'
+Add-Report 'TAP_TO_SEEK_COMPOSITE_MATCH_INDICES=PRESERVED'
 Add-Report "TAP_TO_SEEK_FINGERPRINT_SOURCE=$relativeSeekbarFingerprints"
 Add-Report 'TAP_TO_SEEK_HANDLER_FINGERPRINT=RETURN_TOLERANT'
 Add-Report 'MORPHE_PORT_REFERENCE=af1a457e6c62888c1d5de81a54ceefe8edff9abc'
