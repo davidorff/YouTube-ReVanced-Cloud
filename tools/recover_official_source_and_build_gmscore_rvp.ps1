@@ -700,9 +700,9 @@ if (-not $miniplayerExtensionText.Contains('MINIMAL_BAR(null, 4)') -or
 Add-Report "MINIPLAYER_EXTENSION_RUNTIME_SOURCE=$relativeMiniplayerExtension"
 Add-Report 'MINIPLAYER_RUNTIME_TYPE=MINIMAL_BAR_OVER_MODERN_4'
 
-# The pinned Seekbar parent is otherwise retained. Replace its rigid
-# onTouchEvent opcode sequence with the more tolerant matcher used in current
-# Morphe sources: 21.41 and lower may contain one intervening return.
+# The dedicated Tap to seek patch uses two onTouchEvent fingerprints.
+# The pinned strict opcode chain is brittle; port Morphe's tolerant matcher,
+# which allows the additional return/integer conversion present in new targets.
 $relativeSeekbarFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/Fingerprints.kt'
 $seekbarFingerprintsPath = Join-Path $PortRoot $relativeSeekbarFingerprints
 $seekbarFingerprintsText = [IO.File]::ReadAllText($seekbarFingerprintsPath)
@@ -741,15 +741,15 @@ $seekbarNewPattern = @'
     )
 '@
 if ($seekbarFingerprintsText.Contains($seekbarOldPattern)) {
-    $seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $seekbarOldPattern $seekbarNewPattern 'Relax Seekbar onTouchEvent target matcher'
+    $seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $seekbarOldPattern $seekbarNewPattern 'Relax Tap to seek onTouchEvent handler matcher'
 }
 Write-Utf8NoBom $seekbarFingerprintsPath $seekbarFingerprintsText
 if (-not $seekbarFingerprintsText.Contains('afterAtMost(1, Opcode.IGET_OBJECT())')) {
-    throw 'Seekbar Morphe-informed fingerprint port failed.'
+    throw 'Tap to seek Morphe-informed fingerprint port failed.'
 }
-Add-Report "SEEKBAR_FINGERPRINT_SOURCE=$relativeSeekbarFingerprints"
-Add-Report 'SEEKBAR_ONTOUCH_FINGERPRINT=RETURN_OR_GOTO_TOLERANT'
-Add-Report 'MORPHE_PORT_REFERENCE=30ab48c3537d0b642525ea6b2a6c0bf9aba64e73'
+Add-Report "TAP_TO_SEEK_FINGERPRINT_SOURCE=$relativeSeekbarFingerprints"
+Add-Report 'TAP_TO_SEEK_HANDLER_FINGERPRINT=RETURN_TOLERANT'
+Add-Report 'MORPHE_PORT_REFERENCE=af1a457e6c62888c1d5de81a54ceefe8edff9abc'
 Add-Report 'MORPHE_REFERENCE_TARGET=21.39.522_EXPERIMENTAL'
 
 # Extend only the official GmsCore support target version list.
