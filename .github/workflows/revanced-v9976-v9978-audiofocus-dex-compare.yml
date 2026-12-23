@@ -32,6 +32,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
         run: |
           & "$env:GITHUB_WORKSPACE\tools\compare_audiofocus_dex_v9976_v9978.ps1"
           if ($LASTEXITCODE -ne 0) { throw "Audio-focus DEX comparison failed." }
