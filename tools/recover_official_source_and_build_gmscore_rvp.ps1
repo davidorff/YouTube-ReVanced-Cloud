@@ -579,7 +579,7 @@ if (-not $miniplayerText.Contains('miniplayerModernFeatureMethod.insertMiniplaye
     }
 }
 '@
-    $miniplayerText = replaceOnce $miniplayerText $tailOld $tailNew 'close legacy-only miniplayer branch'
+    $miniplayerText = Replace-ExactlyOnce $miniplayerText $tailOld $tailNew 'close legacy-only miniplayer branch'
 }
 Write-Utf8NoBom $miniplayerPath $miniplayerText
 if (-not $miniplayerText.Contains('miniplayerModernFeatureMethod.insertMiniplayerFeatureFlagBooleanOverride') -or
