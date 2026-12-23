@@ -1062,9 +1062,8 @@ $newHideAutoplayPreviewBranch = @'
             // move/from16 that initializes its integer argument register. Skipping
             // only a void helper cannot bypass the required integer assignment.
             val helperCallIndex = gotoIndex - 1
-            val registerCount = implementation!!.registerCount
             val freeRegister = getFreeRegisterProvider(
-                helperCallIndex, registerCount, constRegister
+                helperCallIndex, 1, constRegister
             ).getFreeRegister()
             if (freeRegister >= 16) {
                 throw IllegalStateException(
@@ -1082,12 +1081,12 @@ $newHideAutoplayPreviewBranch = @'
                 ExternalLabel("hidden", getInstruction(gotoIndex)),
             )
 '@
-if (-not $hideAutoplayPreviewText.Contains('helperCallIndex, registerCount, constRegister')) {
+if (-not $hideAutoplayPreviewText.Contains('helperCallIndex, 1, constRegister')) {
     $hideAutoplayPreviewText = Replace-ExactlyOnce $hideAutoplayPreviewText $oldHideAutoplayPreviewBranch $newHideAutoplayPreviewBranch 'Hide autoplay preview branch scratch register'
     Write-Utf8NoBom $hideAutoplayPreviewPath $hideAutoplayPreviewText
 }
 if (-not $hideAutoplayPreviewText.Contains('helperCallIndex = gotoIndex - 1') -or
-    -not $hideAutoplayPreviewText.Contains('helperCallIndex, registerCount, constRegister') -or
+    -not $hideAutoplayPreviewText.Contains('helperCallIndex, 1, constRegister') -or
     -not $hideAutoplayPreviewText.Contains('addInstructionsWithLabels(' + [Environment]::NewLine + '                helperCallIndex,') -or
     -not $hideAutoplayPreviewText.Contains('move-result v$freeRegister') -or
     -not $hideAutoplayPreviewText.Contains('if-nez v$freeRegister, :hidden') -or
