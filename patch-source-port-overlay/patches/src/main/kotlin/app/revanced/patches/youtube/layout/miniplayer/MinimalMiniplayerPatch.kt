@@ -103,7 +103,6 @@ val minimalMiniplayerPatch = bytecodePatch(
     description = "Restores the compact horizontal Minimal 1 miniplayer type.",
 ) {
     dependsOn(
-        miniplayerPatch,
         sharedExtensionPatch,
     )
 
@@ -222,7 +221,7 @@ val minimalMiniplayerPatch = bytecodePatch(
 
         // Keep the custom play/pause icon synchronized with YouTube's state.
         miniplayerSetIconsMethod.addInstruction(
-            miniplayerSetIconsMethod.instructionMatches.first().index + 1,
+            0,
             "invoke-static { p2 }, $MINIMAL_EXTENSION_CLASS->setPlaybackIcon(I)V",
         )
     }
