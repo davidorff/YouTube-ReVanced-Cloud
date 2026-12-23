@@ -749,9 +749,19 @@ $seekbarNewPattern = @'
 if ($seekbarFingerprintsText.Contains($seekbarOldPattern)) {
     $seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $seekbarOldPattern $seekbarNewPattern 'Relax Tap to seek onTouchEvent handler matcher'
 }
+# The stock 21.39.525 tap handler is a concrete public-final MotionEvent
+# method. Do not keep it wrapped in CompositeMatch: that lazy composite
+# returned a null immutableMethod when the patch accessed the final index.
+# Resolve the method directly while preserving the Morphe point/Optional anchors.
+$tapMatchOld = 'internal val BytecodePatchContext.tapToSeekMethodMatch by composingFirstMethod {'
+$tapMatchNew = 'internal val BytecodePatchContext.tapToSeekMethodMatch by gettingFirstMethodDeclaratively {'
+if ($seekbarFingerprintsText.Contains($tapMatchOld)) {
+    $seekbarFingerprintsText = Replace-ExactlyOnce $seekbarFingerprintsText $tapMatchOld $tapMatchNew 'Resolve Tap to seek target as a direct method match'
+}
 Write-Utf8NoBom $seekbarFingerprintsPath $seekbarFingerprintsText
-if (-not $seekbarFingerprintsText.Contains('afterAtMost(1, Opcode.IGET_OBJECT())')) {
-    throw 'Tap to seek Morphe-informed fingerprint port failed.'
+if (-not $seekbarFingerprintsText.Contains('afterAtMost(1, Opcode.IGET_OBJECT())') -or
+    -not $seekbarFingerprintsText.Contains('tapToSeekMethodMatch by gettingFirstMethodDeclaratively')) {
+    throw 'Tap to seek direct-method fingerprint port failed.'
 }
 Add-Report "TAP_TO_SEEK_FINGERPRINT_SOURCE=$relativeSeekbarFingerprints"
 Add-Report 'TAP_TO_SEEK_HANDLER_FINGERPRINT=RETURN_TOLERANT'
