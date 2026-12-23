@@ -43,7 +43,6 @@ if (-not (Test-Path -LiteralPath $MorpheNoticeSource -PathType Leaf)) {
     throw "Required Morphe port notice is missing: $MorpheNoticeSource"
 }
 Copy-Item -LiteralPath $MorpheNoticeSource -Destination $MorpheNoticeOutput -Force
-Add-Report 'MORPHE_PORT_NOTICE_COPIED=True'
 
 $script:Git = (Get-Command git -ErrorAction Stop).Source
 
@@ -51,6 +50,7 @@ function Add-Report([string]$Value) {
     $reportLines.Add($Value)
     Write-Host $Value
 }
+Add-Report 'MORPHE_PORT_NOTICE_COPIED=True'
 function Write-Log([string]$Value) {
     $line = '[{0}] {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'),$Value
     Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8
