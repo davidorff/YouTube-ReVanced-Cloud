@@ -29,6 +29,9 @@ jobs:
 
       - name: Compare aqhw.onAudioFocusChange in v9976 and v9978 classes4.dex
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           & "$env:GITHUB_WORKSPACE\tools\compare_audiofocus_dex_v9976_v9978.ps1"
           if ($LASTEXITCODE -ne 0) { throw "Audio-focus DEX comparison failed." }
