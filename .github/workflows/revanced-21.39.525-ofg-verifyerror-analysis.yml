@@ -1,0 +1,110 @@
+name: YouTube 21.39.525 - v9979 ofg VerifyError DEX comparison
+
+on:
+  push:
+    branches:
+      - work/revanced-v9979-ofg-class-verifyerror-analysis-20261223
+    paths:
+      - .github/workflows/revanced-21.39.525-ofg-verifyerror-analysis.yml
+      - tools/inspect_ofg_verifyerror.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: revanced-v9979-ofg-verifyerror-analysis
+  cancel-in-progress: false
+
+jobs:
+  compare-ofg-method:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Checkout DEX comparison scanner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/inspect_ofg_verifyerror.py
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          architecture: x64
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Download and verify pinned stock and v9979 APKs
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/octet-stream"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $stock = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-stock.apk"
+          Invoke-WebRequest -Uri "https://api.github.com/repos/davidorff/youtube-apk-compare/releases/assets/781462510" -Headers $headers -OutFile $stock
+          $stockHash = (Get-FileHash -LiteralPath $stock -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($stockHash -ne "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807") { throw "Stock APK SHA-256 mismatch: $stockHash" }
+          if ((Get-Item -LiteralPath $stock).Length -ne 204622029) { throw "Stock APK size mismatch." }
+          $candidate = Join-Path $env:RUNNER_TEMP "youtube-revanced-v9979.apk"
+          Invoke-WebRequest -Uri "https://api.github.com/repos/davidorff/YouTube-ReVanced-Cloud/releases/assets/925584809" -Headers $headers -OutFile $candidate
+          $candidateHash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($candidateHash -ne "166a025b4ac17a51666a442be2cf81c31cdb8e47fd17ccb44edcb0b4bb7ff462") { throw "v9979 APK SHA-256 mismatch: $candidateHash" }
+          if ((Get-Item -LiteralPath $candidate).Length -ne 213424886) { throw "v9979 APK size mismatch." }
+          Write-Host "STOCK_APK_SHA256=$stockHash"
+          Write-Host "V9979_APK_SHA256=$candidateHash"
+          Write-Host "V9979_VERSION_CODE=1561299979"
+
+      - name: Download Apktool
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $apktool = Join-Path $env:RUNNER_TEMP "apktool_2.11.1.jar"
+          Invoke-WebRequest -Uri "https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar" -OutFile $apktool
+          if ((Get-Item -LiteralPath $apktool).Length -lt 1000000) { throw "Apktool download is incomplete." }
+          java -jar $apktool --version
+          "APKTOOL_DOWNLOAD=PASS"
+
+      - name: Decode stock and v9979 DEX
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $apktool = Join-Path $env:RUNNER_TEMP "apktool_2.11.1.jar"
+          $stockOut = Join-Path $env:RUNNER_TEMP "youtube-stock-decoded"
+          $candidateOut = Join-Path $env:RUNNER_TEMP "youtube-v9979-decoded"
+          java -jar $apktool d -f -r -o $stockOut (Join-Path $env:RUNNER_TEMP "youtube-21.39.525-stock.apk")
+          if ($LASTEXITCODE -ne 0) { throw "Stock APK decode failed." }
+          java -jar $apktool d -f -r -o $candidateOut (Join-Path $env:RUNNER_TEMP "youtube-revanced-v9979.apk")
+          if ($LASTEXITCODE -ne 0) { throw "v9979 APK decode failed." }
+          "STOCK_DEX_DECODE=PASS"
+          "V9979_DEX_DECODE=PASS"
+
+      - name: Compare ofg.E()V and upload report
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $report = Join-Path $env:GITHUB_WORKSPACE "ofg-verifyerror-comparison.txt"
+          python tools/inspect_ofg_verifyerror.py (Join-Path $env:RUNNER_TEMP "youtube-stock-decoded") (Join-Path $env:RUNNER_TEMP "youtube-v9979-decoded") $report
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $report -PathType Leaf)) { throw "OFG comparison failed." }
+          if ((Select-String -LiteralPath $report -Pattern "OFG_VERIFYERROR_DEX_COMPARISON=INCOMPLETE" -Quiet)) { throw "ofg.E()V was not found in both APKs." }
+          Write-Host "OFG_VERIFYERROR_DEX_COMPARISON=COMPLETE"
+
+      - name: Upload compact comparison report (one-day retention)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
+        with:
+          name: youtube-21.39.525-v9979-ofg-verifyerror-comparison
+          path: ofg-verifyerror-comparison.txt
+          if-no-files-found: error
+          compression-level: 9
+          retention-days: 1
