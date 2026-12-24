@@ -347,7 +347,8 @@ try {
             channelName = "";
             videoTitle = "";
 '@
-    if (-not $videoInformationText.Contains('videoTitle = "";')) {
+    $metadataResetAnchor = '            videoLength = 0;' + [Environment]::NewLine + '            channelId = "";'
+    if (-not $videoInformationText.Contains($metadataResetAnchor)) {
         $videoInformationText = Replace-ExactlyOnce $videoInformationText $initializeAnchor ($initializeAnchor + [Environment]::NewLine + $initializeAddition) 'Reset Minimal 1 metadata for a new video'
     }
 
@@ -415,6 +416,9 @@ try {
     $relativeVideoInformationPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt'
     $videoInformationPatchPath = Join-Path $PortRoot $relativeVideoInformationPatch
     $videoInformationPatchText = [IO.File]::ReadAllText($videoInformationPatchPath)
+    if (-not $videoInformationPatchText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
+        $videoInformationPatchText = Replace-ExactlyOnce $videoInformationPatchText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata resolver'
+    }
     $metadataHookMarker = 'MINIMAL_1_VIDEO_METADATA_HOOK=APPLIED'
     if (-not $videoInformationPatchText.Contains($metadataHookMarker)) {
         $metadataHook = @'
@@ -537,7 +541,7 @@ try {
         channelInformationMethods.forEach { method ->
             method.addInstruction(0, "invoke-direct { p0, p1 }, $metadataHelper")
         }
-        println("$metadataHookMarker")
+        println("MINIMAL_1_VIDEO_METADATA_HOOK=APPLIED")
         println("MINIMAL_1_VIDEO_METADATA_HANDLER_COUNT=\${channelInformationMethods.size}")
         println("MINIMAL_1_VIDEO_METADATA_RESPONSE_TYPE=$playerResponseType")
 '@
