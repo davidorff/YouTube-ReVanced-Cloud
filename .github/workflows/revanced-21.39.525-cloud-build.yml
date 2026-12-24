@@ -565,38 +565,144 @@ jobs:
 
           $morpheNotice = Join-Path $output "MORPHE-PORT-NOTICE.txt"
           if (!(Test-Path -LiteralPath $morpheNotice -PathType Leaf)) { throw "Morphe port notice is missing from the delivery output." }
-          $releaseAssets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($morpheNotice)
+          # The device-test APK is delivered only as a short-lived Actions artifact after all static checks pass.
+          # Keep the intermediate RVP out of the user-facing test bundle.
+          $artifactAssets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($morpheNotice)
           $sumPath = Join-Path $output "SHA256SUMS.txt"
-          $hashLines = @($releaseAssets | ForEach-Object {
+          $hashLines = @($artifactAssets | ForEach-Object {
             $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $([IO.Path]::GetFileName($_))"
           })
           [IO.File]::WriteAllLines($sumPath,$hashLines,(New-Object System.Text.UTF8Encoding($false)))
 
-          # Actions Artifact is report-only. APKs and RVP are uploaded to the Draft Release.
-          $reportAssets = @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($morpheNotice) + @($sumPath)
+          # Deliver the statically verified update APK and audit reports in a one-day Actions artifact.
+          $artifactAssets += $sumPath
           $stage = Join-Path $env:RUNNER_TEMP "YouTube-ReVanced-21.39.525-artifact"
           if (Test-Path -LiteralPath $stage) { throw "Artifact staging folder already exists; refusing reuse: $stage" }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          foreach ($source in $reportAssets) {
+          foreach ($source in $artifactAssets) {
             $target = Join-Path $stage ([IO.Path]::GetFileName($source))
             if (Test-Path -LiteralPath $target) { throw "Duplicate artifact filename: $target" }
             Copy-Item -LiteralPath $source -Destination $target
             $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
             $targetHash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($sourceHash -ne $targetHash) { throw "Report Artifact staging hash mismatch: $source" }
+            if ($sourceHash -ne $targetHash) { throw "Artifact staging hash mismatch: $source" }
           }
           $artifactBytes = (Get-ChildItem -LiteralPath $stage -File | Measure-Object -Property Length -Sum).Sum
-          if ($artifactBytes -gt 2MB) { throw "Report-only Artifact unexpectedly exceeds 2 MiB: $artifactBytes" }
-          if (@(Get-ChildItem -LiteralPath $stage -File | Where-Object { $_.Extension -in @('.apk','.rvp') }).Count -ne 0) {
-            throw "APK/RVP binary entered report-only Artifact staging: $stage"
+          if ($artifactBytes -gt 450MB) { throw "Verified test artifact exceeds the 450 MiB safety ceiling: $artifactBytes" }
+          $stagedFiles = @(Get-ChildItem -LiteralPath $stage -File)
+          $stagedApks = @($stagedFiles | Where-Object { $_.Extension -ieq '.apk' })
+          $stagedRvps = @($stagedFiles | Where-Object { $_.Extension -ieq '.rvp' })
+          if ($stagedApks.Count -ne 1 -or $stagedRvps.Count -ne 0) {
+            throw "Short-lived device-test artifact must contain exactly one APK and no RVP: APKs=$($stagedApks.Count) RVPs=$($stagedRvps.Count)."
+          }
+          if (@($stagedFiles | Where-Object { $_.Name -match '\\.(keystore|jks|p12)
+          Write-Host "DELIVERY_BUNDLE_PREPARATION=PASS"
+
+      - name: Upload verified YouTube ReVanced distribution artifact
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YouTube-ReVanced-21.39.525-${{ github.run_id }}
+          path: ${{ runner.temp }}/YouTube-ReVanced-21.39.525-artifact/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+      - name: Create draft GitHub Release (held for real-device acceptance)
+        if: false
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $delivery = $env:REVANCED_DELIVERY_ROOT
+          $output = $env:REVANCED_OUTPUT_ROOT
+          $baseline = $env:REVANCED_BASELINE_ROOT
+          $apks = @(Get-ChildItem -LiteralPath $delivery -Filter "*.apk" -File | Sort-Object Name)
+          $sourceReports = @(Get-ChildItem -LiteralPath $output -Filter "GMSCORE-SOURCE-RECOVERY-BUILD-*.txt" -File)
+          $packageReports = @(Get-ChildItem -LiteralPath $output -Filter "INDEPENDENT-PACKAGE-BUILD-*.txt" -File)
+          $rvps = @(Get-ChildItem -LiteralPath $baseline -Filter "official-vertical-video-swipe-gmscore-*.rvp" -File)
+          $sumPath = Join-Path $output "SHA256SUMS.txt"
+          if ($apks.Count -ne 1 -or $sourceReports.Count -ne 1 -or $packageReports.Count -ne 1 -or $rvps.Count -ne 1 -or !(Test-Path -LiteralPath $sumPath -PathType Leaf)) {
+            throw "Draft Release inputs are incomplete: APKs=$($apks.Count) source reports=$($sourceReports.Count) package reports=$($packageReports.Count) RVPs=$($rvps.Count)."
+          }
+          $morpheNotice = Join-Path $output "MORPHE-PORT-NOTICE.txt"
+          if (!(Test-Path -LiteralPath $morpheNotice -PathType Leaf)) {
+            throw "Morphe port notice is missing from the distribution output."
+          }
+          $packageReportText = Get-Content -LiteralPath $packageReports[0].FullName -Raw
+          $versionMatch = [regex]::Match($packageReportText,'(?m)^UPDATE_CANDIDATE_VERSION_CODE=(\d+)\s*$')
+          if (!$versionMatch.Success) { throw "The package report has no verified update-candidate versionCode." }
+          $updateVersionCode = $versionMatch.Groups[1].Value
+          if ([int]$updateVersionCode -lt 1561299989) { throw "Release versionCode is below the required v9989 in-place update floor: $updateVersionCode" }
+          $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($morpheNotice) + @($sumPath)
+          $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
+          $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
+          $notes = @"
+          YouTube ReVanced 21.39.525 independent package build on standard GitHub-hosted Windows Server 2025.
+          Source branch: $env:GITHUB_REF_NAME
+          Source commit: $env:GITHUB_SHA
+          Pinned ReVanced patch source: jleider/revanced-patches port/youtube-21.39.525 at 5590017e457db37e5eddd69c8f8efc465da87155
+          Package ID: app.revanced.android.youtube
+          Version name: 21.39.525
+          Update versionCode: $updateVersionCode
+          Signing certificate SHA-256: 3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595
+          The existing signing identity was restored from the private GitHub Actions secret and verified by SHA-256. The keystore is not included in this Release or the Actions artifact.
+          Verified required patches: Spoof video streams, Enable debugging, Disable auto captions, Hide ads, Video ads, Vertical video swipe, Swipe controls, GmsCore support, GmsCore uncertified-device-screen suppression, Spoof app version, package identity and version-code update.
+          The Player/Video/Seekbar patch candidates were independently applied to the exact pinned stock APK before inclusion. See PLAYER_PATCH_PROBE_PASSED and PLAYER_PATCH_PROBE_BLOCKED in the attached package report for the exact included and blocked selectors.
+          Device-crash isolation: the optional Pause on audio interrupt patch is excluded from this candidate after the device reported ART VerifyError in aqhw.onAudioFocusChange(int) (copyRes1 result0 Undefined). Although the patcher reported success, that is not proof of Android runtime verifier compatibility. No unrelated playback-spoof, GmsCore, auto-caption, vertical-swipe, swipe-control, ad-filter, or debugging source changes are introduced by this isolation step.
+          Enable debugging adds the ReVanced diagnostic log buffer and export-to-clipboard controls. PlaybackDiag events are gated by the user's ReVanced Debug setting. This build also forces only official playback-start feature flag 45665455 false while Spoof Video Streams is enabled; the original value is preserved otherwise. When debugging is enabled, the change logs PlaybackDiag event=playback_start_flag_forced_off. This correlated diagnostic build adds opaque per-process request sequence IDs to connect accepted Player requests, VISIONOS client attempts and HTTP results, cache replacement, StreamingData helper lookups/waits, format summaries and protobuf field assignment. It also classifies request endpoints using a fixed allow-list and records sanitized media-request HTTPS/googlevideo booleans plus the most recently applied StreamingData sequence. Only sequence IDs, counts, endpoint classes and booleans are logged; request URLs, video IDs, cookies, Authorization values, Visitor values, signatures, media URLs and signatureCipher contents are never logged.
+          The official Spoof URI-builder hook remains in use. The Spoof initplayback hook blocks initplayback to trigger the established get_watch -> Player fallback; get_watch is intercepted by the existing final Uri.Builder hook before the Cronet request is created. A cache miss waits up to 1 second for a real native Player prefetch registration on a background thread only; when no authenticated request exists, the hook returns null and never synthesizes an empty-header request. No custom native Player prefetch hook, media URL/DASH/segment rewrite, separate Android Reel fallback, or Spoof-disable workaround is included.
+          The update APK and pinned source RVP are accompanied by build reports and a SHA256SUMS manifest. The update APK retains the existing signing certificate and package identity.
+          Install this APK as an in-place update. Do not uninstall the existing app or clear app data.
+          CI verifies APK metadata, signing continuity, the initplayback-to-get_watch fallback source marker, the official final Uri.Builder get_watch hook, Spoof and Enable debugging patch application, GmsCore manifest metadata, final DEX hooks, instance-based debugging helpers, log-export resources and vertical-swipe animation/navigation markers. CI does not establish real-device ordinary-video playback, audio/video decoder start, GmsCore service binding or Google sign-in. Actual device testing remains required. To capture a diagnostic session, enable ReVanced > Miscellaneous > Debugging > Enable debugging, restart the app, reproduce one normal-video failure, then use Export debugging logs to clipboard.
+          This v9989 follow-up retains the v9988 package identity and signing key, Spoof Video Streams ON, GmsCore, vertical-swipe animation/navigation, Tap to seek, and seekbar chapter-label setting. It addresses the user's v9988 device screenshot, which showed the video surface separated above the control row, missing title/channel text, and an unresponsive downward swipe. The Miniplayer patch now explicitly depends on VideoInformation so the player-response metadata hook executes; the final update build is rejected unless the bounds hook, metadata hook and their DEX callsites are verified. The global full-screen vertical-video gesture now passes through touches that begin inside the Minimal 1 miniplayer, while the player surface, controls row and bar container share the local expand/close gesture handler; downward drags trigger dismissal as soon as the threshold is crossed. These are source and DEX-level corrections, not proof of visual/device acceptance. Actual bar geometry, text rendering, dismissal and audio cessation still require confirmation on the user's Android device. Pause on audio interrupt remains excluded. The update versionCode is 1561299989.
+          "@
+          gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
+          if ($LASTEXITCODE -ne 0) { throw "Could not create draft ReVanced Release." }
+          gh release view $tag --json url,assets,isDraft
+          if ($LASTEXITCODE -ne 0) { throw "Could not verify draft ReVanced Release." }
+
+      - name: Remove superseded oversized YouTube build artifacts
+        if: success()
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $prefix = "YouTube-ReVanced-21.39.525-"
+          $keep = "$prefix$env:GITHUB_RUN_ID"
+          $repo = $env:GITHUB_REPOSITORY
+          $rows = @(gh api --paginate "repos/$repo/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.name | startswith("YouTube-ReVanced-21.39.525-")) | [.id,.name] | @tsv')
+          if ($LASTEXITCODE -ne 0) { throw "Could not enumerate prior YouTube Actions artifacts." }
+          $deleted = 0
+          foreach ($row in $rows) {
+            $parts = ([string]$row) -split ([char]9),2
+            if ($parts.Count -ne 2) { continue }
+            $artifactId = $parts[0].Trim()
+            $artifactName = $parts[1].Trim()
+            if ([string]::IsNullOrWhiteSpace($artifactId) -or $artifactName -eq $keep) { continue }
+            gh api --method DELETE "repos/$repo/actions/artifacts/$artifactId" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Could not delete superseded artifact $artifactId ($artifactName)." }
+            $deleted++
+            Write-Host "DELETED_SUPERSEDED_ARTIFACT_ID=$artifactId NAME=$artifactName"
+          }
+          Write-Host "SUPERSEDED_YOUTUBE_ARTIFACTS_DELETED=$deleted"
+          Write-Host "CURRENT_REPORT_ARTIFACT_PRESERVED=$keep"
+
+
+ }).Count -ne 0) {
+            throw "Signing key material entered the device-test artifact: $stage"
           }
           Write-Host "ARTIFACT_STAGE=$stage"
-          Write-Host "RELEASE_APK_COUNT=$($apks.Count)"
-          Write-Host "REPORT_ONLY_ARTIFACT_BYTES=$artifactBytes"
-          Write-Host "ARTIFACT_APK_COUNT=0"
-          Write-Host "ARTIFACT_RVP_COUNT=0"
+          Write-Host "VERIFIED_APK_COUNT=$($apks.Count)"
+          Write-Host "ARTIFACT_BYTES=$artifactBytes"
+          Write-Host "ARTIFACT_APK_COUNT=$($stagedApks.Count)"
+          Write-Host "ARTIFACT_RVP_COUNT=$($stagedRvps.Count)"
           Write-Host "ARTIFACT_SIGNING_KEY_INCLUDED=False"
+          Write-Host "ARTIFACT_RETENTION_DAYS=1"
           Write-Host "DELIVERY_BUNDLE_PREPARATION=PASS"
 
       - name: Upload verified YouTube ReVanced distribution artifact
