@@ -429,6 +429,7 @@ import app.revanced.patches.youtube.video.videoid.videoIdPatch
 '@
     $playerResponseOnlyImport = @'
 import app.revanced.patches.youtube.video.videoid.hookPlayerResponseVideoId
+import com.android.tools.smali.dexlib2.AccessFlags
 '@
     $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $legacyVideoIdImports $playerResponseOnlyImport 'Keep only the 21.39.525 player-response Video ID hook'
 
