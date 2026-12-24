@@ -466,6 +466,115 @@ import app.revanced.patches.youtube.video.videoid.hookPlayerResponseVideoId
     Write-Log 'VIDEO_INFORMATION_21_39_525_LEGACY_DIRECT_VIDEO_ID_HOOKS=OMITTED'
     Write-Log 'VIDEO_INFORMATION_PLAYER_RESPONSE_VIDEO_ID_HOOK=RETAINED'
 
+    $legacySeekbarLengthBlock = @'
+        with(createVideoPlayerSeekbarMethod) {
+            val videoLengthMethodMatch = immutableClassDef.videoLengthMethodMatch
+
+            videoLengthMethodMatch.method.apply {
+                val videoLengthRegisterIndex = videoLengthMethodMatch[-1] - 2
+                val videoLengthRegister =
+                    getInstruction<OneRegisterInstruction>(videoLengthRegisterIndex).registerA
+                val dummyRegisterForLong =
+                    videoLengthRegister + 1 // Required for long values since they are wide.
+
+                addInstruction(
+                    videoLengthMethodMatch[-1],
+                    "invoke-static {v$videoLengthRegister, v$dummyRegisterForLong}, " +
+                            "$EXTENSION_CLASS_DESCRIPTOR->setVideoLength(J)V",
+                )
+            }
+        }
+'@
+    $youtube2139525SeekbarLengthBlock = @'
+        with(createVideoPlayerSeekbarMethod) {
+            // The 21.39.525 seekbar calculates its full timeline span through Larcm.hb().
+            // Resolve that exact long-returning call in the class containing timed_markers_width.
+            // Do not use the old 12-opcode fingerprint: its nearest ordered matches have
+            // incompatible register types at the upstream injection offset.
+            val videoLengthMethodCandidates = classDef.methods.filter { candidate ->
+                val instructions = candidate.implementation?.instructions ?: return@filter false
+                candidate.returnType == "V" &&
+                        candidate.parameterTypes.isEmpty() &&
+                        instructions.any { instruction ->
+                            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                            instruction.opcode == Opcode.INVOKE_VIRTUAL &&
+                                    reference != null &&
+                                    reference.definingClass == "Larcm;" &&
+                                    reference.name == "hb" &&
+                                    reference.parameterTypes.isEmpty() &&
+                                    reference.returnType == "J"
+                        }
+            }
+
+            if (videoLengthMethodCandidates.size != 1) {
+                throw PatchException(
+                    "Expected exactly one seekbar method calling Larcm;->hb()J; " +
+                            "found ${videoLengthMethodCandidates.size}.",
+                )
+            }
+
+            val videoLengthMethod = videoLengthMethodCandidates.single()
+            val videoLengthImplementation = videoLengthMethod.implementation
+                ?: throw PatchException("Seekbar timeline method has no implementation.")
+
+            val videoLengthInstructions = videoLengthImplementation.instructions.toList()
+            val videoLengthInvokeIndices = videoLengthInstructions.mapIndexedNotNull { index, instruction ->
+                val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                if (
+                    instruction.opcode == Opcode.INVOKE_VIRTUAL &&
+                    reference != null &&
+                    reference.definingClass == "Larcm;" &&
+                    reference.name == "hb" &&
+                    reference.parameterTypes.isEmpty() &&
+                    reference.returnType == "J"
+                ) {
+                    index
+                } else {
+                    null
+                }
+            }
+
+            if (videoLengthInvokeIndices.size != 1) {
+                throw PatchException(
+                    "Expected exactly one Larcm;->hb()J call in the seekbar timeline method; " +
+                            "found ${videoLengthInvokeIndices.size}.",
+                )
+            }
+
+            val moveResultIndex = videoLengthInvokeIndices.single() + 1
+            val moveResultInstruction = videoLengthInstructions.getOrNull(moveResultIndex)
+            if (moveResultInstruction?.opcode != Opcode.MOVE_RESULT_WIDE ||
+                moveResultInstruction !is OneRegisterInstruction
+            ) {
+                throw PatchException(
+                    "Larcm;->hb()J in the seekbar timeline method is not immediately followed by move-result-wide.",
+                )
+            }
+
+            val videoLengthRegister = moveResultInstruction.registerA
+            val dummyRegisterForLong = videoLengthRegister + 1
+            if (dummyRegisterForLong >= videoLengthImplementation.registerCount) {
+                throw PatchException(
+                    "Seekbar timeline wide result register pair is outside the method register frame.",
+                )
+            }
+
+            // Insert after move-result-wide, preserving the following Rect.width()/move-result pair.
+            videoLengthMethod.addInstruction(
+                moveResultIndex + 1,
+                "invoke-static/range {v$videoLengthRegister .. v$dummyRegisterForLong}, " +
+                        "$EXTENSION_CLASS_DESCRIPTOR->setVideoLength(J)V",
+            )
+        }
+'@
+    $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $legacySeekbarLengthBlock $youtube2139525SeekbarLengthBlock 'Use the 21.39.525 Larcm video-length resolver'
+    if ($videoInformationPatchText.Contains('val videoLengthMethodMatch = immutableClassDef.videoLengthMethodMatch') -or
+        -not $videoInformationPatchText.Contains('val videoLengthMethodCandidates = classDef.methods.filter') -or
+        -not $videoInformationPatchText.Contains('Larcm;->hb()J')) {
+        throw 'YouTube 21.39.525 VideoInformation seekbar length resolver was not applied exactly.'
+    }
+    Write-Log 'VIDEO_INFORMATION_21_39_525_SEEKBAR_LENGTH_RESOLVER=APPLIED'
+
     if (-not $videoInformationPatchText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
         $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata resolver'
     }
