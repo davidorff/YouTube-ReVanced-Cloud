@@ -199,6 +199,8 @@ try {
         'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java',
         'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java',
         'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/YouTubeActivityHook.java',
+        'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/PlayerControlsPatch.java',
+        'patches/src/main/resources/addresources/values-ko-rKR/strings.xml',
         'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',
