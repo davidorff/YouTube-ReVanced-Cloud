@@ -1020,7 +1020,8 @@ $playerControlsPath = Join-Path $PortRoot $relativePlayerControls
 $playerControlsText = [IO.File]::ReadAllText($playerControlsPath)
 if (-not $playerControlsText.Contains('hideSeekbarChapterLabel(View view)')) {
     $playerControlsText = Replace-ExactlyOnce $playerControlsText 'import app.revanced.extension.shared.Logger;' ('import app.revanced.extension.shared.Logger;' + [Environment]::NewLine + 'import app.revanced.extension.shared.ResourceType;' + [Environment]::NewLine + 'import app.revanced.extension.shared.Utils;' + [Environment]::NewLine + 'import app.revanced.extension.youtube.settings.Settings;') 'Import chapter label settings and resource helpers'
-    $playerControlsText = Replace-ExactlyOnce $playerControlsText 'public class PlayerControlsPatch {' @'
+    $playerControlsClassAnchor = 'public class PlayerControlsPatch {'
+    $playerControlsClassReplacement = @'
 public class PlayerControlsPatch {
 
     private static final int timeBarChapterViewId =
@@ -1031,7 +1032,8 @@ public class PlayerControlsPatch {
         return Settings.HIDE_SEEKBAR_CHAPTER_LABEL.get()
                 && view.getId() == timeBarChapterViewId;
     }
-'@ 'Add chapter label view filter'
+'@
+    $playerControlsText = Replace-ExactlyOnce $playerControlsText $playerControlsClassAnchor $playerControlsClassReplacement 'Add chapter label view filter'
 }
 Write-Utf8NoBom $playerControlsPath $playerControlsText
 if (-not $playerControlsText.Contains('hideSeekbarChapterLabel(View view)') -or -not $playerControlsText.Contains('time_bar_chapter_title')) {
@@ -1078,7 +1080,7 @@ if (-not $tapPatchText.Contains('PLAYER_CONTROLS_EXTENSION_CLASS_DESCRIPTOR')) {
     $tapPatchText = Replace-ExactlyOnce $tapPatchText 'import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction' ('import com.android.tools.smali.dexlib2.Opcode' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.ClassDef' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction') 'Import chapter label invoke opcode'
     $tapPatchText = Replace-ExactlyOnce $tapPatchText 'private const val EXTENSION_CLASS_DESCRIPTOR = "Lapp/revanced/extension/youtube/patches/TapToSeekPatch;"' ('private const val EXTENSION_CLASS_DESCRIPTOR = "Lapp/revanced/extension/youtube/patches/TapToSeekPatch;"' + [Environment]::NewLine + 'private const val PLAYER_CONTROLS_EXTENSION_CLASS_DESCRIPTOR = "Lapp/revanced/extension/youtube/patches/PlayerControlsPatch;"') 'Add chapter label extension descriptor'
     $tapPatchText = Replace-ExactlyOnce $tapPatchText '            SwitchPreference("revanced_tap_to_seek"),' ('            SwitchPreference("revanced_tap_to_seek"),' + [Environment]::NewLine + '            SwitchPreference("revanced_hide_seekbar_chapter_label"),') 'Expose chapter label switch in Seekbar settings'
-    $tapPatchText = Replace-ExactlyOnce $tapPatchText '        // Find the required methods to tap the seekbar.' @'
+    $chapterHookInsert = @'
         // Hide the chapter title TextView only; retain chapter markers and tap-to-seek.
         val playerButtonsResourceMatch = playerButtonsResourcesMethodMatch
         val playerButtonsVisibilityMatch =
@@ -1104,7 +1106,8 @@ if (-not $tapPatchText.Contains('PLAYER_CONTROLS_EXTENSION_CLASS_DESCRIPTOR')) {
         }
 
         // Find the required methods to tap the seekbar.
-'@ 'Inject hide chapter label view filter'
+'@
+    $tapPatchText = Replace-ExactlyOnce $tapPatchText '        // Find the required methods to tap the seekbar.' $chapterHookInsert 'Inject hide chapter label view filter'
 }
 Write-Utf8NoBom $tapPatchPath $tapPatchText
 if (-not $tapPatchText.Contains('SwitchPreference("revanced_hide_seekbar_chapter_label")') -or -not $tapPatchText.Contains('hideSeekbarChapterLabel(Landroid/view/View;)Z')) {
