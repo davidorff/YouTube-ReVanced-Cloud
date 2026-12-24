@@ -30,7 +30,10 @@ service marks, or logos.
 
 ---
 
-v9984 contains a limited, independently adapted port of Miniplayer and Seekbar
-fingerprint behavior informed by the Morphe project. This build is not an
-official Morphe build, is not endorsed by Morphe, and uses the separate
+v9988 contains a target-specific adaptation of the Minimal 1 miniplayer behavior
+from the YouTube-ReVanced-Extended-540 dev patch source snapshot:
+https://github.com/lavinhoque33/revanced-patches/tree/119794584e9de30daa47a0f3e38cdc995bcddc0d
+The implementation is adapted for YouTube 21.39.525 and retains the relevant
+Morphe-derived source notices above. This build is not an official Morphe or
+Extended 540 build, is not endorsed by either project, and uses the separate
 YouTube ReVanced package identity and signing key.
