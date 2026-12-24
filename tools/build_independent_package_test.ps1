@@ -246,6 +246,36 @@ $playerPatchNames = [System.Collections.Generic.List[string]]::new()
 $playerProbeRoot = Join-Path $WorkRoot "player-patch-probes-$stamp"
 New-Item -ItemType Directory -Force -Path $playerProbeRoot | Out-Null
 
+# Capture the exact 21.39.525 method candidates when a required player patch
+# fails inside VideoInformation. This inspects the already pinned stock APK;
+# it does not modify or re-sign the APK.
+$apktool = Join-Path $DownloadsRoot 'apktool_2.11.1.jar'
+if (-not (Test-Path -LiteralPath $apktool -PathType Leaf)) {
+    throw "Pinned Apktool JAR is missing for target DEX inspection: $apktool"
+}
+$decodedVideoTime = Join-Path $WorkRoot "stock-video-time-dex-$stamp"
+$videoTimeReport = Join-Path $LogRoot "VIDEO-TIME-DEX-INSPECTION-$stamp.txt"
+Add-Report "VIDEO_TIME_DEX_INPUT=$stock"
+Add-Report "VIDEO_TIME_DEX_TOOL=$apktool"
+$decodeOutput = @(& $javaPath -jar $apktool d -f -r -o $decodedVideoTime $stock 2>&1)
+$decodeExit = $LASTEXITCODE
+foreach ($line in $decodeOutput) { Add-Report ([string]$line) }
+if ($decodeExit -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $decodedVideoTime 'smali') -PathType Container)) {
+    throw "Pinned stock APK DEX decode failed for the VideoInformation time-fingerprint audit: exit=$decodeExit."
+}
+$videoTimeInspector = Join-Path $PSScriptRoot 'inspect_video_time_dex.py'
+if (-not (Test-Path -LiteralPath $videoTimeInspector -PathType Leaf)) {
+    throw "Video-time DEX inspector is missing: $videoTimeInspector"
+}
+$python = Get-Command python.exe -ErrorAction Stop
+$inspectionOutput = @(& $python.Source $videoTimeInspector $decodedVideoTime $videoTimeReport 2>&1)
+$inspectionExit = $LASTEXITCODE
+foreach ($line in $inspectionOutput) { Add-Report ([string]$line) }
+if ($inspectionExit -ne 0 -or -not (Test-Path -LiteralPath $videoTimeReport -PathType Leaf)) {
+    throw "Pinned stock VideoInformation time-fingerprint inspection failed: exit=$inspectionExit."
+}
+Add-Report "VIDEO_TIME_DEX_INSPECTION_RESULT=PASS REPORT=$videoTimeReport"
+
 # Requested Player patches are accepted only after the pinned stock APK
 # independently confirms each patcher's success.
 Add-Report "PLAYER_PATCH_PROBE_COUNT=$($playerPatchCandidates.Count)"
