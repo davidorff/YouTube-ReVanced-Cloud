@@ -2,8 +2,10 @@ package app.revanced.patches.youtube.video.information
 
 import app.revanced.patcher.*
 import app.revanced.patcher.extensions.instructions
+import app.revanced.patcher.extensions.stringReference
 import app.revanced.patcher.patch.BytecodePatchContext
 import app.revanced.patches.youtube.shared.videoQualityChangedMethodMatch
+import app.revanced.util.indexOfFirstInstruction
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
@@ -42,11 +44,18 @@ internal fun ClassDef.getOnPlaybackSpeedItemClickMethod() = firstMethodDeclarati
 }
 
 internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodMatch by
-composingFirstMethod("Media progress reported outside media playback: %s") {
+composingFirstMethod("Media progress reported outside media playback: ") {
     opcodes(
         Opcode.INVOKE_DIRECT_RANGE,
         Opcode.IGET_OBJECT,
     )
+    // YouTube 21.39 formats the diagnostic string with a placeholder. Match
+    // the stable prefix within the same method instead of the old full text.
+    custom {
+        indexOfFirstInstruction {
+            stringReference?.string?.startsWith("Media progress reported outside media playback: ") == true
+        } >= 0
+    }
 }
 
 internal val BytecodePatchContext.playVideoCheckVideoStreamingDataResponseMethod by gettingFirstImmutableMethodDeclaratively {
