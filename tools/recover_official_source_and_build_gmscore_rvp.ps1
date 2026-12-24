@@ -592,20 +592,36 @@ Add-Report 'MINIPLAYER_DISABLED_FEATURE_FLAG_PATCH_ALL=REQUIRED'
 Add-Report 'MINIPLAYER_LEGACY_SUBOPTIONS=HIDDEN_ON_20_37_PLUS'
 Add-Report 'MINIPLAYER_PREFERENCE_GATE=V9984_ONLY_TYPE_PREFERENCE'
 
-# Minimal 1 already selects YouTube's native Modern 4 controls.
-# Do not inject the retired legacy floaty_bar_controls reconstruction: it creates
-# a second black bar beside the native translucent controls and captures touch
-# gestures that should remain owned by YouTube's native swipe-to-dismiss path.
+# Restore only the Minimal 1 geometry/bounds integration.
+# The old controls_layout is used as a reference anchor for player and navigation
+# bounds, but its legacy black UI is forced GONE. The native Modern 4 overlay
+# buttons remain in YouTube's hierarchy as the only visible controls.
 $miniplayerText = [IO.File]::ReadAllText($miniplayerPath)
-if ($miniplayerText.Contains('applyMinimalMiniplayerPatch()')) {
-    throw 'Minimal 1 must not inject the legacy custom bar hooks.'
+$minimalHookTail = @'
+        // endregion
+        }
+    }
 }
-if (-not $miniplayerText.Contains('miniplayerModernFeatureMethod.insertMiniplayerFeatureFlagBooleanOverride')) {
-    throw 'Native Modern 4 feature-flag route is missing for Minimal 1.'
+'@
+$minimalHookTailReplacement = @'
+        // endregion
+        }
+
+        if (is_20_37_or_greater) {
+            applyMinimalMiniplayerPatch()
+        }
+    }
 }
-Add-Report 'MINIPLAYER_21_39_MINIMAL_1_LEGACY_BAR_HOOKS=OMITTED'
-Add-Report 'MINIPLAYER_21_39_MINIMAL_1_NATIVE_MODERN4_OVERLAY=ENABLED'
-Add-Report 'MINIPLAYER_21_39_MINIMAL_1_NATIVE_SWIPE_TO_DISMISS=PRESERVED'
+'@
+$miniplayerText = Replace-ExactlyOnce $miniplayerText $minimalHookTail $minimalHookTailReplacement 'Integrate Minimal 1 bounds-only hooks into official Miniplayer patch'
+Write-Utf8NoBom $miniplayerPath $miniplayerText
+if (-not $miniplayerText.Contains('applyMinimalMiniplayerPatch()')) {
+    throw 'Minimal 1 bounds-only hooks were not integrated.'
+}
+Add-Report 'MINIPLAYER_21_39_MINIMAL_1_BOUNDS_HOOKS=INTEGRATED'
+Add-Report 'MINIPLAYER_21_39_MINIMAL_1_LEGACY_CONTROL_VIEW=FORCED_GONE'
+Add-Report 'MINIPLAYER_21_39_MINIMAL_1_NATIVE_OVERLAY_CONTROLS=RETAINED'
+Add-Report 'MINIPLAYER_21_39_MINIMAL_1_SWIPE_DOWN=YOUTUBE_NATIVE_BOUNDS_GESTURE'
 
 # Add the narrow 21.29+ values to the official Miniplayer resource block.
 $relativeArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
