@@ -520,6 +520,39 @@ $miniplayerPreferenceNew = @'
             } else if (is_20_03_or_greater) {
 '@
 $miniplayerText = [IO.File]::ReadAllText($miniplayerPath)
+
+# Minimal 1 reads title/channel values from VideoInformation. Make that bytecode
+# patch an explicit dependency so the metadata resolver is always executed when
+# Miniplayer is selected on YouTube 21.39.525.
+$videoInformationImport = 'import app.revanced.patches.youtube.video.information.videoInformationPatch'
+if (-not $miniplayerText.Contains($videoInformationImport)) {
+    $miniplayerText = Replace-ExactlyOnce $miniplayerText 'import app.revanced.patches.youtube.misc.settings.settingsPatch' ('import app.revanced.patches.youtube.misc.settings.settingsPatch' + [Environment]::NewLine + $videoInformationImport) 'Import Minimal 1 VideoInformation dependency'
+}
+$miniplayerDependsOld = @'
+    dependsOn(
+        sharedExtensionPatch,
+        settingsPatch,
+        addResourcesPatch,
+        miniplayerResourcePatch,
+    )
+'@
+$miniplayerDependsNew = @'
+    dependsOn(
+        sharedExtensionPatch,
+        settingsPatch,
+        addResourcesPatch,
+        miniplayerResourcePatch,
+        videoInformationPatch,
+    )
+'@
+if (-not $miniplayerText.Contains('        videoInformationPatch,')) {
+    $miniplayerText = Replace-ExactlyOnce $miniplayerText $miniplayerDependsOld $miniplayerDependsNew 'Wire Minimal 1 metadata patch dependency'
+}
+if (-not $miniplayerText.Contains($videoInformationImport) -or -not $miniplayerText.Contains('        videoInformationPatch,')) {
+    throw 'Minimal 1 VideoInformation dependency integration failed.'
+}
+Add-Report 'MINIPLAYER_VIDEO_INFORMATION_DEPENDENCY=ADDED'
+
 $advancedPreferencesStart = @'
         if (is_19_25_or_greater) {
             if (!is_19_29_or_greater) {
