@@ -882,7 +882,7 @@ $tapSeekPatchNew = @'
                 method.getInstruction<FiveRegisterInstruction>(callbackIndex).registerC
             val xAxisRegister =
                 method.getInstruction<FiveRegisterInstruction>(pointConstructorIndex).registerD
-            val freeRegister = findFreeRegister(
+            val freeRegister = method.findFreeRegister(
                 insertIndex,
                 thisInstanceRegister,
                 xAxisRegister,
