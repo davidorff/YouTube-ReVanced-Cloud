@@ -785,10 +785,9 @@ public final class MinimalMiniplayerPatch {
         ViewGroup controls = controlsRef.get();
         if (controls == null) return;
 
-        // Minimal 1 uses this legacy layout only as a bounds/reference anchor.
-        // Keep the old black floaty_bar_controls UI hidden at all times; YouTube's
-        // native Modern 4 overlay is the only visible control surface.
-        controls.setVisibility(View.GONE);
+        // Restore the legacy layout as the actual Minimal 1 bar container.
+        // Its play/close buttons are wired to YouTube's native modern actions above.
+        controls.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     private static void refreshContents() {
