@@ -624,6 +624,9 @@ Add-Report 'MINIPLAYER_21_39_MINIMAL_1_BOUNDS_HOOKS=INTEGRATED'
 Add-Report 'MINIPLAYER_21_39_MINIMAL_1_LEGACY_CONTROL_VIEW=VISIBLE_WHILE_MINIMIZED'
 Add-Report 'MINIPLAYER_21_39_MINIMAL_1_NATIVE_BUTTONS=CAPTURED_AND_FORWARDED'
 Add-Report 'MINIPLAYER_21_39_MINIMAL_1_SWIPE_DOWN=LEGACY_BAR_GESTURE_CLOSE'
+$minimalRuntimeText = [IO.File]::ReadAllText((Join-Path $PortRoot $relativeMinimalExtension))
+if (-not $minimalRuntimeText.Contains('Dim.getScreenHeight() - currentBounds.top')) { throw 'Minimal 1 swipe-down must move the bar fully below the display.' }
+Add-Report 'MINIPLAYER_SWIPE_DOWN_EXIT=FULL_SCREEN_HEIGHT_BELOW_NAVIGATION_BAR'
 
 # Add the narrow 21.29+ values to the official Miniplayer resource block.
 $relativeArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
