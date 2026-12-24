@@ -455,9 +455,20 @@ import app.revanced.patches.youtube.video.videoid.hookPlayerResponseVideoId
 '@
     $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $legacyVideoIdHookCalls $playerResponseOnlyHookCalls 'Use the 21.39.525 player-response Video ID path'
 
-    if ($videoInformationPatchText -match '(?m)^import app\.revanced\.patches\.youtube\.video\.videoid\.(hookBackgroundPlayVideoId|hookVideoId|videoIdPatch)
+    if ($videoInformationPatchText.Contains('import app.revanced.patches.youtube.video.videoid.hookBackgroundPlayVideoId') -or
+        $videoInformationPatchText.Contains('import app.revanced.patches.youtube.video.videoid.hookVideoId') -or
+        $videoInformationPatchText.Contains('import app.revanced.patches.youtube.video.videoid.videoIdPatch') -or
+        $videoInformationPatchText.Contains('videoIdPatch,') -or
+        $videoInformationPatchText.Contains('hookBackgroundPlayVideoId(') -or
+        $videoInformationPatchText.Contains('hookVideoId(') -or
+        -not $videoInformationPatchText.Contains('hookPlayerResponseVideoId(')) {
+        throw 'YouTube 21.39.525 VideoInformation dependency did not retain only the player-response path.'
+    }
+
+    if (-not $videoInformationPatchText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
         $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata resolver'
     }
+
     $metadataHookMarker = 'MINIMAL_1_VIDEO_METADATA_HOOK=APPLIED'
     if (-not $videoInformationPatchText.Contains($metadataHookMarker)) {
         $metadataHook = @'
