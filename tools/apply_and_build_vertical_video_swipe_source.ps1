@@ -457,7 +457,7 @@ try {
                 method.parameterTypes.map { it.toString() } == listOf("Ljava/lang/Object;") &&
                 method.implementation?.instructions?.withIndex()?.any { (index, instruction) ->
                     val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
-                    reference?.definingClass == playerResponseType &&
+                    reference != null && reference.definingClass == playerResponseType &&
                         reference.returnType == "Ljava/lang/String;" &&
                         method.implementation!!.instructions.drop(index + 1).take(20).any { next ->
                             ((next as? ReferenceInstruction)?.reference as? StringReference)?.string == channelIdMarker
@@ -475,7 +475,7 @@ try {
             }
             markerIndex >= 0 && instructions.drop(markerIndex + 1).take(30).any { instruction ->
                 val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
-                reference?.definingClass == playerResponseType &&
+                reference != null && reference.definingClass == playerResponseType &&
                     reference.returnType == "Ljava/lang/String;"
             }
         }
@@ -490,7 +490,7 @@ try {
                 method.parameterTypes.map { it.toString() } == listOf(playerResponseType) &&
                 instructions.withIndex().any { (index, instruction) ->
                     val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
-                    reference?.definingClass == playerResponseType &&
+                    reference != null && reference.definingClass == playerResponseType &&
                         reference.returnType == "Ljava/lang/String;" &&
                         instructions.getOrNull(index + 1)?.opcode == Opcode.MOVE_RESULT_OBJECT &&
                         instructions.getOrNull(index + 2)?.opcode == Opcode.IF_NEZ &&
