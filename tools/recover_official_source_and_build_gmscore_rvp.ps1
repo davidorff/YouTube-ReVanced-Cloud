@@ -619,9 +619,9 @@ if (-not $miniplayerText.Contains('applyMinimalMiniplayerPatch()')) {
     throw 'Minimal 1 bounds-only hooks were not integrated.'
 }
 Add-Report 'MINIPLAYER_21_39_MINIMAL_1_BOUNDS_HOOKS=INTEGRATED'
-Add-Report 'MINIPLAYER_21_39_MINIMAL_1_LEGACY_CONTROL_VIEW=FORCED_GONE'
-Add-Report 'MINIPLAYER_21_39_MINIMAL_1_NATIVE_OVERLAY_CONTROLS=RETAINED'
-Add-Report 'MINIPLAYER_21_39_MINIMAL_1_SWIPE_DOWN=YOUTUBE_NATIVE_BOUNDS_GESTURE'
+Add-Report 'MINIPLAYER_21_39_MINIMAL_1_LEGACY_CONTROL_VIEW=VISIBLE_WHILE_MINIMIZED'
+Add-Report 'MINIPLAYER_21_39_MINIMAL_1_NATIVE_BUTTONS=CAPTURED_AND_FORWARDED'
+Add-Report 'MINIPLAYER_21_39_MINIMAL_1_SWIPE_DOWN=LEGACY_BAR_GESTURE_CLOSE'
 
 # Add the narrow 21.29+ values to the official Miniplayer resource block.
 $relativeArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
@@ -715,6 +715,46 @@ if (-not $miniplayerExtensionText.Contains('MINIMAL_BAR(null, 4)') -or
 }
 Add-Report "MINIPLAYER_EXTENSION_RUNTIME_SOURCE=$relativeMiniplayerExtension"
 Add-Report 'MINIPLAYER_RUNTIME_TYPE=MINIMAL_BAR_OVER_MODERN_4'
+
+$oldExpandCloseHook = @'
+    public static void hideMiniplayerExpandClose(View view) {
+        Utils.hideViewByRemovingFromParentUnderCondition(HIDE_OVERLAY_BUTTONS_ENABLED, view);
+    }
+'@
+$newExpandCloseHook = @'
+    public static void hideMiniplayerExpandClose(View view) {
+        MinimalMiniplayerPatch.setModernOverlayButton(view);
+        Utils.hideViewByRemovingFromParentUnderCondition(HIDE_OVERLAY_BUTTONS_ENABLED, view);
+    }
+'@
+if (-not $miniplayerExtensionText.Contains('MinimalMiniplayerPatch.setModernOverlayButton(view);')) {
+    $miniplayerExtensionText = Replace-ExactlyOnce $miniplayerExtensionText $oldExpandCloseHook $newExpandCloseHook 'Capture native miniplayer expand/close button'
+}
+$oldActionHook = @'
+    public static void hideMiniplayerActionButton(View view) {
+        if (CURRENT_TYPE == MODERN_4) {
+            Utils.hideViewByRemovingFromParentUnderCondition(HIDE_OVERLAY_BUTTONS_ENABLED, view);
+        }
+    }
+'@
+$newActionHook = @'
+    public static void hideMiniplayerActionButton(View view) {
+        MinimalMiniplayerPatch.setModernOverlayButton(view);
+        if (CURRENT_TYPE == MODERN_4) {
+            Utils.hideViewByRemovingFromParentUnderCondition(HIDE_OVERLAY_BUTTONS_ENABLED, view);
+        }
+    }
+'@
+if (-not $miniplayerExtensionText.Contains('public static void hideMiniplayerActionButton(View view) {' + [Environment]::NewLine + '        MinimalMiniplayerPatch.setModernOverlayButton(view);')) {
+    $miniplayerExtensionText = Replace-ExactlyOnce $miniplayerExtensionText $oldActionHook $newActionHook 'Capture native miniplayer play/pause button'
+}
+Write-Utf8NoBom $miniplayerExtensionPath $miniplayerExtensionText
+if (([regex]::Matches($miniplayerExtensionText,'MinimalMiniplayerPatch\.setModernOverlayButton\(view\);')).Count -ne 2) {
+    throw 'Minimal 1 did not wire both native Modern 4 action and expand/close views.'
+}
+Add-Report 'MINIPLAYER_MODERN_ACTION_BUTTON_CAPTURE=VERIFIED'
+Add-Report 'MINIPLAYER_MODERN_CLOSE_BUTTON_CAPTURE=VERIFIED'
+Add-Report 'MINIPLAYER_LEGACY_BAR_BUTTONS_FORWARD_TO_NATIVE_ACTIONS=ENABLED'
 
 # The dedicated Tap to seek patch uses two onTouchEvent fingerprints.
 # The pinned strict opcode chain is brittle; port Morphe's tolerant matcher,
@@ -954,6 +994,178 @@ if (-not $tapToSeekPatchText.Contains('Integer.MAX_VALUE anchor was not found') 
 Add-Report "TAP_TO_SEEK_PATCH_SOURCE=$relativeTapToSeekPatch"
 Add-Report 'TAP_TO_SEEK_PATCH_REGISTER_SOURCE=POINT_CONSTRUCTOR_AND_FINAL_OPTIONAL_CALLBACK'
 Add-Report 'TAP_TO_SEEK_SEEK_HELPERS=Larcm_S_I_V;Larcm_T_I_V'
+Add-Report 'MORPHE_REFERENCE_TARGET=21.39.522_EXPERIMENTAL'
+
+# Hide only the chapter title label rendered above the seekbar. Do not remove
+# timeline markers or chapter seek segments.
+$relativeChapterSettings = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'
+$chapterSettingsPath = Join-Path $PortRoot $relativeChapterSettings
+$chapterSettingsText = [IO.File]::ReadAllText($chapterSettingsPath)
+$tapSettingAnchor = '    public static final BooleanSetting TAP_TO_SEEK = new BooleanSetting("revanced_tap_to_seek", FALSE);'
+$tapSettingWithChapter = $tapSettingAnchor + [Environment]::NewLine +
+    '    public static final BooleanSetting HIDE_SEEKBAR_CHAPTER_LABEL = new BooleanSetting("revanced_hide_seekbar_chapter_label", FALSE, true);'
+if (-not $chapterSettingsText.Contains('HIDE_SEEKBAR_CHAPTER_LABEL')) {
+    $chapterSettingsText = Replace-ExactlyOnce $chapterSettingsText $tapSettingAnchor $tapSettingWithChapter 'Add hide seekbar chapter label setting'
+}
+Write-Utf8NoBom $chapterSettingsPath $chapterSettingsText
+if (-not $chapterSettingsText.Contains('revanced_hide_seekbar_chapter_label')) {
+    throw 'Hide seekbar chapter label setting key was not added.'
+}
+Add-Report "HIDE_SEEKBAR_CHAPTER_LABEL_SETTINGS_SOURCE=$relativeChapterSettings"
+
+$relativePlayerControls = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/PlayerControlsPatch.java'
+$playerControlsPath = Join-Path $PortRoot $relativePlayerControls
+$playerControlsText = [IO.File]::ReadAllText($playerControlsPath)
+if (-not $playerControlsText.Contains('hideSeekbarChapterLabel(View view)')) {
+    $playerControlsText = Replace-ExactlyOnce $playerControlsText 'import app.revanced.extension.shared.Logger;' ('import app.revanced.extension.shared.Logger;' + [Environment]::NewLine + 'import app.revanced.extension.shared.ResourceType;' + [Environment]::NewLine + 'import app.revanced.extension.shared.Utils;' + [Environment]::NewLine + 'import app.revanced.extension.youtube.settings.Settings;') 'Import chapter label settings and resource helpers'
+    $playerControlsText = Replace-ExactlyOnce $playerControlsText 'public class PlayerControlsPatch {' @'
+public class PlayerControlsPatch {
+
+    private static final int timeBarChapterViewId =
+            Utils.getResourceIdentifier(ResourceType.ID, "time_bar_chapter_title");
+
+    /** Injection point: hide only the title label, leaving seekbar chapter markers intact. */
+    public static boolean hideSeekbarChapterLabel(View view) {
+        return Settings.HIDE_SEEKBAR_CHAPTER_LABEL.get()
+                && view.getId() == timeBarChapterViewId;
+    }
+'@ 'Add chapter label view filter'
+}
+Write-Utf8NoBom $playerControlsPath $playerControlsText
+if (-not $playerControlsText.Contains('hideSeekbarChapterLabel(View view)') -or -not $playerControlsText.Contains('time_bar_chapter_title')) {
+    throw 'Hide seekbar chapter label runtime helper was not added.'
+}
+Add-Report "HIDE_SEEKBAR_CHAPTER_LABEL_EXTENSION_SOURCE=$relativePlayerControls"
+
+$relativeTapFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/Fingerprints.kt'
+$tapFingerprintsPath = Join-Path $PortRoot $relativeTapFingerprints
+$tapFingerprintsText = [IO.File]::ReadAllText($tapFingerprintsPath)
+$chapterFingerprints = @'
+
+/** The player-button resource mapper and chapter-title view visibility method. */
+internal val BytecodePatchContext.playerButtonsResourcesMethodMatch by composingFirstMethod {
+    returnType("I")
+    parameterTypes("Landroid/content/res/Resources;")
+    literal { 17694721 }
+}
+
+internal val ClassDef.playerButtonsVisibilityMethodMatch by
+    ClassDefComposing.composingFirstMethod {
+        returnType("V")
+        parameterTypes("Z", "Z")
+        opcodes(
+            Opcode.IGET_OBJECT,
+            Opcode.IGET_OBJECT,
+            Opcode.INVOKE_INTERFACE,
+        )
+    }
+'@
+if (-not $tapFingerprintsText.Contains('playerButtonsResourcesMethodMatch')) {
+    $tapFingerprintsText = $tapFingerprintsText.TrimEnd() + [Environment]::NewLine + $chapterFingerprints + [Environment]::NewLine
+}
+Write-Utf8NoBom $tapFingerprintsPath $tapFingerprintsText
+if (-not $tapFingerprintsText.Contains('playerButtonsVisibilityMethodMatch')) {
+    throw 'Chapter label view visibility fingerprint was not added.'
+}
+Add-Report "HIDE_SEEKBAR_CHAPTER_LABEL_FINGERPRINTS=$relativeTapFingerprints"
+
+$relativeTapPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt'
+$tapPatchPath = Join-Path $PortRoot $relativeTapPatch
+$tapPatchText = [IO.File]::ReadAllText($tapPatchPath)
+if (-not $tapPatchText.Contains('PLAYER_CONTROLS_EXTENSION_CLASS_DESCRIPTOR')) {
+    $tapPatchText = Replace-ExactlyOnce $tapPatchText 'import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction' ('import com.android.tools.smali.dexlib2.Opcode' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction') 'Import chapter label invoke opcode'
+    $tapPatchText = Replace-ExactlyOnce $tapPatchText 'private const val EXTENSION_CLASS_DESCRIPTOR = "Lapp/revanced/extension/youtube/patches/TapToSeekPatch;"' ('private const val EXTENSION_CLASS_DESCRIPTOR = "Lapp/revanced/extension/youtube/patches/TapToSeekPatch;"' + [Environment]::NewLine + 'private const val PLAYER_CONTROLS_EXTENSION_CLASS_DESCRIPTOR = "Lapp/revanced/extension/youtube/patches/PlayerControlsPatch;"') 'Add chapter label extension descriptor'
+    $tapPatchText = Replace-ExactlyOnce $tapPatchText '            SwitchPreference("revanced_tap_to_seek"),' ('            SwitchPreference("revanced_tap_to_seek"),' + [Environment]::NewLine + '            SwitchPreference("revanced_hide_seekbar_chapter_label"),') 'Expose chapter label switch in Seekbar settings'
+    $tapPatchText = Replace-ExactlyOnce $tapPatchText '        // Find the required methods to tap the seekbar.' @'
+        // Hide the chapter title TextView only; retain chapter markers and tap-to-seek.
+        val playerButtonsResourceMatch = playerButtonsResourcesMethodMatch
+        val playerButtonsVisibilityMatch =
+            ClassDef::playerButtonsVisibilityMethodMatch.get(playerButtonsResourceMatch.classDef)
+        playerButtonsVisibilityMatch.method.let { method ->
+            val instructions = method.implementation!!.instructions.toList()
+            val invokeIndex = instructions.indexOfFirst { it.opcode == Opcode.INVOKE_INTERFACE }
+            check(invokeIndex >= 0) {
+                "Hide chapter label: player-button visibility invoke-interface was not found."
+            }
+            val viewRegister = method.getInstruction<FiveRegisterInstruction>(invokeIndex).registerD
+            val freeRegister = method.findFreeRegister(invokeIndex)
+            method.addInstructionsWithLabels(
+                invokeIndex,
+                """
+                    invoke-static { v$viewRegister }, $PLAYER_CONTROLS_EXTENSION_CLASS_DESCRIPTOR->hideSeekbarChapterLabel(Landroid/view/View;)Z
+                    move-result v$freeRegister
+                    if-eqz v$freeRegister, :ignore
+                    return-void
+                """,
+                ExternalLabel("ignore", method.getInstruction(invokeIndex)),
+            )
+        }
+
+        // Find the required methods to tap the seekbar.
+'@ 'Inject hide chapter label view filter'
+}
+Write-Utf8NoBom $tapPatchPath $tapPatchText
+if (-not $tapPatchText.Contains('SwitchPreference("revanced_hide_seekbar_chapter_label")') -or -not $tapPatchText.Contains('hideSeekbarChapterLabel(Landroid/view/View;)Z')) {
+    throw 'Chapter label option UI or DEX hook was not added.'
+}
+Add-Report "HIDE_SEEKBAR_CHAPTER_LABEL_PATCH_SOURCE=$relativeTapPatch"
+Add-Report 'HIDE_SEEKBAR_CHAPTER_LABEL_HOOK=APPLIED'
+Add-Report 'HIDE_SEEKBAR_CHAPTER_DATA=UNCHANGED'
+
+$relativeAddResources = 'patches/src/main/resources/addresources/values/strings.xml'
+$addResourcesPath = Join-Path $PortRoot $relativeAddResources
+$addResourcesText = [IO.File]::ReadAllText($addResourcesPath)
+$tapResourceBlock = @'
+        <patch id="interaction.seekbar.enableTapToSeekPatch">
+            <string name="revanced_tap_to_seek_title">Enable tap to seek</string>
+            <string name="revanced_tap_to_seek_summary_on">Tap to seek is enabled</string>
+            <string name="revanced_tap_to_seek_summary_off">Tap to seek is disabled</string>
+        </patch>
+'@
+$tapResourceBlockWithChapter = @'
+        <patch id="interaction.seekbar.enableTapToSeekPatch">
+            <string name="revanced_tap_to_seek_title">Enable tap to seek</string>
+            <string name="revanced_tap_to_seek_summary_on">Tap to seek is enabled</string>
+            <string name="revanced_tap_to_seek_summary_off">Tap to seek is disabled</string>
+            <string name="revanced_hide_seekbar_chapter_label_title">Hide seekbar chapter labels</string>
+            <string name="revanced_hide_seekbar_chapter_label_summary_on">Seekbar chapter labels are hidden</string>
+            <string name="revanced_hide_seekbar_chapter_label_summary_off">Seekbar chapter labels are shown</string>
+        </patch>
+'@
+if (-not $addResourcesText.Contains('revanced_hide_seekbar_chapter_label_title')) {
+    $addResourcesText = Replace-ExactlyOnce $addResourcesText $tapResourceBlock $tapResourceBlockWithChapter 'Add English chapter label strings'
+}
+Write-Utf8NoBom $addResourcesPath $addResourcesText
+
+$relativeKoreanResources = 'patches/src/main/resources/addresources/values-ko-rKR/strings.xml'
+$koreanResourcesPath = Join-Path $PortRoot $relativeKoreanResources
+$koreanResourcesText = [IO.File]::ReadAllText($koreanResourcesPath)
+$tapKoreanBlock = @'
+        <patch id="interaction.seekbar.enableTapToSeekPatch">
+            <string name="revanced_tap_to_seek_title">재생바 터치 조작 활성화하기</string>
+            <string name="revanced_tap_to_seek_summary_on">재생바 터치 조작을 활성화합니다</string>
+            <string name="revanced_tap_to_seek_summary_off">재생바 터치 조작을 비활성화합니다</string>
+        </patch>
+'@
+$tapKoreanBlockWithChapter = @'
+        <patch id="interaction.seekbar.enableTapToSeekPatch">
+            <string name="revanced_tap_to_seek_title">재생바 터치 조작 활성화하기</string>
+            <string name="revanced_tap_to_seek_summary_on">재생바 터치 조작을 활성화합니다</string>
+            <string name="revanced_tap_to_seek_summary_off">재생바 터치 조작을 비활성화합니다</string>
+            <string name="revanced_hide_seekbar_chapter_label_title">재생바 챕터 라벨 숨기기</string>
+            <string name="revanced_hide_seekbar_chapter_label_summary_on">재생바에서 챕터 라벨이 숨겨집니다</string>
+            <string name="revanced_hide_seekbar_chapter_label_summary_off">재생바에서 챕터 라벨이 표시됩니다</string>
+        </patch>
+'@
+if (-not $koreanResourcesText.Contains('revanced_hide_seekbar_chapter_label_title')) {
+    $koreanResourcesText = Replace-ExactlyOnce $koreanResourcesText $tapKoreanBlock $tapKoreanBlockWithChapter 'Add Korean chapter label strings'
+}
+Write-Utf8NoBom $koreanResourcesPath $koreanResourcesText
+if (-not $addResourcesText.Contains('revanced_hide_seekbar_chapter_label_title') -or -not $koreanResourcesText.Contains('재생바 챕터 라벨 숨기기')) {
+    throw 'Hide seekbar chapter label setting resources were not added.'
+}
+Add-Report "HIDE_SEEKBAR_CHAPTER_LABEL_RESOURCES=$relativeAddResources;$relativeKoreanResources"
+Add-Report 'HIDE_SEEKBAR_CHAPTER_LABEL_RESOURCE_TRANSLATION=KO_VERIFIED'
 Add-Report 'MORPHE_PORT_REFERENCE=af1a457e6c62888c1d5de81a54ceefe8edff9abc'
 Add-Report 'MORPHE_REFERENCE_TARGET=21.39.522_EXPERIMENTAL'
 
