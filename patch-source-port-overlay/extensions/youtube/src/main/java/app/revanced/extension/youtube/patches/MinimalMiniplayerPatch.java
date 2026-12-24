@@ -218,6 +218,21 @@ public final class MinimalMiniplayerPatch {
 
             setBarGestures(controlsLayout);
 
+            View playerSurface = findInWindow("watch_player");
+            watchPlayerRef = new WeakReference<>(playerSurface);
+            if (playerSurface != null) {
+                installPlayerSurfaceGestures(playerSurface);
+                Logger.printDebug(() -> "Minimal 1 player surface gesture target attached: "
+                        + playerSurface.getClass().getName());
+            } else {
+                Logger.printDebug(() -> "Minimal 1 player surface gesture target was not found during controls attach");
+            }
+
+            View barContainer = controlsLayout.getParent() instanceof View ? (View) controlsLayout.getParent() : null;
+            if (barContainer != null) {
+                setBarGestures(barContainer);
+            }
+
             installListeners();
             updateBar();
 
@@ -561,51 +576,132 @@ public final class MinimalMiniplayerPatch {
      * the bar answers for itself: a tap or a drag up expands, a drag down closes.
      */
     @SuppressLint("ClickableViewAccessibility")
-    private static void setBarGestures(ViewGroup controlsLayout) {
+    private static void setBarGestures(View target) {
         final int slop = Dim.dp20;
 
-        controlsLayout.setClickable(true);
-        controlsLayout.setContentDescription(ACCESSIBILITY_MINIPLAYER_VIEW_STRING);
-        controlsLayout.setOnClickListener(v -> expandPlayer());
+        target.setClickable(true);
+        target.setContentDescription(ACCESSIBILITY_MINIPLAYER_VIEW_STRING);
+        target.setOnClickListener(v -> expandPlayer());
 
-        controlsLayout.setOnTouchListener(new View.OnTouchListener() {
+        target.setOnTouchListener(new View.OnTouchListener() {
             float downX;
             float downY;
+            boolean tracking;
+            boolean closeTriggered;
 
             @Override
             public boolean onTouch(View view, MotionEvent event) {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
+                        if (!ENABLED || (!inBarMode()
+                                && PlayerType.getCurrent() != PlayerType.WATCH_WHILE_MINIMIZED)) {
+                            tracking = false;
+                            return false;
+                        }
                         downX = event.getRawX();
                         downY = event.getRawY();
+                        tracking = true;
+                        closeTriggered = false;
                         keepTouchFromParent(view);
+                        Logger.printDebug(() -> "Minimal 1 touch down target=" + view.getClass().getSimpleName());
+                        return true;
+
+                    case MotionEvent.ACTION_MOVE:
+                        if (!tracking) return false;
+                        final float movedDown = event.getRawY() - downY;
+                        final float movedAcross = Math.abs(event.getRawX() - downX);
+                        if (!closeTriggered && movedDown > slop && movedDown > movedAcross * 1.10f) {
+                            closeTriggered = true;
+                            Logger.printDebug(() -> "Minimal 1 downward swipe recognized on "
+                                    + view.getClass().getSimpleName());
+                            closeBar();
+                        }
                         return true;
 
                     case MotionEvent.ACTION_UP:
-                        final float draggedUp = downY - event.getRawY();
+                        if (!tracking) return false;
+                        tracking = false;
+                        if (closeTriggered) return true;
 
-                        if (draggedUp > slop) {
+                        final float draggedUp = downY - event.getRawY();
+                        final float draggedDown = event.getRawY() - downY;
+                        final float draggedAcross = Math.abs(event.getRawX() - downX);
+                        if (draggedUp > slop && draggedUp > draggedAcross * 1.10f) {
                             expandPlayer();
-                        } else if (-draggedUp > slop) {
+                        } else if (draggedDown > slop && draggedDown > draggedAcross * 1.10f) {
                             closeBar();
-                        } else if (Math.abs(event.getRawX() - downX) < slop) {
-                            // Goes through the click, so accessibility services see it.
+                        } else if (Math.abs(event.getRawX() - downX) < slop
+                                && Math.abs(event.getRawY() - downY) < slop) {
+                            // Goes through click semantics for accessibility services.
                             view.performClick();
                         }
                         return true;
 
+                    case MotionEvent.ACTION_CANCEL:
+                        boolean wasTracking = tracking;
+                        tracking = false;
+                        closeTriggered = false;
+                        return wasTracking;
+
                     default:
-                        // Held for the whole gesture, the watch layout reads the moves as a pan.
-                        return true;
+                        return tracking;
                 }
             }
         });
     }
 
     /**
+     * The video is a separate touch target from the legacy control row. Install the
+     * same Minimal 1 gesture handler on the player container and its non-clickable
+     * descendants so a swipe beginning on the video surface is not lost.
+     */
+    private static void installPlayerSurfaceGestures(View view) {
+        setBarGestures(view);
+        if (!(view instanceof ViewGroup group)) return;
+
+        for (int index = 0; index < group.getChildCount(); index++) {
+            View child = group.getChildAt(index);
+            if (child.isClickable() || child.isFocusable()) continue;
+            installPlayerSurfaceGestures(child);
+        }
+    }
+
+    /**
+     * Called before MainActivity dispatches a touch into its child hierarchy.
+     * Exclude the collapsed Minimal 1 video and controls surfaces from global
+     * full-screen vertical next/previous recognition.
+     */
+    public static boolean isPointInsideMinimalMiniplayer(float rawX, float rawY) {
+        if (!ENABLED || (!inBarMode()
+                && PlayerType.getCurrent() != PlayerType.WATCH_WHILE_MINIMIZED)) {
+            return false;
+        }
+
+        ViewGroup controls = controlsRef.get();
+        View player = watchPlayerRef.get();
+        if (player == null) player = findInWindow("watch_player");
+
+        return containsScreenPoint(player, rawX, rawY)
+                || containsScreenPoint(controls, rawX, rawY)
+                || containsScreenPoint(barContainerRef.get(), rawX, rawY);
+    }
+
+    private static boolean containsScreenPoint(View view, float rawX, float rawY) {
+        if (view == null || !view.isShown() || view.getWidth() <= 0 || view.getHeight() <= 0) {
+            return false;
+        }
+
+        view.getLocationOnScreen(windowLocation);
+        return rawX >= windowLocation[0] && rawX < windowLocation[0] + view.getWidth()
+                && rawY >= windowLocation[1] && rawY < windowLocation[1] + view.getHeight();
+    }
+
+    /**
      * The close button hides the miniplayer outright, so the bar sees itself out first.
      */
     private static void closeBar() {
+        Logger.printDebug(() -> "Minimal 1 closeBar invoked; barShapeApplied="
+                + barShapeApplied + ", boundsControllerAvailable=" + (boundsControllerRef.get() != null));
         if (!barShapeApplied || boundsControllerRef.get() == null) {
             dismissMiniplayerAndStopAudio();
             return;
