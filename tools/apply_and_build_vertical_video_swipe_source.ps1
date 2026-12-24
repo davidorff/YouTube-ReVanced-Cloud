@@ -483,19 +483,19 @@ try {
             ?: throw PatchException("Minimal 1 metadata resolver could not uniquely identify the channel-name getter.")
 
         val titleGetterCandidates = allMethods.filter { method ->
+            val instructions = method.implementation?.instructions ?: return@filter false
             (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
                 (method.accessFlags and AccessFlags.STATIC.value) != 0 &&
                 method.returnType == "Ljava/lang/String;" &&
                 method.parameterTypes.map { it.toString() } == listOf(playerResponseType) &&
-                method.implementation?.instructions?.any { instruction ->
+                instructions.withIndex().any { (index, instruction) ->
                     val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
                     reference?.definingClass == playerResponseType &&
-                        reference.returnType == "Ljava/lang/String;"
-                } == true &&
-                method.implementation?.instructions?.any { instruction ->
-                    val reference = (instruction as? ReferenceInstruction)?.reference as? StringReference
-                    reference?.string == ""
-                } == true
+                        reference.returnType == "Ljava/lang/String;" &&
+                        instructions.getOrNull(index + 1)?.opcode == Opcode.MOVE_RESULT_OBJECT &&
+                        instructions.getOrNull(index + 2)?.opcode == Opcode.IF_NEZ &&
+                        ((instructions.getOrNull(index + 3) as? ReferenceInstruction)?.reference as? StringReference)?.string == ""
+                }
         }
         val titleGetter = titleGetterCandidates.singleOrNull()
             ?: throw PatchException("Minimal 1 metadata resolver could not uniquely identify the video-title getter.")
