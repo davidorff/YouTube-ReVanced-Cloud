@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299985'
+$MinimumInstalledVersionCode = '1561299986'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -280,6 +280,12 @@ if (-not $playerPatchNames.Contains('Spoof app version')) {
 Add-Report "PLAYER_PATCH_PROBE_PASSED=$($playerPatchNames -join ';')"
 Add-Report "PLAYER_PATCH_PROBE_BLOCKED=$(@($playerPatchCandidates | Where-Object { -not $playerPatchNames.Contains($_) }) -join ';')"
 $requiredUserPlayerPatches = @('Miniplayer','Tap to seek')
+$chapterLabelSource = Get-Content -LiteralPath (Join-Path $repoRoot 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt') -Raw
+if ($chapterLabelSource -notmatch 'revanced_hide_seekbar_chapter_label' -or
+    $chapterLabelSource -notmatch 'hideSeekbarChapterLabel\(Landroid/view/View;\)Z') {
+    throw 'Required Hide seekbar chapter label switch/hook was not found in the exact source build.'
+}
+Add-Report 'HIDE_SEEKBAR_CHAPTER_LABEL_SOURCE=VERIFIED'
 $missingRequiredUserPlayerPatches = @($requiredUserPlayerPatches | Where-Object { -not $playerPatchNames.Contains($_) })
 Add-Report "USER_REQUESTED_PLAYER_PATCHES_REQUIRED=$($requiredUserPlayerPatches -join ';')"
 Add-Report "USER_REQUESTED_PLAYER_PATCHES_MISSING=$($missingRequiredUserPlayerPatches -join ';')"
@@ -408,7 +414,7 @@ Add-Report 'BASELINE_APK_STAGED_FOR_AUDIT_ONLY=True'
 # Build a second APK as an update candidate for the version above. It must keep
 # the same package ID and signing identity while increasing only versionCode.
 $UpdateVersionCode = ([int]$MinimumInstalledVersionCode + 1).ToString()
-if ([int]$UpdateVersionCode -lt 1561299986 -or [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
+if ([int]$UpdateVersionCode -lt 1561299987 -or [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
     throw 'Update candidate versionCode must be greater than both the prior base APK and the currently installed candidate.'
 }
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
