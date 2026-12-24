@@ -592,26 +592,20 @@ Add-Report 'MINIPLAYER_DISABLED_FEATURE_FLAG_PATCH_ALL=REQUIRED'
 Add-Report 'MINIPLAYER_LEGACY_SUBOPTIONS=HIDDEN_ON_20_37_PLUS'
 Add-Report 'MINIPLAYER_PREFERENCE_GATE=V9984_ONLY_TYPE_PREFERENCE'
 
+# Minimal 1 already selects YouTube's native Modern 4 controls.
+# Do not inject the retired legacy floaty_bar_controls reconstruction: it creates
+# a second black bar beside the native translucent controls and captures touch
+# gestures that should remain owned by YouTube's native swipe-to-dismiss path.
 $miniplayerText = [IO.File]::ReadAllText($miniplayerPath)
-$minimalHookTail = @'
-        // endregion
-        }
-    }
+if ($miniplayerText.Contains('applyMinimalMiniplayerPatch()')) {
+    throw 'Minimal 1 must not inject the legacy custom bar hooks.'
 }
-'@
-$minimalHookTailReplacement = @'
-        // endregion
-        }
-
-        if (is_20_37_or_greater) {
-            applyMinimalMiniplayerPatch()
-        }
-    }
+if (-not $miniplayerText.Contains('miniplayerModernFeatureMethod.insertMiniplayerFeatureFlagBooleanOverride')) {
+    throw 'Native Modern 4 feature-flag route is missing for Minimal 1.'
 }
-'@
-$miniplayerText = Replace-ExactlyOnce $miniplayerText $minimalHookTail $minimalHookTailReplacement 'Integrate Minimal 1 hooks into official Miniplayer patch'
-Write-Utf8NoBom $miniplayerPath $miniplayerText
-Add-Report 'MINIPLAYER_21_39_MINIMAL_1_HOOKS=INTEGRATED'
+Add-Report 'MINIPLAYER_21_39_MINIMAL_1_LEGACY_BAR_HOOKS=OMITTED'
+Add-Report 'MINIPLAYER_21_39_MINIMAL_1_NATIVE_MODERN4_OVERLAY=ENABLED'
+Add-Report 'MINIPLAYER_21_39_MINIMAL_1_NATIVE_SWIPE_TO_DISMISS=PRESERVED'
 
 # Add the narrow 21.29+ values to the official Miniplayer resource block.
 $relativeArrays = 'patches/src/main/resources/addresources/values/arrays.xml'
