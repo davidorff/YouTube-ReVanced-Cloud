@@ -400,8 +400,8 @@ try {
         'private static volatile String videoTitle = "";',
         'public static String getChannelName()',
         'public static String getVideoTitle()',
-        'public static void setChannelName(@NonNull String value)',
-        'public static void setVideoTitle(@NonNull String value)'
+        'public static void setChannelName(@Nullable String value)',
+        'public static void setVideoTitle(@Nullable String value)'
     )) {
         if (-not $videoInformationText.Contains($requiredMetadataMarker)) {
             throw "VideoInformation metadata source is missing: $requiredMetadataMarker"
@@ -541,7 +541,7 @@ try {
             method.addInstruction(0, "invoke-direct { p0, p1 }, $metadataHelper")
         }
         println("MINIMAL_1_VIDEO_METADATA_HOOK=APPLIED")
-        println("MINIMAL_1_VIDEO_METADATA_HANDLER_COUNT=\${channelInformationMethods.size}")
+        println("MINIMAL_1_VIDEO_METADATA_HANDLER_COUNT=${channelInformationMethods.size}")
         println("MINIMAL_1_VIDEO_METADATA_RESPONSE_TYPE=$playerResponseType")
 '@
         $videoInformationPatchText = Replace-ExactlyOnce $videoInformationPatchText '        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")' ('        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")' + [Environment]::NewLine + [Environment]::NewLine + $metadataHook) 'Integrate Extended 540 video title/channel metadata hooks'
