@@ -280,7 +280,7 @@ if (-not $playerPatchNames.Contains('Spoof app version')) {
 Add-Report "PLAYER_PATCH_PROBE_PASSED=$($playerPatchNames -join ';')"
 Add-Report "PLAYER_PATCH_PROBE_BLOCKED=$(@($playerPatchCandidates | Where-Object { -not $playerPatchNames.Contains($_) }) -join ';')"
 $requiredUserPlayerPatches = @('Miniplayer','Tap to seek')
-$chapterLabelSource = Get-Content -LiteralPath (Join-Path $repoRoot 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt') -Raw
+$chapterLabelSource = Get-Content -LiteralPath (Join-Path $PortRoot 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt') -Raw
 if ($chapterLabelSource -notmatch 'revanced_hide_seekbar_chapter_label' -or
     $chapterLabelSource -notmatch 'hideSeekbarChapterLabel\(Landroid/view/View;\)Z') {
     throw 'Required Hide seekbar chapter label switch/hook was not found in the exact source build.'
