@@ -213,7 +213,6 @@ try {
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MiniplayerPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt',
-        'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/Fingerprints.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt',
         'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java',
@@ -368,8 +367,8 @@ try {
         return channelId;
     }
 
-    public static void setChannelId(@NonNull String value) {
-        channelId = value;
+    public static void setChannelId(@Nullable String value) {
+        channelId = value != null ? value : "";
     }
 
     /** Current channel name, updated from the active player response. */
@@ -378,8 +377,8 @@ try {
         return channelName;
     }
 
-    public static void setChannelName(@NonNull String value) {
-        channelName = value;
+    public static void setChannelName(@Nullable String value) {
+        channelName = value != null ? value : "";
     }
 
     /** Current video title, updated from the active player response. */
@@ -388,8 +387,8 @@ try {
         return videoTitle;
     }
 
-    public static void setVideoTitle(@NonNull String value) {
-        videoTitle = value;
+    public static void setVideoTitle(@Nullable String value) {
+        videoTitle = value != null ? value : "";
     }
 '@
     if (-not $videoInformationText.Contains('public static String getVideoTitle()')) {
@@ -549,16 +548,9 @@ try {
         Write-Utf8NoBom $videoInformationPatchPath $videoInformationPatchText
     }
 
-    $relativeVideoInformationFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt'
-    $videoInformationFingerprintsPath = Join-Path $PortRoot $relativeVideoInformationFingerprints
-    $videoInformationFingerprintsText = [IO.File]::ReadAllText($videoInformationFingerprintsPath)
-    if (-not $videoInformationFingerprintsText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
-        $videoInformationFingerprintsText = Replace-ExactlyOnce $videoInformationFingerprintsText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata matching'
-        Write-Utf8NoBom $videoInformationFingerprintsPath $videoInformationFingerprintsText
-    }
     if (-not $videoInformationPatchText.Contains($metadataHookMarker) -or
         -not $videoInformationPatchText.Contains('patch_setMinimalVideoMetadata') -or
-        -not $videoInformationFingerprintsText.Contains('StringReference')) {
+        -not $videoInformationPatchText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
         throw 'Minimal 1 video metadata hook did not pass source verification.'
     }
     Write-Log 'MINIMAL_1_VIDEO_TITLE_CHANNEL_SOURCE=VERIFIED'
