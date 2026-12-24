@@ -1104,10 +1104,14 @@ if (-not $tapPatchText.Contains('PLAYER_CONTROLS_EXTENSION_CLASS_DESCRIPTOR')) {
                 ExternalLabel("ignore", method.getInstruction(invokeIndex)),
             )
         }
-
-        // Find the required methods to tap the seekbar.
 '@
-    $tapPatchText = Replace-ExactlyOnce $tapPatchText '        // Find the required methods to tap the seekbar.' $chapterHookInsert 'Inject hide chapter label view filter'
+    $seekbarPreferencesAnchor = @'
+        PreferenceScreen.SEEKBAR.addPreferences(
+            SwitchPreference("revanced_tap_to_seek"),
+            SwitchPreference("revanced_hide_seekbar_chapter_label"),
+        )
+'@
+    $tapPatchText = Replace-ExactlyOnce $tapPatchText $seekbarPreferencesAnchor ($seekbarPreferencesAnchor + [Environment]::NewLine + $chapterHookInsert) 'Inject hide chapter label view filter'
 }
 Write-Utf8NoBom $tapPatchPath $tapPatchText
 if (-not $tapPatchText.Contains('SwitchPreference("revanced_hide_seekbar_chapter_label")') -or -not $tapPatchText.Contains('hideSeekbarChapterLabel(Landroid/view/View;)Z')) {
