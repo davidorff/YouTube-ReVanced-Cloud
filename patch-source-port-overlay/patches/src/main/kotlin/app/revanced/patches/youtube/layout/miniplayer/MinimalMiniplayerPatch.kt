@@ -124,19 +124,31 @@ internal val ClassDef.miniplayerOffscreenHandlerMethodMatch by
  * ordering for the shared miniplayer bounds and icon methods.
  */
 internal fun BytecodePatchContext.applyMinimalMiniplayerPatch() {
-    // Make the hidden legacy controls container available to the extension.
-    miniplayerLegacyControlsMethodMatch.let { match ->
+    // Restore YouTube's hidden legacy controls layout as the actual Minimal 1 bar.
+    val legacyControlsMatch = miniplayerLegacyControlsMethodMatch
+    legacyControlsMatch.method.apply {
+        val index = legacyControlsMatch[-1]
+        val register = getInstruction<OneRegisterInstruction>(index).registerA
+        addInstruction(
+            index + 1,
+            "invoke-static { v$register }, $MINIMAL_EXTENSION_CLASS->setLegacyControls(Landroid/view/ViewGroup;)V",
+        )
+    }
+
+    // YouTube unconditionally sets controls_layout to GONE on 21.39.
+    // Restore its visibility only while the Minimal 1 bar is active.
+    ClassDef::miniplayerLegacyControlsVisibilityMethodMatch.get(legacyControlsMatch.classDef).let { match ->
         match.method.apply {
-            val index = match[-1]
+            val index = match[1]
             val register = getInstruction<OneRegisterInstruction>(index).registerA
-            addInstruction(
+            addInstructions(
                 index + 1,
-                "invoke-static { v$register }, $MINIMAL_EXTENSION_CLASS->setLegacyControls(Landroid/view/ViewGroup;)V",
+                """
+                    invoke-static { v$register }, $MINIMAL_EXTENSION_CLASS->getLegacyControlsVisibility(I)I
+                    move-result v$register
+                """,
             )
         }
-
-        // Deliberately omit the legacy controls visibility override. YouTube's
-        // old controls_layout remains GONE; its references are used only for bounds.
     }
 
     // Expose YouTube's bounds setter through a small stable interface.
