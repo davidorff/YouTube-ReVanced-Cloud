@@ -337,7 +337,7 @@ try {
     private static volatile String videoTitle = "";
 '@
     if (-not $videoInformationText.Contains('private static volatile String videoTitle = ""')) {
-        $videoInformationText = Replace-ExactlyOnce $videoInformationText $fieldAnchor ($fieldAnchor + [Environment]::NewLine + $fieldAddition) 'Add Minimal 1 video metadata fields'
+        $videoInformationText = Apply-ExactOnce $videoInformationText $fieldAnchor ($fieldAnchor + [Environment]::NewLine + $fieldAddition) 'Add Minimal 1 video metadata fields'
     }
 
     $initializeAnchor = '            videoTime = -1;' + [Environment]::NewLine + '            videoLength = 0;'
@@ -348,7 +348,7 @@ try {
 '@
     $metadataResetAnchor = '            videoLength = 0;' + [Environment]::NewLine + '            channelId = "";'
     if (-not $videoInformationText.Contains($metadataResetAnchor)) {
-        $videoInformationText = Replace-ExactlyOnce $videoInformationText $initializeAnchor ($initializeAnchor + [Environment]::NewLine + $initializeAddition) 'Reset Minimal 1 metadata for a new video'
+        $videoInformationText = Apply-ExactOnce $videoInformationText $initializeAnchor ($initializeAnchor + [Environment]::NewLine + $initializeAddition) 'Reset Minimal 1 metadata for a new video'
     }
 
     $getterAnchor = @'
@@ -392,7 +392,7 @@ try {
     }
 '@
     if (-not $videoInformationText.Contains('public static String getVideoTitle()')) {
-        $videoInformationText = Replace-ExactlyOnce $videoInformationText $getterAnchor $getterAddition 'Add Minimal 1 metadata accessors'
+        $videoInformationText = Apply-ExactOnce $videoInformationText $getterAnchor $getterAddition 'Add Minimal 1 metadata accessors'
     }
     foreach ($requiredMetadataMarker in @(
         'private static volatile String channelId = "";',
@@ -416,7 +416,7 @@ try {
     $videoInformationPatchPath = Join-Path $PortRoot $relativeVideoInformationPatch
     $videoInformationPatchText = [IO.File]::ReadAllText($videoInformationPatchPath)
     if (-not $videoInformationPatchText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
-        $videoInformationPatchText = Replace-ExactlyOnce $videoInformationPatchText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata resolver'
+        $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata resolver'
     }
     $metadataHookMarker = 'MINIMAL_1_VIDEO_METADATA_HOOK=APPLIED'
     if (-not $videoInformationPatchText.Contains($metadataHookMarker)) {
@@ -544,7 +544,7 @@ try {
         println("MINIMAL_1_VIDEO_METADATA_HANDLER_COUNT=${channelInformationMethods.size}")
         println("MINIMAL_1_VIDEO_METADATA_RESPONSE_TYPE=$playerResponseType")
 '@
-        $videoInformationPatchText = Replace-ExactlyOnce $videoInformationPatchText '        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")' ('        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")' + [Environment]::NewLine + [Environment]::NewLine + $metadataHook) 'Integrate Extended 540 video title/channel metadata hooks'
+        $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText '        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")' ('        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")' + [Environment]::NewLine + [Environment]::NewLine + $metadataHook) 'Integrate Extended 540 video title/channel metadata hooks'
         Write-Utf8NoBom $videoInformationPatchPath $videoInformationPatchText
     }
 
