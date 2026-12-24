@@ -1077,7 +1077,7 @@ $relativeTapPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/intera
 $tapPatchPath = Join-Path $PortRoot $relativeTapPatch
 $tapPatchText = [IO.File]::ReadAllText($tapPatchPath)
 if (-not $tapPatchText.Contains('PLAYER_CONTROLS_EXTENSION_CLASS_DESCRIPTOR')) {
-    $tapPatchText = Replace-ExactlyOnce $tapPatchText 'import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction' ('import com.android.tools.smali.dexlib2.Opcode' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.ClassDef' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction') 'Import chapter label invoke opcode'
+    $tapPatchText = Replace-ExactlyOnce $tapPatchText 'import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction' ('import com.android.tools.smali.dexlib2.Opcode as DexOpcode' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.ClassDef' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction') 'Import chapter label invoke opcode'
     $tapPatchText = Replace-ExactlyOnce $tapPatchText 'private const val EXTENSION_CLASS_DESCRIPTOR = "Lapp/revanced/extension/youtube/patches/TapToSeekPatch;"' ('private const val EXTENSION_CLASS_DESCRIPTOR = "Lapp/revanced/extension/youtube/patches/TapToSeekPatch;"' + [Environment]::NewLine + 'private const val PLAYER_CONTROLS_EXTENSION_CLASS_DESCRIPTOR = "Lapp/revanced/extension/youtube/patches/PlayerControlsPatch;"') 'Add chapter label extension descriptor'
     $tapPatchText = Replace-ExactlyOnce $tapPatchText '            SwitchPreference("revanced_tap_to_seek"),' ('            SwitchPreference("revanced_tap_to_seek"),' + [Environment]::NewLine + '            SwitchPreference("revanced_hide_seekbar_chapter_label"),') 'Expose chapter label switch in Seekbar settings'
     $chapterHookInsert = @'
@@ -1087,7 +1087,7 @@ if (-not $tapPatchText.Contains('PLAYER_CONTROLS_EXTENSION_CLASS_DESCRIPTOR')) {
             ClassDef::playerButtonsVisibilityMethodMatch.get(playerButtonsResourceMatch.classDef)
         playerButtonsVisibilityMatch.method.let { method ->
             val instructions = method.implementation!!.instructions.toList()
-            val invokeIndex = instructions.indexOfFirst { it.opcode == Opcode.INVOKE_INTERFACE }
+            val invokeIndex = instructions.indexOfFirst { it.opcode == DexOpcode.INVOKE_INTERFACE }
             check(invokeIndex >= 0) {
                 "Hide chapter label: player-button visibility invoke-interface was not found."
             }
