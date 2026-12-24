@@ -447,7 +447,7 @@ try {
             )
         }
         val playerResponseType = channelInformationMethods.first().parameterTypes.first().toString()
-        val allMethods = classDefs.values.flatMap { it.methods }
+        val allMethods = classDefs.flatMap { it.methods }
 
         val channelIdMarker = "com.google.android.apps.youtube.mdx.watch.LAST_MEALBAR_PROMOTED_LIVE_FEED_CHANNELS"
         val channelIdCandidates = allMethods.filter { method ->
