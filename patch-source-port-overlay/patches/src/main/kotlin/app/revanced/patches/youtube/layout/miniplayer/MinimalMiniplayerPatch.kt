@@ -241,4 +241,6 @@ internal fun BytecodePatchContext.applyMinimalMiniplayerPatch() {
         iconSetterMatch[0] + 1,
         "invoke-static { p2 }, $MINIMAL_EXTENSION_CLASS->setPlaybackIcon(I)V",
     )
+
+    println("MINIMAL_1_BOUNDS_HOOKS=APPLIED")
 }
