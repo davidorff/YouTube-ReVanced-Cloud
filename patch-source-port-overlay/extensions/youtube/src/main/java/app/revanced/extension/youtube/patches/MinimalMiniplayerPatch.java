@@ -300,13 +300,12 @@ public final class MinimalMiniplayerPatch {
      * opposite corner and the thumbnail has to travel the whole width afterward.
      */
     private static Rect dockToStart(Rect original) {
-        if (original.left <= 0) return original;
-        if (original.width() >= getWidthPixels()) return original;
+        final int windowWidth = getWidthPixels();
+        if (original.left == 0 && original.width() == windowWidth) return original;
 
-        // The old miniplayer bounds describe only the Modern 4 floating card. Minimal 1 is a
-        // full-width bar, so preserving original.width() leaves a second half-width surface.
-        dockedBounds.set(0, original.top, getWidthPixels(), original.bottom);
-
+        // Modern 4 reports a floating card rectangle. Minimal 1 must span the app window,
+        // regardless of whether YouTube has already positioned that card at the left edge.
+        dockedBounds.set(0, original.top, windowWidth, original.bottom);
         return dockedBounds;
     }
 
@@ -631,12 +630,23 @@ public final class MinimalMiniplayerPatch {
         Logger.printDebug(() -> "Minimal 1 close action dispatched=" + closeDispatched);
 
         Utils.runOnMainThreadDelayed(() -> {
-            if (playing) {
+            if (isNativePlayerPlaying()) {
                 captureModernOverlayButtons(controlsRef.get());
                 boolean pauseDispatched = clickModernButton(modernActionButtonRef, "pause after close");
                 Logger.printDebug(() -> "Minimal 1 close fallback pause dispatched=" + pauseDispatched);
             }
         }, closeDispatched ? 350 : 100);
+    }
+
+    private static boolean isNativePlayerPlaying() {
+        View action = modernActionButtonRef.get();
+        if (action != null && action.getContentDescription() != null && PAUSE_DESCRIPTION != 0) {
+            String pauseDescription = Utils.getResourceString(PAUSE_DESCRIPTION);
+            if (pauseDescription != null) {
+                return pauseDescription.contentEquals(action.getContentDescription());
+            }
+        }
+        return playing;
     }
 
     private static void expandPlayer() {
