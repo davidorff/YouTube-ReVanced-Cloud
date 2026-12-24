@@ -123,6 +123,7 @@ public final class MinimalMiniplayerPatch {
     private static final Rect morphCurrent = new Rect();
 
     private static WeakReference<ViewGroup> controlsRef = new WeakReference<>(null);
+    private static WeakReference<View> barContainerRef = new WeakReference<>(null);
     private static WeakReference<TextView> titleRef = new WeakReference<>(null);
     private static WeakReference<TextView> subtitleRef = new WeakReference<>(null);
     private static WeakReference<ImageView> playPauseRef = new WeakReference<>(null);
@@ -138,6 +139,7 @@ public final class MinimalMiniplayerPatch {
     private static boolean ticking;
     private static boolean playing;
     private static boolean morphing;
+    private static float contentAlpha = 1f;
 
     /**
      * Set while pushing bounds of our own, which come back through the hook that reads them.
@@ -163,12 +165,19 @@ public final class MinimalMiniplayerPatch {
 
         try {
             controlsRef = new WeakReference<>(controlsLayout);
+            barContainerRef = new WeakReference<>(controlsLayout.getParent() instanceof View barContainer ? barContainer : null);
+            watchPlayerRef = new WeakReference<>(null);
+            skipAdRef = new WeakReference<>(null);
+            navigationBarRef = new WeakReference<>(null);
+            captureModernOverlayButtons(controlsLayout);
 
             TextView title = Utils.getChildViewByResourceName(controlsLayout, "floaty_title");
             titleRef = new WeakReference<>(title);
+            if (title != null) title.setVisibility(View.VISIBLE);
 
             TextView subtitle = Utils.getChildViewByResourceName(controlsLayout, "floaty_subtitle_text");
             subtitleRef = new WeakReference<>(subtitle);
+            if (subtitle != null) subtitle.setVisibility(View.VISIBLE);
 
             ImageView playPause = Utils.getChildViewByResourceName(controlsLayout, "floaty_play_pause_button");
             playPauseRef = new WeakReference<>(playPause);
@@ -224,10 +233,8 @@ public final class MinimalMiniplayerPatch {
     public static int getLegacyControlsVisibility(int original) {
         // Any other shape and these would sit across the whole screen.
         if (ENABLED && inBarMode()) {
-            // The morph owns the alpha while it runs.
-            if (!morphing) {
-                setContentAlpha(1f);
-            }
+            // YouTube also changes alpha just before this hook. The custom morph owns it.
+            setContentAlpha(morphing ? contentAlpha : 1f);
 
             return View.VISIBLE;
         }
@@ -257,11 +264,15 @@ public final class MinimalMiniplayerPatch {
                 return original;
             }
 
-            if (morphing || applyingBounds) {
-                // Ours, YouTube is only being told where the player is. Recording it as the
-                // resting bounds would leave the next collapse with nothing to animate.
+            if (applyingBounds) {
+                // Our own bounds pass is echoed back through YouTube's hook.
                 currentBounds.set(original);
                 return original;
+            }
+
+            if (morphing) {
+                // Do not allow YouTube's competing corner-bounds pass to draw over the morph.
+                return currentBounds;
             }
 
             Rect docked = dockToStart(original);
@@ -292,7 +303,9 @@ public final class MinimalMiniplayerPatch {
         if (original.left <= 0) return original;
         if (original.width() >= getWidthPixels()) return original;
 
-        dockedBounds.set(0, original.top, original.width(), original.bottom);
+        // The old miniplayer bounds describe only the Modern 4 floating card. Minimal 1 is a
+        // full-width bar, so preserving original.width() leaves a second half-width surface.
+        dockedBounds.set(0, original.top, getWidthPixels(), original.bottom);
 
         return dockedBounds;
     }
@@ -308,6 +321,11 @@ public final class MinimalMiniplayerPatch {
      * and the two differ in split screen and on foldables.
      */
     private static int getWidthPixels() {
+        ViewGroup controls = controlsRef.get();
+        if (controls != null) {
+            int windowWidth = controls.getRootView().getWidth();
+            if (windowWidth > 0) return windowWidth;
+        }
         return Dim.SCREEN_WIDTH;
     }
 
@@ -325,8 +343,11 @@ public final class MinimalMiniplayerPatch {
         // a position taken mid-slide leaves the bar underneath it once it comes back.
         final int top = windowLocation[1] - Math.round(navigationBar.getTranslationY()) - Y_OFFSET_FIX;
 
-        // Never pull the bar up, only close the gap underneath it.
-        return Math.max(top, resting.bottom - Y_OFFSET_FIX);
+        // Navigation rails sit beside the video and are not the lower edge of the window.
+        if (navigationBar.getWidth() < navigationBar.getHeight()) {
+            return resting.bottom - Y_OFFSET_FIX;
+        }
+        return top;
     }
 
     /**
@@ -336,15 +357,21 @@ public final class MinimalMiniplayerPatch {
      */
     public static void applyVideoRect(Rect videoRect) {
         try {
-            if (ENABLED && inBarMode()) {
-                final int videoWidth = videoWidthFor(currentBounds.height());
+            if (!ENABLED) return;
 
-                videoRect.set(currentBounds);
-                if (Utils.isRightToLeftLocale()) {
-                    videoRect.left = videoRect.right - videoWidth;
-                } else {
-                    videoRect.right = videoRect.left + videoWidth;
-                }
+            if (!inBarMode()) {
+                // Restore the full video rect between expanded and minimized states.
+                videoRect.left = 0;
+                videoRect.right = getWidthPixels();
+                return;
+            }
+
+            final int videoWidth = videoWidthFor(currentBounds.height());
+            videoRect.set(currentBounds);
+            if (Utils.isRightToLeftLocale()) {
+                videoRect.left = videoRect.right - videoWidth;
+            } else {
+                videoRect.right = videoRect.left + videoWidth;
             }
         } catch (Exception ex) {
             Logger.printException(() -> "applyVideoRect failure", ex);
@@ -474,6 +501,7 @@ public final class MinimalMiniplayerPatch {
     }
 
     private static void setContentAlpha(float alpha) {
+        contentAlpha = alpha;
         ViewGroup controls = controlsRef.get();
         if (controls != null) {
             controls.setAlpha(alpha);
@@ -493,19 +521,38 @@ public final class MinimalMiniplayerPatch {
             } else if (id == MODERN_MINIPLAYER_CLOSE) {
                 modernCloseButtonRef = new WeakReference<>(button);
             } else if (id == MODERN_MINIPLAYER_EXPAND) {
-                // Kept in place, it is the only handle on expanding the player.
+                // Keep a reference for expansion, but remove the second visible control surface.
                 modernExpandButtonRef = new WeakReference<>(button);
-                return;
             } else {
                 return;
             }
 
-            // The bar has its own buttons, and these would otherwise draw over the video box.
-            // Clicks are still forwarded to them after they leave the hierarchy.
+            // Minimal 1 owns the only visible control surface. Native actions remain callable
+            // through retained View references after their original overlay views are removed.
             Utils.hideViewByRemovingFromParentUnderCondition(true, button);
         } catch (Exception ex) {
             Logger.printException(() -> "setModernOverlayButton failure", ex);
         }
+    }
+
+    private static void captureModernOverlayButtons(ViewGroup controls) {
+        if (controls == null) return;
+        View root = controls.getRootView();
+        if (!(root instanceof ViewGroup rootGroup)) return;
+
+        View action = Utils.getChildViewByResourceName(rootGroup, "modern_miniplayer_overlay_action_button");
+        View close = Utils.getChildViewByResourceName(rootGroup, "modern_miniplayer_close");
+        View expand = Utils.getChildViewByResourceName(rootGroup, "modern_miniplayer_expand");
+        if (action != null) setModernOverlayButton(action);
+        if (close != null) setModernOverlayButton(close);
+        if (expand != null) setModernOverlayButton(expand);
+    }
+
+    @Nullable
+    private static View findInWindow(String resourceName) {
+        ViewGroup controls = controlsRef.get();
+        if (controls == null || !(controls.getRootView() instanceof ViewGroup rootGroup)) return null;
+        return Utils.getChildViewByResourceName(rootGroup, resourceName);
     }
 
     /**
@@ -559,7 +606,7 @@ public final class MinimalMiniplayerPatch {
      */
     private static void closeBar() {
         if (!barShapeApplied || boundsControllerRef.get() == null) {
-            clickModernButton(modernCloseButtonRef, "close");
+            dismissMiniplayerAndStopAudio();
             return;
         }
 
@@ -570,7 +617,26 @@ public final class MinimalMiniplayerPatch {
         // Moving by only one bar height can leave the bar trapped behind the navigation bar.
         morphTo.offset(0, Dim.SCREEN_HEIGHT - currentBounds.top);
 
-        runMorph(false, () -> clickModernButton(modernCloseButtonRef, "close"));
+        runMorph(false, MinimalMiniplayerPatch::dismissMiniplayerAndStopAudio);
+    }
+
+    /**
+     * A visually dismissed bar must not leave its native player running off-screen.
+     * The native close action is attempted first; if YouTube leaves the playback icon in the
+     * playing state, its native pause action is invoked as a bounded fallback.
+     */
+    private static void dismissMiniplayerAndStopAudio() {
+        captureModernOverlayButtons(controlsRef.get());
+        boolean closeDispatched = clickModernButton(modernCloseButtonRef, "close");
+        Logger.printDebug(() -> "Minimal 1 close action dispatched=" + closeDispatched);
+
+        Utils.runOnMainThreadDelayed(() -> {
+            if (playing) {
+                captureModernOverlayButtons(controlsRef.get());
+                boolean pauseDispatched = clickModernButton(modernActionButtonRef, "pause after close");
+                Logger.printDebug(() -> "Minimal 1 close fallback pause dispatched=" + pauseDispatched);
+            }
+        }, closeDispatched ? 350 : 100);
     }
 
     private static void expandPlayer() {
@@ -604,6 +670,9 @@ public final class MinimalMiniplayerPatch {
     }
 
     private static boolean clickModernButton(WeakReference<View> buttonRef, String description) {
+        if (buttonRef.get() == null) {
+            captureModernOverlayButtons(controlsRef.get());
+        }
         View button = buttonRef.get();
         if (button == null) {
             Logger.printDebug(() -> "No modern miniplayer button for: " + description);
@@ -708,6 +777,7 @@ public final class MinimalMiniplayerPatch {
     private static void tick() {
         if (!ticking) return;
 
+        captureModernOverlayButtons(controlsRef.get());
         updateText();
         updateVideoClip();
 
@@ -798,8 +868,12 @@ public final class MinimalMiniplayerPatch {
     }
 
     private static void updateText() {
-        // Preserve any title and subtitle text already supplied by YouTube's
-        // legacy controls layout. This port does not add a separate response parser.
+        setText(titleRef.get(), VideoInformation.getVideoTitle());
+
+        TextView subtitle = subtitleRef.get();
+        if (setText(subtitle, VideoInformation.getChannelName())) {
+            subtitle.setVisibility(View.VISIBLE);
+        }
     }
 
     private static boolean setText(TextView view, String text) {
