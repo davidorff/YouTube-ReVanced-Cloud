@@ -398,6 +398,7 @@ try {
         'private static volatile String channelId = "";',
         'private static volatile String channelName = "";',
         'private static volatile String videoTitle = "";',
+        'public static String getChannelId()',
         'public static String getChannelName()',
         'public static String getVideoTitle()',
         'public static void setChannelName(@Nullable String value)',
@@ -446,9 +447,10 @@ try {
             )
         }
         val playerResponseType = channelInformationMethods.first().parameterTypes.first().toString()
+        val allMethods = classDefs.values.flatMap { it.methods }
 
         val channelIdMarker = "com.google.android.apps.youtube.mdx.watch.LAST_MEALBAR_PROMOTED_LIVE_FEED_CHANNELS"
-        val channelIdCandidates = metadataOwner.methods.filter { method ->
+        val channelIdCandidates = allMethods.filter { method ->
             (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
                 (method.accessFlags and AccessFlags.FINAL.value) != 0 &&
                 method.returnType == "V" &&
@@ -466,7 +468,7 @@ try {
             ?: throw PatchException("Minimal 1 metadata resolver could not uniquely identify the channel-ID getter.")
 
         val channelNameMarker = "setMetadata may only be called once"
-        val channelNameCandidates = metadataOwner.methods.filter { method ->
+        val channelNameCandidates = allMethods.filter { method ->
             val instructions = method.implementation?.instructions ?: return@filter false
             val markerIndex = instructions.indexOfFirst { instruction ->
                 ((instruction as? ReferenceInstruction)?.reference as? StringReference)?.string == channelNameMarker
@@ -480,7 +482,7 @@ try {
         val channelNameGetter = channelNameCandidates.singleOrNull()
             ?: throw PatchException("Minimal 1 metadata resolver could not uniquely identify the channel-name getter.")
 
-        val titleGetterCandidates = classDefs.values.flatMap { it.methods }.filter { method ->
+        val titleGetterCandidates = allMethods.filter { method ->
             (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
                 (method.accessFlags and AccessFlags.STATIC.value) != 0 &&
                 method.returnType == "Ljava/lang/String;" &&
