@@ -16,6 +16,7 @@ import java.util.List;
 
 
 import app.revanced.extension.shared.Logger;
+import app.revanced.extension.youtube.patches.MinimalMiniplayerPatch;
 import app.revanced.extension.youtube.settings.Settings;
 
 /**
@@ -139,6 +140,11 @@ public final class VerticalVideoSwipeController {
         resetGesture();
 
         if (!Settings.SWIPE_CHANGE_VIDEO_VERTICAL.get()) {
+            return false;
+        }
+
+        if (MinimalMiniplayerPatch.isPointInsideMinimalMiniplayer(event.getRawX(), event.getRawY())) {
+            Logger.printDebug(() -> "Vertical video swipe passed through: touch belongs to Minimal 1 miniplayer");
             return false;
         }
 
