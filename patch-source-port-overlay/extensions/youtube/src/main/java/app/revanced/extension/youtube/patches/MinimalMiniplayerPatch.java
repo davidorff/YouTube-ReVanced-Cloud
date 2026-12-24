@@ -1,6 +1,8 @@
 /*
  * Copyright 2026 Morphe.
  * https://github.com/MorpheApp/morphe-patches/pull/2911
+ * Minimal 1 layout behavior adapted for YouTube 21.39.525 from the Extended 540 dev source:
+ * https://github.com/lavinhoque33/revanced-patches/tree/119794584e9de30daa47a0f3e38cdc995bcddc0d
  *
  * See the included NOTICE file for GPLv3 Section 7 terms that apply to this code.
  */
