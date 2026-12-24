@@ -212,6 +212,8 @@ try {
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/flyoutmenu/HidePlayerFlyoutMenuPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MiniplayerPatch.kt',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/Fingerprints.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt',
         'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java',
@@ -323,6 +325,241 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/gms/GmsDeviceComplianceCheckPatch.kt' $RelativeGmsCompliancePatch
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt'
+
+    # Extended 540's Minimal 1 reads title/channel metadata from VideoInformation.
+    # Restore the same data path on the pinned YouTube 21.39.525 patch source.
+    $relativeVideoInformation = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java'
+    $videoInformationPath = Join-Path $PortRoot $relativeVideoInformation
+    $videoInformationText = [IO.File]::ReadAllText($videoInformationPath)
+    $fieldAnchor = '    private static String videoId = "";'
+    $fieldAddition = @'
+    private static volatile String channelId = "";
+    private static volatile String channelName = "";
+    private static volatile String videoTitle = "";
+'@
+    if (-not $videoInformationText.Contains('private static volatile String videoTitle = ""')) {
+        $videoInformationText = Replace-ExactlyOnce $videoInformationText $fieldAnchor ($fieldAnchor + [Environment]::NewLine + $fieldAddition) 'Add Minimal 1 video metadata fields'
+    }
+
+    $initializeAnchor = '            videoTime = -1;' + [Environment]::NewLine + '            videoLength = 0;'
+    $initializeAddition = @'
+            channelId = "";
+            channelName = "";
+            videoTitle = "";
+'@
+    if (-not $videoInformationText.Contains('videoTitle = "";')) {
+        $videoInformationText = Replace-ExactlyOnce $videoInformationText $initializeAnchor ($initializeAnchor + [Environment]::NewLine + $initializeAddition) 'Reset Minimal 1 metadata for a new video'
+    }
+
+    $getterAnchor = @'
+    public static String getVideoId() {
+        return videoId;
+    }
+'@
+    $getterAddition = @'
+    public static String getVideoId() {
+        return videoId;
+    }
+
+    /** Current channel identifier, updated from the active player response. */
+    @NonNull
+    public static String getChannelId() {
+        return channelId;
+    }
+
+    public static void setChannelId(@NonNull String value) {
+        channelId = value;
+    }
+
+    /** Current channel name, updated from the active player response. */
+    @NonNull
+    public static String getChannelName() {
+        return channelName;
+    }
+
+    public static void setChannelName(@NonNull String value) {
+        channelName = value;
+    }
+
+    /** Current video title, updated from the active player response. */
+    @NonNull
+    public static String getVideoTitle() {
+        return videoTitle;
+    }
+
+    public static void setVideoTitle(@NonNull String value) {
+        videoTitle = value;
+    }
+'@
+    if (-not $videoInformationText.Contains('public static String getVideoTitle()')) {
+        $videoInformationText = Replace-ExactlyOnce $videoInformationText $getterAnchor $getterAddition 'Add Minimal 1 metadata accessors'
+    }
+    foreach ($requiredMetadataMarker in @(
+        'private static volatile String channelId = "";',
+        'private static volatile String channelName = "";',
+        'private static volatile String videoTitle = "";',
+        'public static String getChannelName()',
+        'public static String getVideoTitle()',
+        'public static void setChannelName(@NonNull String value)',
+        'public static void setVideoTitle(@NonNull String value)'
+    )) {
+        if (-not $videoInformationText.Contains($requiredMetadataMarker)) {
+            throw "VideoInformation metadata source is missing: $requiredMetadataMarker"
+        }
+    }
+    Write-Utf8NoBom $videoInformationPath $videoInformationText
+    Write-Log 'MINIMAL_1_VIDEO_INFORMATION_EXTENSION_SOURCE=VERIFIED'
+
+    # Resolve the same 21.29+ response getters used by Extended 540:
+    # channel ID, channel name, and video title are read from the live response object.
+    $relativeVideoInformationPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/VideoInformationPatch.kt'
+    $videoInformationPatchPath = Join-Path $PortRoot $relativeVideoInformationPatch
+    $videoInformationPatchText = [IO.File]::ReadAllText($videoInformationPatchPath)
+    $metadataHookMarker = 'MINIMAL_1_VIDEO_METADATA_HOOK=APPLIED'
+    if (-not $videoInformationPatchText.Contains($metadataHookMarker)) {
+        $metadataHook = @'
+        // Extended 540's current Minimal 1 implementation fills the legacy title/channel
+        // views from VideoInformation. YouTube 21.39.525 removed that old view-population path,
+        // so resolve the same live player-response getters and feed the extension explicitly.
+        val metadataOwner = playerInitMethod.classDef
+        fun Method.references(): List<ReferenceInstruction> =
+            implementation?.instructions?.mapNotNull { it as? ReferenceInstruction } ?: emptyList()
+        fun ReferenceInstruction.stringValue(): String? =
+            (reference as? StringReference)?.string
+        fun ReferenceInstruction.methodValue(): MethodReference? =
+            reference as? MethodReference
+        fun Method.stringConstants(): List<String> =
+            references().mapNotNull { it.stringValue() }
+        fun Method.methodReferences(): List<MethodReference> =
+            references().mapNotNull { it.methodValue() }
+
+        val channelInformationMethods = metadataOwner.methods.filter { method ->
+            method.parameterTypes.firstOrNull()?.toString()?.startsWith("L") == true &&
+                method.stringConstants().contains("loadVideo() called on LocalDirector in wrong state")
+        }
+        if (channelInformationMethods.size !in 2..3) {
+            throw PatchException(
+                "Minimal 1 metadata resolver expected 2-3 player-response handlers; found \${channelInformationMethods.size}."
+            )
+        }
+        val playerResponseType = channelInformationMethods.first().parameterTypes.first().toString()
+
+        val channelIdMarker = "com.google.android.apps.youtube.mdx.watch.LAST_MEALBAR_PROMOTED_LIVE_FEED_CHANNELS"
+        val channelIdCandidates = metadataOwner.methods.filter { method ->
+            (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
+                (method.accessFlags and AccessFlags.FINAL.value) != 0 &&
+                method.returnType == "V" &&
+                method.parameterTypes.map { it.toString() } == listOf("Ljava/lang/Object;") &&
+                method.implementation?.instructions?.withIndex()?.any { (index, instruction) ->
+                    val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                    reference?.definingClass == playerResponseType &&
+                        reference.returnType == "Ljava/lang/String;" &&
+                        method.implementation!!.instructions.drop(index + 1).take(20).any { next ->
+                            ((next as? ReferenceInstruction)?.reference as? StringReference)?.string == channelIdMarker
+                        }
+                } == true
+        }
+        val channelIdGetter = channelIdCandidates.singleOrNull()
+            ?: throw PatchException("Minimal 1 metadata resolver could not uniquely identify the channel-ID getter.")
+
+        val channelNameMarker = "setMetadata may only be called once"
+        val channelNameCandidates = metadataOwner.methods.filter { method ->
+            val instructions = method.implementation?.instructions ?: return@filter false
+            val markerIndex = instructions.indexOfFirst { instruction ->
+                ((instruction as? ReferenceInstruction)?.reference as? StringReference)?.string == channelNameMarker
+            }
+            markerIndex >= 0 && instructions.drop(markerIndex + 1).take(30).any { instruction ->
+                val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                reference?.definingClass == playerResponseType &&
+                    reference.returnType == "Ljava/lang/String;"
+            }
+        }
+        val channelNameGetter = channelNameCandidates.singleOrNull()
+            ?: throw PatchException("Minimal 1 metadata resolver could not uniquely identify the channel-name getter.")
+
+        val titleGetterCandidates = classDefs.values.flatMap { it.methods }.filter { method ->
+            (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
+                (method.accessFlags and AccessFlags.STATIC.value) != 0 &&
+                method.returnType == "Ljava/lang/String;" &&
+                method.parameterTypes.map { it.toString() } == listOf(playerResponseType) &&
+                method.implementation?.instructions?.any { instruction ->
+                    val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                    reference?.definingClass == playerResponseType &&
+                        reference.returnType == "Ljava/lang/String;"
+                } == true &&
+                method.implementation?.instructions?.any { instruction ->
+                    val reference = (instruction as? ReferenceInstruction)?.reference as? StringReference
+                    reference?.string == ""
+                } == true
+        }
+        val titleGetter = titleGetterCandidates.singleOrNull()
+            ?: throw PatchException("Minimal 1 metadata resolver could not uniquely identify the video-title getter.")
+
+        val channelIdCall = channelIdGetter.methodReferences().first {
+            it.definingClass == playerResponseType && it.returnType == "Ljava/lang/String;"
+        }
+        val channelNameCall = channelNameGetter.methodReferences().first {
+            it.definingClass == playerResponseType && it.returnType == "Ljava/lang/String;"
+        }
+        val titleCall = titleGetter.methodReferences().first {
+            it.definingClass == playerResponseType && it.returnType == "Ljava/lang/String;"
+        }
+
+        val metadataHelper = ImmutableMethod(
+            metadataOwner.type,
+            "patch_setMinimalVideoMetadata",
+            listOf(ImmutableMethodParameter(playerResponseType, null, null)),
+            "V",
+            AccessFlags.PRIVATE.value or AccessFlags.FINAL.value,
+            null,
+            null,
+            ImmutableMethodImplementation(
+                3,
+                """
+                    invoke-interface { p1 }, $channelIdCall
+                    move-result-object v0
+                    invoke-static { v0 }, $EXTENSION_CLASS_DESCRIPTOR->setChannelId(Ljava/lang/String;)V
+
+                    invoke-interface { p1 }, $channelNameCall
+                    move-result-object v0
+                    invoke-static { v0 }, $EXTENSION_CLASS_DESCRIPTOR->setChannelName(Ljava/lang/String;)V
+
+                    invoke-interface { p1 }, $titleCall
+                    move-result-object v0
+                    invoke-static { v0 }, $EXTENSION_CLASS_DESCRIPTOR->setVideoTitle(Ljava/lang/String;)V
+                    return-void
+                """.toInstructions(),
+                null,
+                null,
+            ),
+        ).toMutable()
+        metadataOwner.methods.add(metadataHelper)
+        channelInformationMethods.forEach { method ->
+            method.addInstruction(0, "invoke-direct { p0, p1 }, $metadataHelper")
+        }
+        println("$metadataHookMarker")
+        println("MINIMAL_1_VIDEO_METADATA_HANDLER_COUNT=\${channelInformationMethods.size}")
+        println("MINIMAL_1_VIDEO_METADATA_RESPONSE_TYPE=$playerResponseType")
+'@
+        $videoInformationPatchText = Replace-ExactlyOnce $videoInformationPatchText '        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")' ('        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")' + [Environment]::NewLine + [Environment]::NewLine + $metadataHook) 'Integrate Extended 540 video title/channel metadata hooks'
+        Write-Utf8NoBom $videoInformationPatchPath $videoInformationPatchText
+    }
+
+    $relativeVideoInformationFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt'
+    $videoInformationFingerprintsPath = Join-Path $PortRoot $relativeVideoInformationFingerprints
+    $videoInformationFingerprintsText = [IO.File]::ReadAllText($videoInformationFingerprintsPath)
+    if (-not $videoInformationFingerprintsText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
+        $videoInformationFingerprintsText = Replace-ExactlyOnce $videoInformationFingerprintsText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata matching'
+        Write-Utf8NoBom $videoInformationFingerprintsPath $videoInformationFingerprintsText
+    }
+    if (-not $videoInformationPatchText.Contains($metadataHookMarker) -or
+        -not $videoInformationPatchText.Contains('patch_setMinimalVideoMetadata') -or
+        -not $videoInformationFingerprintsText.Contains('StringReference')) {
+        throw 'Minimal 1 video metadata hook did not pass source verification.'
+    }
+    Write-Log 'MINIMAL_1_VIDEO_TITLE_CHANNEL_SOURCE=VERIFIED'
+    Write-Log 'MINIMAL_1_VIDEO_METADATA_HOOK=REQUIRED'
+    Write-Log 'MINIMAL_1_VIDEO_METADATA_RESOLVER=YOUTUBE_21_39_525_PLAYER_RESPONSE'
 
     # Cancel ReVanced's gesture detector and downstream player touch stream
     # when the vertical gesture controller takes ownership of a drag.
