@@ -39,6 +39,7 @@ on:
       - work/revanced-v9985-miniplayer-native-overlay-only-20261224
       - work/revanced-v9986-miniplayer-right-overlay-only-20261224
       - work/revanced-v9987-extended-miniplayer-seekbar-options-20261224
+      - work/revanced-v9988-miniplayer-extended-540-refactor-20261224
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
