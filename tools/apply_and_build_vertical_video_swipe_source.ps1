@@ -442,7 +442,7 @@ try {
         }
         if (channelInformationMethods.size !in 2..3) {
             throw PatchException(
-                "Minimal 1 metadata resolver expected 2-3 player-response handlers; found \${channelInformationMethods.size}."
+                "Minimal 1 metadata resolver expected 2-3 player-response handlers; found ${channelInformationMethods.size}."
             )
         }
         val playerResponseType = channelInformationMethods.first().parameterTypes.first().toString()
