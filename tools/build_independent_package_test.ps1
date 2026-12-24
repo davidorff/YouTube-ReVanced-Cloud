@@ -198,14 +198,17 @@ if ($oldBadging.ExitCode -ne 0 -or $oldBadging.Text -notmatch "package: name='(c
 # successes are included in the combined package; failed/ambiguous hooks are
 # recorded and never become menu-only placeholders.
 $playerPatchCandidates = @(
+    # Verify the explicitly requested controls first; fail-fast below prevents
+    # spending cloud runner time on optional patches after a required failure.
     'Spoof app version',
+    'Miniplayer',
+    'Tap to seek',
     'Exit fullscreen',
     'Open videos fullscreen',
     'Custom player overlay opacity',
     'Hide player overlay buttons',
     'Hide player flyout menu items',
     'Disable player popup panels',
-    'Miniplayer',
     'Hide related video overlay',
     'Hide autoplay preview',
     'Hide info cards',
@@ -221,8 +224,7 @@ $playerPatchCandidates = @(
     'Copy video URL',
     'Downloads',
     'Playback speed',
-    'Video quality',
-    'Tap to seek'
+    'Video quality'
 )
 $playerPatchNames = [System.Collections.Generic.List[string]]::new()
 $playerProbeRoot = Join-Path $WorkRoot "player-patch-probes-$stamp"
@@ -266,6 +268,11 @@ foreach ($playerPatchName in $playerPatchCandidates) {
         foreach ($detailLine in $detail) { Add-Report "PLAYER_PATCH_PROBE_DETAIL=$detailLine" }
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
+
+    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek') -and
+        -not $playerPatchNames.Contains($playerPatchName)) {
+        throw "Required player patch failed its independent probe: $playerPatchName. Stopping before optional player patch probes."
+    }
 }
 if (-not $playerPatchNames.Contains('Spoof app version')) {
     throw "Required user-requested patch 'Spoof app version' did not pass its independent 21.39.525 application probe."
@@ -832,6 +839,11 @@ foreach ($playerPatchName in $playerPatchCandidates) {
         foreach ($detailLine in $detail) { Add-Report "PLAYER_PATCH_PROBE_DETAIL=$detailLine" }
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
+
+    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek') -and
+        -not $playerPatchNames.Contains($playerPatchName)) {
+        throw "Required player patch failed its independent probe: $playerPatchName. Stopping before optional player patch probes."
+    }
 }
 if (-not $playerPatchNames.Contains('Spoof app version')) {
     throw "Required user-requested patch 'Spoof app version' did not pass its independent 21.39.525 application probe."

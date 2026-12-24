@@ -751,9 +751,8 @@ if ($seekbarFingerprintsText.Contains($seekbarOldPattern)) {
 }
 # The pinned 21.39.525 Player uses a 32-bit const for Integer.MAX_VALUE
 # (const v0, 0x7fffffff), while the old Long.invoke matcher only inspects
-# wideLiteral. Keep the CompositeMatch because the patch consumes its indexed
-# Point constructor and terminal seek-call instructions, but match the actual
-# narrow constant explicitly.
+# wideLiteral. Match the native Ljol.onTouchEvent method directly and resolve
+# its Point constructor, final Optional write, callback, and S/T helpers by DEX scan.
 $seekImportAnchor = 'import com.android.tools.smali.dexlib2.iface.ClassDef'
 $seekImportReplacement = $seekImportAnchor + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction'
 if (-not $seekbarFingerprintsText.Contains('import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction')) {
@@ -798,6 +797,19 @@ Add-Report 'TAP_TO_SEEK_HANDLER_FINGERPRINT=RETURN_TOLERANT'
 $relativeTapToSeekPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt'
 $tapToSeekPatchPath = Join-Path $PortRoot $relativeTapToSeekPatch
 $tapToSeekPatchText = [IO.File]::ReadAllText($tapToSeekPatchPath)
+$tapSeekMethodsOld = @'
+        // Find the required methods to tap the seekbar.
+        val tapToSeekMethods = onTouchEventHandlerMethodMatch.let {
+            fun getReference(index: Int) = it.method.getInstruction(index).methodReference!!
+
+            listOf(
+                getReference(it[0]),
+                getReference(it[-1]),
+            )
+        }
+
+'@
+$tapToSeekPatchText = Replace-ExactlyOnce $tapToSeekPatchText $tapSeekMethodsOld '' 'Remove unstable CompositeMatch helper reference resolver'
 $tapSeekImportsOld = 'import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction'
 $tapSeekImportsNew = @'
 import com.android.tools.smali.dexlib2.Opcode
@@ -847,6 +859,25 @@ $tapSeekPatchOld = @'
 $tapSeekPatchNew = @'
         tapToSeekMethodMatch.let { method ->
             val instructions = method.implementation!!.instructions.toList()
+            // Reuse the native seek callbacks already called by Ljol.onTouchEvent.
+            // Avoid the old helper CompositeMatch: its opcode shape is not a stable
+            // selector for the pinned YouTube 21.39.525 target.
+            val nativeSeekMethods = instructions.mapNotNull { instruction ->
+                (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            }
+            val oMethod = nativeSeekMethods.firstOrNull { reference ->
+                reference.definingClass == "Larcm;" &&
+                    reference.name == "S" &&
+                    reference.parameterTypes == listOf("I") &&
+                    reference.returnType == "V"
+            } ?: error("Tap to seek: native Larcm->S(I)V seek helper was not found.")
+            val nMethod = nativeSeekMethods.firstOrNull { reference ->
+                reference.definingClass == "Larcm;" &&
+                    reference.name == "T" &&
+                    reference.parameterTypes == listOf("I") &&
+                    reference.returnType == "V"
+            } ?: error("Tap to seek: native Larcm->T(I)V seek helper was not found.")
+
             val maxLiteralIndex = instructions.indexOfFirst { instruction ->
                 instruction.opcode == Opcode.CONST &&
                     (instruction as? NarrowLiteralInstruction)?.narrowLiteral == Int.MAX_VALUE
@@ -888,9 +919,6 @@ $tapSeekPatchNew = @'
                 xAxisRegister,
             )
 
-            val oMethod = tapToSeekMethods[0]
-            val nMethod = tapToSeekMethods[1]
-
             method.addInstructionsWithLabels(
                 insertIndex,
                 """
@@ -908,11 +936,14 @@ $tapToSeekPatchText = Replace-ExactlyOnce $tapToSeekPatchText $tapSeekPatchOld $
 Write-Utf8NoBom $tapToSeekPatchPath $tapToSeekPatchText
 if (-not $tapToSeekPatchText.Contains('Integer.MAX_VALUE anchor was not found') -or
     -not $tapToSeekPatchText.Contains('final native Optional state write') -or
-    -not $tapToSeekPatchText.Contains('method.getInstruction<FiveRegisterInstruction>(pointConstructorIndex).registerD')) {
-    throw 'Tap to seek direct DEX index resolver port failed.'
+    -not $tapToSeekPatchText.Contains('method.getInstruction<FiveRegisterInstruction>(pointConstructorIndex).registerD') -or
+    -not $tapToSeekPatchText.Contains('native Larcm->S(I)V seek helper') -or
+    -not $tapToSeekPatchText.Contains('native Larcm->T(I)V seek helper')) {
+    throw 'Tap to seek direct DEX index/native helper resolver port failed.'
 }
 Add-Report "TAP_TO_SEEK_PATCH_SOURCE=$relativeTapToSeekPatch"
 Add-Report 'TAP_TO_SEEK_PATCH_REGISTER_SOURCE=POINT_CONSTRUCTOR_AND_FINAL_OPTIONAL_CALLBACK'
+Add-Report 'TAP_TO_SEEK_SEEK_HELPERS=Larcm_S_I_V;Larcm_T_I_V'
 Add-Report 'MORPHE_PORT_REFERENCE=af1a457e6c62888c1d5de81a54ceefe8edff9abc'
 Add-Report 'MORPHE_REFERENCE_TARGET=21.39.522_EXPERIMENTAL'
 
