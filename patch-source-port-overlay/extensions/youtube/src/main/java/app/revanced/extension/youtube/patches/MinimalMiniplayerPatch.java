@@ -568,7 +568,7 @@ public final class MinimalMiniplayerPatch {
         morphTo.set(currentBounds);
         // Move fully below the display before asking YouTube to close the miniplayer.
         // Moving by only one bar height can leave the bar trapped behind the navigation bar.
-        morphTo.offset(0, Dim.getScreenHeight() - currentBounds.top);
+        morphTo.offset(0, Dim.SCREEN_HEIGHT - currentBounds.top);
 
         runMorph(false, () -> clickModernButton(modernCloseButtonRef, "close"));
     }

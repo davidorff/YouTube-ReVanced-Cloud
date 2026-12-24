@@ -625,7 +625,7 @@ Add-Report 'MINIPLAYER_21_39_MINIMAL_1_LEGACY_CONTROL_VIEW=VISIBLE_WHILE_MINIMIZ
 Add-Report 'MINIPLAYER_21_39_MINIMAL_1_NATIVE_BUTTONS=CAPTURED_AND_FORWARDED'
 Add-Report 'MINIPLAYER_21_39_MINIMAL_1_SWIPE_DOWN=LEGACY_BAR_GESTURE_CLOSE'
 $minimalRuntimeText = [IO.File]::ReadAllText((Join-Path $RepositoryRoot 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java'))
-if (-not $minimalRuntimeText.Contains('Dim.getScreenHeight() - currentBounds.top')) { throw 'Minimal 1 swipe-down must move the bar fully below the display.' }
+if (-not $minimalRuntimeText.Contains('Dim.SCREEN_HEIGHT - currentBounds.top')) { throw 'Minimal 1 swipe-down must move the bar fully below the display.' }
 Add-Report 'MINIPLAYER_SWIPE_DOWN_EXIT=FULL_SCREEN_HEIGHT_BELOW_NAVIGATION_BAR'
 
 # Add the narrow 21.29+ values to the official Miniplayer resource block.
