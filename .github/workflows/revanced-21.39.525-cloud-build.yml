@@ -36,6 +36,7 @@ on:
       - work/revanced-v9982-ofg-preview-branch-target-fix-20261223
       - work/revanced-v9983-time-management-miniplayer-seekbar-20261223
       - work/revanced-v9984-morphe-miniplayer-seekbar-20261224
+      - work/revanced-v9985-miniplayer-native-overlay-only-20261224
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -630,7 +631,7 @@ jobs:
           $versionMatch = [regex]::Match($packageReportText,'(?m)^UPDATE_CANDIDATE_VERSION_CODE=(\d+)\s*$')
           if (!$versionMatch.Success) { throw "The package report has no verified update-candidate versionCode." }
           $updateVersionCode = $versionMatch.Groups[1].Value
-          if ([int]$updateVersionCode -lt 1561299984) { throw "Release versionCode is below the required in-place update floor: $updateVersionCode" }
+          if ([int]$updateVersionCode -lt 1561299985) { throw "Release versionCode is below the required in-place update floor: $updateVersionCode" }
           $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($morpheNotice) + @($sumPath)
           $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
           $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
@@ -652,7 +653,7 @@ jobs:
           The update APK and pinned source RVP are accompanied by build reports and a SHA256SUMS manifest. The update APK retains the existing signing certificate and package identity.
           Install this APK as an in-place update. Do not uninstall the existing app or clear app data.
           CI verifies APK metadata, signing continuity, the initplayback-to-get_watch fallback source marker, the official final Uri.Builder get_watch hook, Spoof and Enable debugging patch application, GmsCore manifest metadata, final DEX hooks, instance-based debugging helpers, log-export resources and vertical-swipe animation/navigation markers. CI does not establish real-device ordinary-video playback, audio/video decoder start, GmsCore service binding or Google sign-in. Actual device testing remains required. To capture a diagnostic session, enable ReVanced > Miscellaneous > Debugging > Enable debugging, restart the app, reproduce one normal-video failure, then use Export debugging logs to clipboard.
-          This v9984 candidate retains the v9982 crash fix, the v9983 native Time management settings change, and the existing required feature set. The Miniplayer type port uses Morphe's experimentally supported 21.39.522 feature-flag approach adapted to 21.39.525. It exposes only Disabled and Modern 4, since YouTube 21.29+ removed the older native miniplayer types and no unsupported minimal-bar variants are advertised. The port checks all inlined disabled-feature flag locations. The Seekbar source uses a Morphe-informed onTouchEvent matcher adapted for the pre-21.42 instruction layout. Miniplayer and Seekbar remain independently probed against the exact pinned 21.39.525 stock APK; the package report is authoritative and any blocked patch is excluded. Pause on audio interrupt remains excluded. The update versionCode is 1561299984. Device runtime behavior remains unverified; CI cannot establish Android class verification or app launch.
+          This v9985 candidate retains the v9982 crash fix, the v9983 native Time management settings change, v9984's Miniplayer and Tap to seek patch integration, and the existing required feature set. The Miniplayer setting exposes exactly Default and Minimal 1. Minimal 1 maps to YouTube's native Modern 4 overlay and intentionally omits the retired floaty_bar_controls reconstruction; this leaves only the native translucent play/close controls visible and preserves YouTube's native swipe-down dismissal instead of layering a second custom black bar. The 21.39.525 feature-flag port checks all inlined disabled-feature flag locations. The Seekbar source uses a Morphe-informed onTouchEvent matcher adapted for the pre-21.42 instruction layout. Miniplayer and Seekbar remain independently probed against the exact pinned 21.39.525 stock APK; the package report is authoritative and any blocked patch is excluded. Pause on audio interrupt remains excluded. The update versionCode is 1561299985. Device runtime behavior remains unverified; CI cannot establish Android class verification or app launch.
           "@
           gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
           if ($LASTEXITCODE -ne 0) { throw "Could not create draft ReVanced Release." }
