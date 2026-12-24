@@ -469,7 +469,7 @@ try {
 
         val channelNameMarker = "setMetadata may only be called once"
         val channelNameCandidates = allMethods.filter { method ->
-            val instructions = method.implementation?.instructions ?: return@filter false
+            val instructions = method.implementation?.instructions?.toList() ?: return@filter false
             val markerIndex = instructions.indexOfFirst { instruction ->
                 ((instruction as? ReferenceInstruction)?.reference as? StringReference)?.string == channelNameMarker
             }
@@ -483,7 +483,7 @@ try {
             ?: throw PatchException("Minimal 1 metadata resolver could not uniquely identify the channel-name getter.")
 
         val titleGetterCandidates = allMethods.filter { method ->
-            val instructions = method.implementation?.instructions ?: return@filter false
+            val instructions = method.implementation?.instructions?.toList() ?: return@filter false
             (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
                 (method.accessFlags and AccessFlags.STATIC.value) != 0 &&
                 method.returnType == "Ljava/lang/String;" &&
