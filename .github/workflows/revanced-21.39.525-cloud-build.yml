@@ -40,6 +40,7 @@ on:
       - work/revanced-v9986-miniplayer-right-overlay-only-20261224
       - work/revanced-v9987-extended-miniplayer-seekbar-options-20261224
       - work/revanced-v9988-miniplayer-extended-540-refactor-20261224
+      - work/revanced-v9989-miniplayer-runtime-fix-20261224
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -634,7 +635,7 @@ jobs:
           $versionMatch = [regex]::Match($packageReportText,'(?m)^UPDATE_CANDIDATE_VERSION_CODE=(\d+)\s*$')
           if (!$versionMatch.Success) { throw "The package report has no verified update-candidate versionCode." }
           $updateVersionCode = $versionMatch.Groups[1].Value
-          if ([int]$updateVersionCode -lt 1561299988) { throw "Release versionCode is below the required v9988 in-place update floor: $updateVersionCode" }
+          if ([int]$updateVersionCode -lt 1561299989) { throw "Release versionCode is below the required v9989 in-place update floor: $updateVersionCode" }
           $assets = @($apks.FullName) + @($sourceReports[0].FullName) + @($packageReports[0].FullName) + @($rvps[0].FullName) + @($morpheNotice) + @($sumPath)
           $tag = "youtube-21.39.525-cloud-$env:GITHUB_RUN_ID"
           $title = "YouTube ReVanced 21.39.525 - Cloud Build $env:GITHUB_RUN_ID"
@@ -656,7 +657,7 @@ jobs:
           The update APK and pinned source RVP are accompanied by build reports and a SHA256SUMS manifest. The update APK retains the existing signing certificate and package identity.
           Install this APK as an in-place update. Do not uninstall the existing app or clear app data.
           CI verifies APK metadata, signing continuity, the initplayback-to-get_watch fallback source marker, the official final Uri.Builder get_watch hook, Spoof and Enable debugging patch application, GmsCore manifest metadata, final DEX hooks, instance-based debugging helpers, log-export resources and vertical-swipe animation/navigation markers. CI does not establish real-device ordinary-video playback, audio/video decoder start, GmsCore service binding or Google sign-in. Actual device testing remains required. To capture a diagnostic session, enable ReVanced > Miscellaneous > Debugging > Enable debugging, restart the app, reproduce one normal-video failure, then use Export debugging logs to clipboard.
-          This v9988 candidate retains the v9987 package identity and signing key, Spoof Video Streams ON, GmsCore, vertical-swipe animation/navigation, Tap to seek, and seekbar chapter-label setting. Minimal 1 is rebuilt from the YouTube-ReVanced-Extended-540 dev-source implementation for 21.39.525: it uses full-window bounds, a single visible control surface, native action references for expand/close/play-pause, a clipped 16:9 thumbnail, and live title/channel metadata extracted from the player response. Swipe-down dismissal invokes the native close action and checks for residual playback, pausing through the native action when needed. CI verifies source resolution, patch application, APK metadata and signing continuity; actual UI layout, metadata rendering, close behavior and audio cessation still require real-device confirmation. Pause on audio interrupt remains excluded. The update versionCode is 1561299988.
+          This v9989 follow-up retains the v9988 package identity and signing key, Spoof Video Streams ON, GmsCore, vertical-swipe animation/navigation, Tap to seek, and seekbar chapter-label setting. It addresses the user's v9988 device screenshot, which showed the video surface separated above the control row, missing title/channel text, and an unresponsive downward swipe. The Miniplayer patch now explicitly depends on VideoInformation so the player-response metadata hook executes; the final update build is rejected unless the bounds hook, metadata hook and their DEX callsites are verified. The global full-screen vertical-video gesture now passes through touches that begin inside the Minimal 1 miniplayer, while the player surface, controls row and bar container share the local expand/close gesture handler; downward drags trigger dismissal as soon as the threshold is crossed. These are source and DEX-level corrections, not proof of visual/device acceptance. Actual bar geometry, text rendering, dismissal and audio cessation still require confirmation on the user's Android device. Pause on audio interrupt remains excluded. The update versionCode is 1561299989.
           "@
           gh release create $tag @assets --draft --target $env:GITHUB_SHA --title $title --notes $notes --latest=false
           if ($LASTEXITCODE -ne 0) { throw "Could not create draft ReVanced Release." }
