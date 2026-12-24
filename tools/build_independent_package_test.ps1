@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299987'
+$MinimumInstalledVersionCode = '1561299988'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -82,6 +82,22 @@ function Assert-PatchSucceeded([string]$PatchName,[string]$Output,[string]$Conte
         throw "$Context did not explicitly confirm patch success: $PatchName. Refusing to distribute this APK."
     }
     Add-Report "$Context PATCH_APPLIED_SUCCESSFULLY=$PatchName"
+}
+
+function Assert-Minimal1RuntimeApplied([string]$Output,[string]$Context) {
+    if ($Output -notmatch 'MINIMAL_1_BOUNDS_HOOKS=APPLIED') {
+        throw "$Context did not execute the Minimal 1 bounds/video-rectangle DEX hooks."
+    }
+    if ($Output -notmatch 'MINIMAL_1_VIDEO_METADATA_HOOK=APPLIED') {
+        throw "$Context did not execute the player-response title/channel metadata hook."
+    }
+    $handlerMatch = [regex]::Match($Output,'MINIMAL_1_VIDEO_METADATA_HANDLER_COUNT=(\d+)')
+    if (-not $handlerMatch.Success -or [int]$handlerMatch.Groups[1].Value -lt 1) {
+        throw "$Context did not report a usable Minimal 1 metadata handler."
+    }
+    Add-Report "$Context MINIMAL_1_BOUNDS_HOOK_EXECUTION=VERIFIED"
+    Add-Report "$Context MINIMAL_1_VIDEO_METADATA_HOOK_EXECUTION=VERIFIED"
+    Add-Report "$Context MINIMAL_1_METADATA_HANDLER_COUNT=$($handlerMatch.Groups[1].Value)"
 }
 function Get-CertificateFingerprint([string]$Apk,[string]$ApkSigner) {
     $result = Invoke-Captured "APK SIGNATURE: $([IO.Path]::GetFileName($Apk))" $ApkSigner @('verify','--print-certs',$Apk)
@@ -335,6 +351,7 @@ if ($build.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outApk -PathType Lea
 foreach ($patchName in (@('Vertical video swipe','Disable auto captions','Hide ads','Video ads','Swipe controls','GmsCore support','Suppress GmsCore uncertified-device screen','Spoof video streams','Enable debugging','Change package name') + @($playerPatchNames))) {
     Assert-PatchSucceeded -PatchName $patchName -Output $build.Text -Context 'INITIAL_BUILD'
     }
+Assert-Minimal1RuntimeApplied -Output $build.Text -Context 'INITIAL_BUILD'
 Add-Report "OUTPUT_APK=$outApk"
 Add-Report "OUTPUT_APK_SIZE=$((Get-Item -LiteralPath $outApk).Length)"
 
@@ -414,7 +431,7 @@ Add-Report 'BASELINE_APK_STAGED_FOR_AUDIT_ONLY=True'
 # Build a second APK as an update candidate for the version above. It must keep
 # the same package ID and signing identity while increasing only versionCode.
 $UpdateVersionCode = ([int]$MinimumInstalledVersionCode + 1).ToString()
-if ([int]$UpdateVersionCode -lt 1561299988 -or [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
+if ([int]$UpdateVersionCode -lt 1561299989 -or [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
     throw 'Update candidate versionCode must be greater than both the prior base APK and the currently installed candidate.'
 }
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
@@ -457,6 +474,7 @@ foreach ($patchName in (@('Vertical video swipe','Disable auto captions','Hide a
     Assert-PatchSucceeded -PatchName $patchName -Output $updateBuild.Text -Context 'UPDATE_BUILD'
     Add-Report "UPDATE_CANDIDATE_PATCH_APPLIED_SUCCESSFULLY=$patchName"
     }
+Assert-Minimal1RuntimeApplied -Output $updateBuild.Text -Context 'UPDATE_BUILD'
 Add-Report "UPDATE_CANDIDATE_APK=$updateApk"
 Add-Report "UPDATE_CANDIDATE_VERSION_CODE=$UpdateVersionCode"
 $updateBadging = Invoke-Captured 'VERIFY UPDATE CANDIDATE PACKAGE AND VERSION' $aapt @('dump','badging',$updateApk)
@@ -502,6 +520,31 @@ if ($decodeUpdate.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $dexDecodeRoot
 $updateSmaliFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.smali' -File -Recurse)
 if ($updateSmaliFiles.Count -eq 0) { throw 'Final update DEX decode contains no Smali files.' }
 $updateSmaliText = ($updateSmaliFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+
+# Verify Minimal 1 callsites in the final update DEX, not just their source files.
+$minimalExtensionClasses = @($updateSmaliFiles | Where-Object { $_.Name -eq 'MinimalMiniplayerPatch.smali' })
+if ($minimalExtensionClasses.Count -ne 1) {
+    throw "Expected exactly one MinimalMiniplayerPatch DEX class; found $($minimalExtensionClasses.Count)."
+}
+foreach ($marker in @(
+    'MinimalMiniplayerPatch;->setLegacyControls(Landroid/view/ViewGroup;)V',
+    'MinimalMiniplayerPatch;->getLegacyControlsVisibility(I)I',
+    'MinimalMiniplayerPatch;->setBoundsController(',
+    'MinimalMiniplayerPatch;->getMinimalBarBounds(Landroid/graphics/Rect;)Landroid/graphics/Rect;',
+    'MinimalMiniplayerPatch;->applyVideoRect(Landroid/graphics/Rect;)V',
+    'MinimalMiniplayerPatch;->getMiniplayerBounds(IIII)Landroid/graphics/Rect;',
+    'MinimalMiniplayerPatch;->setPlaybackIcon(I)V',
+    'VideoInformation;->setChannelId(Ljava/lang/String;)V',
+    'VideoInformation;->setChannelName(Ljava/lang/String;)V',
+    'VideoInformation;->setVideoTitle(Ljava/lang/String;)V'
+)) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a required Minimal 1 runtime hook: $marker"
+    }
+    Add-Report "FINAL_DEX_MINIMAL_1_HOOK_VERIFIED=$marker"
+}
+Add-Report 'FINAL_DEX_MINIMAL_1_EXTENSION_CLASS=VERIFIED'
+Add-Report 'FINAL_DEX_MINIMAL_1_BOUNDS_AND_METADATA_HOOKS=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
