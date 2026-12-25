@@ -607,24 +607,27 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
             .to(playerControllerSetTimeReferenceMethodMatch[0]).stop()
 '@
     $directTimeHookBlock = @'
-        // Resolve the unique media-progress marker method by its literal string.
-        // Then anchor the hook at the audited Lascd;->bQ()Z call. This avoids the
-        // Patcher 22.0 CompositeMatch opcode matcher, which fails on this target.
+        // The marker method reports progress through a wide-range constructor call.
+        // Resolve the called constructor itself, not the marker method or its unrelated
+        // zero-argument bQ()Z helper. videoTimeHook expects p1,p2 to be a long value.
         val timeReferenceMethod = playerControllerSetTimeReferenceMethodOrNull
             ?: throw PatchException(
                 "Could not find the unique YouTube 21.39.525 media-progress marker method.",
             )
         val timeReferenceImplementation = timeReferenceMethod.implementation
             ?: throw PatchException("The matched media-progress marker method has no implementation.")
+        val expectedTimeMethodParameters = listOf(
+            "J", "J", "J", "J", "J", "J", "J", "Z", "Ljava/lang/String;",
+        )
         val timeReferenceCallIndices = timeReferenceImplementation.instructions.mapIndexedNotNull { index, instruction ->
             val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
             if (
-                instruction.opcode == Opcode.INVOKE_DIRECT &&
+                instruction.opcode == Opcode.INVOKE_DIRECT_RANGE &&
                 reference != null &&
-                reference.definingClass == "Lascd;" &&
-                reference.name == "bQ" &&
-                reference.parameterTypes.isEmpty() &&
-                reference.returnType == "Z"
+                reference.definingClass == "Laqmj;" &&
+                reference.name == "<init>" &&
+                reference.parameterTypes == expectedTimeMethodParameters &&
+                reference.returnType == "V"
             ) {
                 index
             } else {
@@ -633,20 +636,48 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
         }
         if (timeReferenceCallIndices.size != 1) {
             throw PatchException(
-                "Expected exactly one Lascd;->bQ()Z call in the media-progress marker method; " +
+                "Expected exactly one Laqmj.<init>(JJJJJJJZLjava/lang/String;)V progress-data call; " +
                     "found ${timeReferenceCallIndices.size}.",
             )
         }
-        timeMethod = navigate(timeReferenceMethod).to(timeReferenceCallIndices.single()).stop()
-'@
-    $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $legacyTimeHookBlock $directTimeHookBlock 'Use the exact 21.39.525 bQ video-time hook'
+        val timeReferenceInstruction =
+            timeReferenceImplementation.instructions[timeReferenceCallIndices.single()] as ReferenceInstruction
+        val timeMethodReference = timeReferenceInstruction.reference as MethodReference
+        val timeMethodClass = firstClassDef(timeMethodReference.definingClass)
+        val timeMethodCandidates = timeMethodClass.methods.filter { candidate ->
+            candidate.name == timeMethodReference.name &&
+                candidate.parameterTypes == timeMethodReference.parameterTypes &&
+                candidate.returnType == timeMethodReference.returnType
+        }
+        if (timeMethodCandidates.size != 1) {
+            throw PatchException(
+                "Expected exactly one resolved video-time target method; found ${timeMethodCandidates.size}.",
+            )
+        }
+        timeMethod = timeMethodCandidates.single()
+        if (
+            timeMethod.parameterTypes.firstOrNull() != "J" ||
+            (timeMethod.accessFlags and AccessFlags.STATIC.value) != 0
+        ) {
+            throw PatchException(
+                "Resolved video-time target does not expose its first long parameter as p1,p2.",
+            )
+        }
+        println(
+            "VIDEO_INFORMATION_TIME_HOOK_TARGET=${timeMethod.definingClass}->${timeMethod.name}" +
+                "(JJJJJJJZLjava/lang/String;)V",
+        )
+'@'@
+    $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $legacyTimeHookBlock $directTimeHookBlock 'Resolve the actual 21.39.525 progress-data constructor for video time'
     if ($videoInformationPatchText.Contains('playerControllerSetTimeReferenceMethodMatch') -or
         -not $videoInformationPatchText.Contains('playerControllerSetTimeReferenceMethodOrNull') -or
-        -not $videoInformationPatchText.Contains('reference.definingClass == "Lascd;"') -or
-        -not $videoInformationPatchText.Contains('reference.name == "bQ"')) {
-        throw 'YouTube 21.39.525 direct media-progress call resolver was not applied exactly.'
+        -not $videoInformationPatchText.Contains('reference.definingClass == "Laqmj;"') -or
+        -not $videoInformationPatchText.Contains('reference.name == "<init>"') -or
+        -not $videoInformationPatchText.Contains('Opcode.INVOKE_DIRECT_RANGE') -or
+        -not $videoInformationPatchText.Contains('timeMethodClass.methods.filter')) {
+        throw 'YouTube 21.39.525 progress-data constructor resolver was not applied exactly.'
     }
-    Write-Log 'VIDEO_INFORMATION_21_39_525_TIME_HOOK=APPLIED'
+    Write-Log 'VIDEO_INFORMATION_21_39_525_TIME_HOOK=PROGRESS_DATA_CONSTRUCTOR'
     # Target workflow uses playback at x1 only. ReVanced's menu fingerprints for
     # the legacy and bottom-sheet speed controls do not match YouTube 21.39.525.
     # Minimal Miniplayer needs video time/seek/metadata, not speed-menu mutation hooks.
