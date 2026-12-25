@@ -356,6 +356,20 @@ jobs:
             Write-Host "VERTICAL_SWIPE_OVERLAY_FILE=$($overlay.RelativePath) GIT_BLOB_SHA1=$gitBlobSha1 SHA256=$sha256"
           }
           Write-Host "VERTICAL_SWIPE_OVERLAY_PREFLIGHT=PASS"
+          # Pin the actual PowerShell source builder that materializes the official patch source.
+          # This prevents overlay-only edits from silently leaving the cloud build on stale Kotlin.
+          $sourceBuilder = Join-Path $env:GITHUB_WORKSPACE "tools/apply_and_build_vertical_video_swipe_source.ps1"
+          if (!(Test-Path -LiteralPath $sourceBuilder -PathType Leaf)) {
+            throw "Required source builder is missing: $sourceBuilder. No Gradle build was started."
+          }
+          $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
+          if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
+          $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
+          $expectedSourceBuilderBlob = "396164b763acaaf8c5165bbab718c6ee3b2d84de"
+          if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
+            throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
+          }
+          Write-Host "PINNED_SOURCE_BUILDER_GIT_BLOB_SHA1=$sourceBuilderBlob"
 
           if ([string]::IsNullOrWhiteSpace($env:REVANCED_SIGNING_KEY_B64)) {
             throw "Required GitHub Actions secret REVANCED_SIGNING_KEY_B64 is missing. No Gradle build was started."
