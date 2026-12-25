@@ -15,6 +15,7 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.AnimatedVectorDrawable;
@@ -139,6 +140,10 @@ public final class MinimalMiniplayerPatch {
     private static WeakReference<View> modernActionButtonRef = new WeakReference<>(null);
     private static WeakReference<View> modernCloseButtonRef = new WeakReference<>(null);
     private static WeakReference<View> modernExpandButtonRef = new WeakReference<>(null);
+    private static int modernActionOriginalVisibility = View.VISIBLE;
+    private static int modernCloseOriginalVisibility = View.VISIBLE;
+    private static int modernExpandOriginalVisibility = View.VISIBLE;
+    private static boolean modernOverlayButtonsHidden;
     private static WeakReference<View> watchPlayerRef = new WeakReference<>(null);
     private static WeakReference<View> skipAdRef = new WeakReference<>(null);
     private static WeakReference<View> navigationBarRef = new WeakReference<>(null);
@@ -409,14 +414,25 @@ public final class MinimalMiniplayerPatch {
 
     private static boolean isLandscapeUi() {
         ViewGroup controls = controlsRef.get();
-        if (controls == null) return false;
+        if (controls != null) {
+            // The measured app window is authoritative, including split-screen and foldables.
+            View root = controls.getRootView();
+            if (root.getWidth() > 0 && root.getHeight() > 0
+                    && root.getWidth() != root.getHeight()) {
+                return root.getWidth() > root.getHeight();
+            }
 
-        int orientation = controls.getResources().getConfiguration().orientation;
-        if (orientation == Configuration.ORIENTATION_LANDSCAPE) return true;
-        if (orientation == Configuration.ORIENTATION_PORTRAIT) return false;
+            int appOrientation = controls.getResources().getConfiguration().orientation;
+            if (appOrientation == Configuration.ORIENTATION_LANDSCAPE) return true;
+            if (appOrientation == Configuration.ORIENTATION_PORTRAIT) return false;
+        }
 
-        View root = controls.getRootView();
-        return root.getHeight() > 0 && root.getWidth() > root.getHeight();
+        // Button/view creation can run before setLegacyControls supplies controlsRef.
+        int systemOrientation = Resources.getSystem().getConfiguration().orientation;
+        if (systemOrientation == Configuration.ORIENTATION_LANDSCAPE) return true;
+        if (systemOrientation == Configuration.ORIENTATION_PORTRAIT) return false;
+
+        return Dim.SCREEN_WIDTH > Dim.SCREEN_HEIGHT;
     }
 
     private static boolean shouldUseMinimalBar() {
@@ -435,6 +451,7 @@ public final class MinimalMiniplayerPatch {
             player.setClipBounds(null);
         }
         showControls(false);
+        updateModernOverlayButtonVisibility();
     }
 
     private static boolean inBarMode() {
@@ -571,27 +588,58 @@ public final class MinimalMiniplayerPatch {
      * Called from {@link MiniplayerPatch} for each modern overlay button that is created.
      */
     static void setModernOverlayButton(View button) {
-        if (!shouldUseMinimalBar()) return;
+        if (button == null) return;
 
         try {
             final int id = button.getId();
             if (id == MODERN_MINIPLAYER_OVERLAY_ACTION_BUTTON) {
-                modernActionButtonRef = new WeakReference<>(button);
+                if (modernActionButtonRef.get() != button) {
+                    modernActionOriginalVisibility = button.getVisibility();
+                    modernActionButtonRef = new WeakReference<>(button);
+                }
             } else if (id == MODERN_MINIPLAYER_CLOSE) {
-                modernCloseButtonRef = new WeakReference<>(button);
+                if (modernCloseButtonRef.get() != button) {
+                    modernCloseOriginalVisibility = button.getVisibility();
+                    modernCloseButtonRef = new WeakReference<>(button);
+                }
             } else if (id == MODERN_MINIPLAYER_EXPAND) {
-                // Keep a reference for expansion, but remove the second visible control surface.
-                modernExpandButtonRef = new WeakReference<>(button);
+                if (modernExpandButtonRef.get() != button) {
+                    modernExpandOriginalVisibility = button.getVisibility();
+                    modernExpandButtonRef = new WeakReference<>(button);
+                }
             } else {
                 return;
             }
 
-            // Minimal 1 owns the only visible control surface. Native actions remain callable
-            // through retained View references after their original overlay views are removed.
-            Utils.hideViewByRemovingFromParentUnderCondition(true, button);
+            updateModernOverlayButtonVisibility();
+            // A replacement view can be created while the previous set is already hidden.
+            if (modernOverlayButtonsHidden) button.setVisibility(View.GONE);
         } catch (Exception ex) {
             Logger.printException(() -> "setModernOverlayButton failure", ex);
         }
+    }
+
+    private static boolean shouldHideModernOverlayButtons() {
+        return shouldUseMinimalBar()
+                && (inBarMode() || PlayerType.getCurrent() == PlayerType.WATCH_WHILE_MINIMIZED);
+    }
+
+    private static void updateModernOverlayButtonVisibility() {
+        final boolean hide = shouldHideModernOverlayButtons();
+        if (hide == modernOverlayButtonsHidden) return;
+
+        modernOverlayButtonsHidden = hide;
+        final int actionVisibility = hide ? View.GONE : modernActionOriginalVisibility;
+        final int closeVisibility = hide ? View.GONE : modernCloseOriginalVisibility;
+        final int expandVisibility = hide ? View.GONE : modernExpandOriginalVisibility;
+
+        View action = modernActionButtonRef.get();
+        View close = modernCloseButtonRef.get();
+        View expand = modernExpandButtonRef.get();
+
+        if (action != null) action.setVisibility(actionVisibility);
+        if (close != null) close.setVisibility(closeVisibility);
+        if (expand != null) expand.setVisibility(expandVisibility);
     }
 
     private static void captureModernOverlayButtons(ViewGroup controls) {
@@ -622,9 +670,7 @@ public final class MinimalMiniplayerPatch {
     private static void setBarGestures(View target) {
         final int slop = Dim.dp20;
 
-        target.setClickable(true);
         target.setContentDescription(ACCESSIBILITY_MINIPLAYER_VIEW_STRING);
-        target.setOnClickListener(v -> expandPlayer());
 
         target.setOnTouchListener(new View.OnTouchListener() {
             float downX;
@@ -682,8 +728,9 @@ public final class MinimalMiniplayerPatch {
                                 control.performClick();
                                 return true;
                             }
-                            // Goes through click semantics for accessibility services.
-                            view.performClick();
+                            // Do not replace the view's native click listener. Dispatch the
+                            // expansion action directly only while this is the active bar surface.
+                            expandPlayer();
                         }
                         return true;
 
@@ -706,14 +753,80 @@ public final class MinimalMiniplayerPatch {
      * descendants so a swipe beginning on the video surface is not lost.
      */
     private static void installPlayerSurfaceGestures(View view) {
-        setBarGestures(view);
-        if (!(view instanceof ViewGroup group)) return;
+        if (view == null) return;
+        setPlayerSurfaceGestures(view);
+    }
 
-        for (int index = 0; index < group.getChildCount(); index++) {
-            View child = group.getChildAt(index);
-            if (child.isClickable() || child.isFocusable()) continue;
-            installPlayerSurfaceGestures(child);
-        }
+    /**
+     * Watches only the player root while the custom portrait bar is actually minimized.
+     * It deliberately does not setClickable(), replace the native click listener, or recurse
+     * into descendants; native playback controls and their own touch targets keep precedence.
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private static void setPlayerSurfaceGestures(View target) {
+        final int slop = Dim.dp20;
+
+        target.setOnTouchListener(new View.OnTouchListener() {
+            float downX;
+            float downY;
+            boolean tracking;
+            boolean closeTriggered;
+
+            @Override
+            public boolean onTouch(View view, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        if (!shouldUseMinimalBar() || (!inBarMode()
+                                && PlayerType.getCurrent() != PlayerType.WATCH_WHILE_MINIMIZED)) {
+                            tracking = false;
+                            return false;
+                        }
+                        downX = event.getRawX();
+                        downY = event.getRawY();
+                        tracking = true;
+                        closeTriggered = false;
+                        keepTouchFromParent(view);
+                        return true;
+
+                    case MotionEvent.ACTION_MOVE:
+                        if (!tracking) return false;
+                        final float movedDown = event.getRawY() - downY;
+                        final float movedAcross = Math.abs(event.getRawX() - downX);
+                        if (!closeTriggered && movedDown > slop && movedDown > movedAcross * 1.10f) {
+                            closeTriggered = true;
+                            closeBar();
+                        }
+                        return true;
+
+                    case MotionEvent.ACTION_UP:
+                        if (!tracking) return false;
+                        tracking = false;
+                        if (closeTriggered) return true;
+
+                        final float draggedUp = downY - event.getRawY();
+                        final float draggedDown = event.getRawY() - downY;
+                        final float draggedAcross = Math.abs(event.getRawX() - downX);
+                        if (draggedUp > slop && draggedUp > draggedAcross * 1.10f) {
+                            expandPlayer();
+                        } else if (draggedDown > slop && draggedDown > draggedAcross * 1.10f) {
+                            closeBar();
+                        } else if (Math.abs(event.getRawX() - downX) < slop
+                                && Math.abs(event.getRawY() - downY) < slop) {
+                            expandPlayer();
+                        }
+                        return true;
+
+                    case MotionEvent.ACTION_CANCEL:
+                        boolean wasTracking = tracking;
+                        tracking = false;
+                        closeTriggered = false;
+                        return wasTracking;
+
+                    default:
+                        return tracking;
+                }
+            }
+        });
     }
 
     /**
@@ -913,6 +1026,7 @@ public final class MinimalMiniplayerPatch {
                     }
                 }
 
+                updateModernOverlayButtonVisibility();
                 updateVideoClip();
             });
             return Unit.INSTANCE;
@@ -928,6 +1042,7 @@ public final class MinimalMiniplayerPatch {
         startTicking(minimalBar);
         refreshContents();
         showControls(minimalBar);
+        updateModernOverlayButtonVisibility();
         if (minimalBar && !morphing) {
             setContentAlpha(1f);
         }
@@ -983,6 +1098,7 @@ public final class MinimalMiniplayerPatch {
         if (!ticking) return;
 
         captureModernOverlayButtons(controlsRef.get());
+        updateModernOverlayButtonVisibility();
         updateText();
         updateVideoClip();
 

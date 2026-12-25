@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299990'
+$MinimumInstalledVersionCode = '1561299991'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -573,6 +573,12 @@ $minimalExtensionClasses = @($updateSmaliFiles | Where-Object { $_.Name -eq 'Min
 if ($minimalExtensionClasses.Count -ne 1) {
     throw "Expected exactly one MinimalMiniplayerPatch DEX class; found $($minimalExtensionClasses.Count)."
 }
+
+$minimalExtensionText = [IO.File]::ReadAllText($minimalExtensionClasses[0].FullName)
+if ($minimalExtensionText.Contains('hideViewByRemovingFromParentUnderCondition')) {
+    throw 'Final Minimal 1 DEX still removes native overlay buttons from their parent.'
+}
+Add-Report 'FINAL_DEX_MINIMAL_NATIVE_OVERLAY_BUTTONS_REMAIN_ATTACHED=VERIFIED'
 foreach ($marker in @(
     'MinimalMiniplayerPatch;->setLegacyControls(Landroid/view/ViewGroup;)V',
     'MinimalMiniplayerPatch;->getLegacyControlsVisibility(I)I',
@@ -580,6 +586,9 @@ foreach ($marker in @(
     'MinimalMiniplayerPatch;->getMinimalBarBounds(Landroid/graphics/Rect;)Landroid/graphics/Rect;',
     'MinimalMiniplayerPatch;->applyVideoRect(Landroid/graphics/Rect;)V',
     'MinimalMiniplayerPatch;->alignPlayerSurfaceToBar(Landroid/view/View;)V',
+    'MinimalMiniplayerPatch;->setPlayerSurfaceGestures(Landroid/view/View;)V',
+    'MinimalMiniplayerPatch;->updateModernOverlayButtonVisibility()V',
+    'MinimalMiniplayerPatch;->shouldHideModernOverlayButtons()Z',
     'MinimalMiniplayerPatch;->restorePlayerSurfacePosition(Landroid/view/View;)V',
     'MinimalMiniplayerPatch;->isLandscapeUi()Z',
     'MinimalMiniplayerPatch;->holdTouch(Landroid/view/View;)V',
