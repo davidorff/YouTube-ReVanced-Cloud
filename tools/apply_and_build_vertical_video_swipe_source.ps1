@@ -647,6 +647,43 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
         throw 'YouTube 21.39.525 direct media-progress call resolver was not applied exactly.'
     }
     Write-Log 'VIDEO_INFORMATION_21_39_525_TIME_HOOK=APPLIED'
+    # Target workflow uses playback at x1 only. ReVanced's menu fingerprints for
+    # the legacy and bottom-sheet speed controls do not match YouTube 21.39.525.
+    # Minimal Miniplayer needs video time/seek/metadata, not speed-menu mutation hooks.
+    $playbackSpeedHooksPattern = '(?s)        /\*\r?\n         \* Hook the user playback speed selection\.\r?\n         \*/.*?(?=        val videoQualityClassType\s*:)'
+    $playbackSpeedHooksMatches = [regex]::Matches($videoInformationPatchText, $playbackSpeedHooksPattern)
+    if ($playbackSpeedHooksMatches.Count -ne 1) {
+        throw "Expected exactly one legacy playback-speed hook section; found $($playbackSpeedHooksMatches.Count)."
+    }
+    $videoInformationPatchText = [regex]::Replace(
+        $videoInformationPatchText,
+        $playbackSpeedHooksPattern,
+        ('        // v9989: playback-speed menu hooks omitted; x1 playback does not require them.' + [Environment]::NewLine + [Environment]::NewLine)
+    )
+
+    $legacyPlaybackSpeedHookCalls = @'
+        onCreateHook(EXTENSION_CLASS_DESCRIPTOR, "initialize")
+        videoSpeedChangedHook(EXTENSION_CLASS_DESCRIPTOR, "videoSpeedChanged")
+        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")
+'@
+    $x1OnlyPlaybackSpeedHookCalls = @'
+        onCreateHook(EXTENSION_CLASS_DESCRIPTOR, "initialize")
+        // v9989: retain player initialization; omit playback-speed mutation callbacks.
+'@
+    $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $legacyPlaybackSpeedHookCalls $x1OnlyPlaybackSpeedHookCalls 'Omit playback-speed hooks for x1-only target'
+    foreach ($forbiddenSpeedHook in @(
+        'onPlaybackSpeedItemClickParentMethod.immutableClassDef.getOnPlaybackSpeedItemClickMethod()',
+        'playbackSpeedClassMethod.apply',
+        'playbackSpeedMenuSpeedChangedMethodMatch.let',
+        'videoSpeedChangedHook(EXTENSION_CLASS_DESCRIPTOR',
+        'userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR'
+    )) {
+        if ($videoInformationPatchText.Contains($forbiddenSpeedHook)) {
+            throw "Playback-speed menu hook was not removed: $forbiddenSpeedHook"
+        }
+    }
+    Write-Log 'VIDEO_INFORMATION_21_39_525_PLAYBACK_SPEED_HOOKS=OMITTED_X1_ONLY'
+
 
     if (-not $videoInformationPatchText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
         $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata resolver'
@@ -778,7 +815,7 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
         println("MINIMAL_1_VIDEO_METADATA_HANDLER_COUNT=${channelInformationMethods.size}")
         println("MINIMAL_1_VIDEO_METADATA_RESPONSE_TYPE=$playerResponseType")
 '@
-        $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText '        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")' ('        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")' + [Environment]::NewLine + [Environment]::NewLine + $metadataHook) 'Integrate Extended 540 video title/channel metadata hooks'
+        $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText '        videoTimeHook(EXTENSION_CLASS_DESCRIPTOR, "setVideoTime")' ('        videoTimeHook(EXTENSION_CLASS_DESCRIPTOR, "setVideoTime")' + [Environment]::NewLine + [Environment]::NewLine + $metadataHook) 'Integrate Extended 540 video title/channel metadata hooks'
         Write-Utf8NoBom $videoInformationPatchPath $videoInformationPatchText
     }
 
