@@ -44,7 +44,7 @@ internal fun ClassDef.getOnPlaybackSpeedItemClickMethod() = firstMethodDeclarati
 }
 
 internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodMatch by
-composingFirstMethod("Media progress reported outside media playback: ") {
+composingFirstMethod("Media progress reported outside media playback: %s") {
     // In YouTube 21.39.525 the marker method calls bQ() with INVOKE_DIRECT
     // (not INVOKE_DIRECT_RANGE), followed by the controller IGET_OBJECT.
     // Keep the ordered pair so the first matched instruction remains the
