@@ -306,7 +306,10 @@ val videoInformationPatch = bytecodePatch(
         /*
          * Hook the methods which set the time
          */
-        videoTimeHook(EXTENSION_CLASS_DESCRIPTOR, "setVideoTime")
+        timeMethod.addInstruction(
+            timeInitInsertIndex++,
+            "invoke-static/range { p1 .. p2 }, $EXTENSION_CLASS_DESCRIPTOR->setVideoTime(J)V",
+        )
 
         // Resolve the audited factory by its full DEX descriptor and class shape.
         // Do not rely on the declarative instructions() matcher here: the stock
