@@ -609,7 +609,7 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
     $directTimeHookBlock = @'
         // The marker method reports progress through a wide-range constructor call.
         // Resolve the called constructor itself, not the marker method or its unrelated
-        // zero-argument bQ()Z helper. videoTimeHook expects p1,p2 to be a long value.
+        // zero-argument bQ()Z helper. The time-hook contract uses p1,p2 as a wide long.
         val timeReferenceMethod = playerControllerSetTimeReferenceMethodOrNull
             ?: throw PatchException(
                 "Could not find the unique YouTube 21.39.525 media-progress marker method.",
@@ -846,7 +846,13 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
         println("MINIMAL_1_VIDEO_METADATA_HANDLER_COUNT=${channelInformationMethods.size}")
         println("MINIMAL_1_VIDEO_METADATA_RESPONSE_TYPE=$playerResponseType")
 '@
-        $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText '        videoTimeHook(EXTENSION_CLASS_DESCRIPTOR, "setVideoTime")' ('        videoTimeHook(EXTENSION_CLASS_DESCRIPTOR, "setVideoTime")' + [Environment]::NewLine + [Environment]::NewLine + $metadataHook) 'Integrate Extended 540 video title/channel metadata hooks'
+        $wideTimeHookCall = @'
+        timeMethod.addInstruction(
+            timeInitInsertIndex++,
+            "invoke-static/range { p1 .. p2 }, $EXTENSION_CLASS_DESCRIPTOR->setVideoTime(J)V",
+        )
+'@
+        $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText '        videoTimeHook(EXTENSION_CLASS_DESCRIPTOR, "setVideoTime")' ($wideTimeHookCall + [Environment]::NewLine + [Environment]::NewLine + $metadataHook) 'Integrate range-safe video-time and Extended 540 video metadata hooks'
         Write-Utf8NoBom $videoInformationPatchPath $videoInformationPatchText
     }
 
