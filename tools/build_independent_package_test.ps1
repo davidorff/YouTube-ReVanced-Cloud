@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299989'
+$MinimumInstalledVersionCode = '1561299990'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -461,7 +461,7 @@ Add-Report 'BASELINE_APK_STAGED_FOR_AUDIT_ONLY=True'
 # Build a second APK as an update candidate for the version above. It must keep
 # the same package ID and signing identity while increasing only versionCode.
 $UpdateVersionCode = ([int]$MinimumInstalledVersionCode + 1).ToString()
-if ([int]$UpdateVersionCode -lt 1561299990 -or [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
+if ([int]$UpdateVersionCode -lt 1561299991 -or [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
     throw 'Update candidate versionCode must be greater than both the prior base APK and the currently installed candidate.'
 }
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
@@ -579,6 +579,10 @@ foreach ($marker in @(
     'MinimalMiniplayerPatch;->setBoundsController(',
     'MinimalMiniplayerPatch;->getMinimalBarBounds(Landroid/graphics/Rect;)Landroid/graphics/Rect;',
     'MinimalMiniplayerPatch;->applyVideoRect(Landroid/graphics/Rect;)V',
+    'MinimalMiniplayerPatch;->alignPlayerSurfaceToBar(Landroid/view/View;)V',
+    'MinimalMiniplayerPatch;->restorePlayerSurfacePosition(Landroid/view/View;)V',
+    'MinimalMiniplayerPatch;->isLandscapeUi()Z',
+    'MinimalMiniplayerPatch;->holdTouch(Landroid/view/View;)V',
     'MinimalMiniplayerPatch;->getMiniplayerBounds(IIII)Landroid/graphics/Rect;',
     'MinimalMiniplayerPatch;->setPlaybackIcon(I)V',
     'VideoInformation;->setChannelId(Ljava/lang/String;)V',
