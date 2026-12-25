@@ -134,6 +134,8 @@ public final class MinimalMiniplayerPatch {
     private static WeakReference<View> positionedPlayerRef = new WeakReference<>(null);
     private static float originalPlayerTranslationX;
     private static float originalPlayerTranslationY;
+    private static int lastPlayerOffsetX = Integer.MIN_VALUE;
+    private static int lastPlayerOffsetY = Integer.MIN_VALUE;
     private static WeakReference<View> modernActionButtonRef = new WeakReference<>(null);
     private static WeakReference<View> modernCloseButtonRef = new WeakReference<>(null);
     private static WeakReference<View> modernExpandButtonRef = new WeakReference<>(null);
@@ -384,6 +386,8 @@ public final class MinimalMiniplayerPatch {
      */
     public static void applyVideoRect(Rect videoRect) {
         try {
+            if (!ENABLED) return;
+
             if (!shouldUseMinimalBar() || !inBarMode()) {
                 // Restore the full video rect between expanded and minimized states.
                 videoRect.left = 0;
@@ -1077,9 +1081,15 @@ public final class MinimalMiniplayerPatch {
         player.setTranslationX(originalPlayerTranslationX + dx);
         player.setTranslationY(originalPlayerTranslationY + dy);
 
-        Logger.printDebug(() -> "Minimal 1 player surface aligned to bar: offset="
-                + Math.round(dx) + "," + Math.round(dy)
-                + " bounds=" + currentBounds.width() + "x" + currentBounds.height());
+        final int offsetX = Math.round(dx);
+        final int offsetY = Math.round(dy);
+        if (offsetX != lastPlayerOffsetX || offsetY != lastPlayerOffsetY) {
+            lastPlayerOffsetX = offsetX;
+            lastPlayerOffsetY = offsetY;
+            Logger.printDebug(() -> "Minimal 1 player surface aligned to bar: offset="
+                    + offsetX + "," + offsetY
+                    + " bounds=" + currentBounds.width() + "x" + currentBounds.height());
+        }
     }
 
     private static void restorePlayerSurfacePosition(View player) {
