@@ -44,6 +44,7 @@ on:
       - work/revanced-v9990-videotime-target-register-fix-20261225
       - work/revanced-v9991-miniplayer-layout-touch-landscape-20261225
       - work/revanced-v9992-player-touch-landscape-guard-20261225
+      - work/revanced-v9993-minimal1-landscape-layout-20261226
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1

@@ -294,11 +294,8 @@ public final class MinimalMiniplayerPatch {
                 return original;
             }
 
-            if (isLandscapeUi()) {
-                leaveMinimalBarMode();
-                return original;
-            }
-
+            // Minimal 1 is orientation-independent. In landscape, use the measured app
+            // window width and the native resting bottom edge just as in portrait.
             if (applyingBounds) {
                 // Our own bounds pass is echoed back through YouTube's hook.
                 currentBounds.set(original);
@@ -436,7 +433,8 @@ public final class MinimalMiniplayerPatch {
     }
 
     private static boolean shouldUseMinimalBar() {
-        return ENABLED && !isLandscapeUi();
+        // The selected Minimal 1 layout must not revert to YouTube's stock card in landscape.
+        return ENABLED;
     }
 
     private static void leaveMinimalBarMode() {
@@ -1037,7 +1035,8 @@ public final class MinimalMiniplayerPatch {
         final boolean minimized = PlayerType.getCurrent() == PlayerType.WATCH_WHILE_MINIMIZED;
         final boolean minimalBar = minimized && shouldUseMinimalBar();
 
-        if (ENABLED && isLandscapeUi()) leaveMinimalBarMode();
+        // Keep Minimal 1 active after orientation changes; subsequent bounds/layout passes
+        // recalculate the bar from the newly measured app window.
         updateVideoClip();
         startTicking(minimalBar);
         refreshContents();

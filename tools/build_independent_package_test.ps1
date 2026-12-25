@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299991'
+$MinimumInstalledVersionCode = '1561299992'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -579,6 +579,24 @@ if ($minimalExtensionText.Contains('hideViewByRemovingFromParentUnderCondition')
     throw 'Final Minimal 1 DEX still removes native overlay buttons from their parent.'
 }
 Add-Report 'FINAL_DEX_MINIMAL_NATIVE_OVERLAY_BUTTONS_REMAIN_ATTACHED=VERIFIED'
+
+# Minimal 1 must not be disabled by orientation in the final built DEX.
+$minimalModePattern = '(?ms)^\s*\.method\s+[^\r\n]*\bshouldUseMinimalBar\(\)Z\s*\r?\n.*?^\s*\.end method\s*$'
+$minimalModeMatch = [regex]::Match($minimalExtensionText,$minimalModePattern)
+if (-not $minimalModeMatch.Success -or
+    $minimalModeMatch.Value -notmatch 'sget-boolean' -or
+    $minimalModeMatch.Value -match 'isLandscapeUi|leaveMinimalBarMode') {
+    throw 'Final Minimal 1 mode selector is still orientation-gated or does not return the configured ENABLED state.'
+}
+Add-Report 'FINAL_DEX_MINIMAL_1_LANDSCAPE_MODE_SUPPORT=VERIFIED'
+
+$minimalBoundsPattern = '(?ms)^\s*\.method\s+[^\r\n]*\bgetMinimalBarBounds\(Landroid/graphics/Rect;\)Landroid/graphics/Rect;\s*\r?\n.*?^\s*\.end method\s*$'
+$minimalBoundsMatch = [regex]::Match($minimalExtensionText,$minimalBoundsPattern)
+if (-not $minimalBoundsMatch.Success -or
+    $minimalBoundsMatch.Value -match 'isLandscapeUi|leaveMinimalBarMode') {
+    throw 'Final Minimal 1 bounds hook still bypasses custom bounds in landscape.'
+}
+Add-Report 'FINAL_DEX_MINIMAL_1_LANDSCAPE_BOUNDS=VERIFIED'
 foreach ($marker in @(
     'MinimalMiniplayerPatch;->setLegacyControls(Landroid/view/ViewGroup;)V',
     'MinimalMiniplayerPatch;->getLegacyControlsVisibility(I)I',
@@ -591,6 +609,7 @@ foreach ($marker in @(
     'MinimalMiniplayerPatch;->shouldHideModernOverlayButtons()Z',
     'MinimalMiniplayerPatch;->restorePlayerSurfacePosition(Landroid/view/View;)V',
     'MinimalMiniplayerPatch;->isLandscapeUi()Z',
+    'MinimalMiniplayerPatch;->shouldUseMinimalBar()Z',
     'MinimalMiniplayerPatch;->holdTouch(Landroid/view/View;)V',
     'MinimalMiniplayerPatch;->getMiniplayerBounds(IIII)Landroid/graphics/Rect;',
     'MinimalMiniplayerPatch;->setPlaybackIcon(I)V',
