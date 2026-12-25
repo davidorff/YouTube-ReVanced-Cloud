@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299988'
+$MinimumInstalledVersionCode = '1561299989'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -461,7 +461,7 @@ Add-Report 'BASELINE_APK_STAGED_FOR_AUDIT_ONLY=True'
 # Build a second APK as an update candidate for the version above. It must keep
 # the same package ID and signing identity while increasing only versionCode.
 $UpdateVersionCode = ([int]$MinimumInstalledVersionCode + 1).ToString()
-if ([int]$UpdateVersionCode -lt 1561299989 -or [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
+if ([int]$UpdateVersionCode -lt 1561299990 -or [int]$UpdateVersionCode -le [int]$ExpectedVersionCode -or [int]$UpdateVersionCode -le [int]$MinimumInstalledVersionCode) {
     throw 'Update candidate versionCode must be greater than both the prior base APK and the currently installed candidate.'
 }
 $updateApk = Join-Path $OutputRoot "YouTube-ReVanced-21.39.525-Vertical-Swipe-GmsCore-Independent-UPDATE-$UpdateVersionCode-$stamp.apk"
@@ -550,6 +550,23 @@ if ($decodeUpdate.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $dexDecodeRoot
 $updateSmaliFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.smali' -File -Recurse)
 if ($updateSmaliFiles.Count -eq 0) { throw 'Final update DEX decode contains no Smali files.' }
 $updateSmaliText = ($updateSmaliFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+
+# Verify that the video-time hook is attached to the wide-long progress-data constructor.
+# This rejects the v9989 regression that injected p1,p2 into the zero-argument bQ()Z method.
+$timeHookVerifier = Join-Path $PSScriptRoot 'verify_video_time_hook_target.py'
+if (-not (Test-Path -LiteralPath $timeHookVerifier -PathType Leaf)) {
+    throw 'Final video-time hook target verifier is missing.'
+}
+$python = Get-Command python.exe -ErrorAction Stop
+$timeHookAudit = Invoke-Captured 'VERIFY FINAL VIDEO-TIME HOOK TARGET AND WIDE PARAMETER REGISTERS' $python.Source @(
+    $timeHookVerifier,
+    $dexDecodeRoot
+)
+if ($timeHookAudit.ExitCode -ne 0) {
+    throw 'Final DEX video-time hook target/register validation failed.'
+}
+Add-Report 'FINAL_DEX_VIDEO_TIME_HOOK_TARGET=VERIFIED'
+Add-Report 'FINAL_DEX_VIDEO_TIME_INVALID_BQ_HOOK=ABSENT'
 
 # Verify Minimal 1 callsites in the final update DEX, not just their source files.
 $minimalExtensionClasses = @($updateSmaliFiles | Where-Object { $_.Name -eq 'MinimalMiniplayerPatch.smali' })
