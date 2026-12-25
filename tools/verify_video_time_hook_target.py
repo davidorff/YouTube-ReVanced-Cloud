@@ -61,14 +61,14 @@ def main() -> int:
         progress_data = read_smali_class(root, "Laqmj;")
         constructor = method_block(progress_data, TIME_CONSTRUCTOR, owner="Laqmj;")
         calls = re.findall(
-            r"(?m)^\s*invoke-static\s+\{\s*p1\s*,\s*p2\s*\},\s*"
+            r"(?m)^\s*invoke-static/range\s+\{\s*p1\s*\.\.\s*p2\s*\},\s*"
             + re.escape(EXTENSION_CALL)
             + r"\s*$",
             constructor,
         )
         if len(calls) != 1:
             raise RuntimeError(
-                "Expected exactly one p1,p2 wide-time hook in "
+                "Expected exactly one range-safe p1,p2 wide-time hook in "
                 f"Laqmj;->{TIME_CONSTRUCTOR}; found {len(calls)}"
             )
 
