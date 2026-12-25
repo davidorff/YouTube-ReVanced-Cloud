@@ -49,10 +49,9 @@ composingFirstMethod("Media progress reported outside media playback: %s") {
     // (not INVOKE_DIRECT_RANGE), followed by the controller IGET_OBJECT.
     // Keep the ordered pair so the first matched instruction remains the
     // time-update hook anchor used by VideoInformationPatch.
-    opcodes(
-        Opcode.INVOKE_DIRECT,
-        Opcode.IGET_OBJECT,
-    )
+    // The marker method starts with an unrelated IGET_OBJECT, then calls
+    // bQ() using INVOKE_DIRECT. Anchor the time hook at that first direct call.
+    opcodes(Opcode.INVOKE_DIRECT)
     // YouTube 21.39 formats the diagnostic string with a placeholder. Match
     // the stable prefix within the same method instead of the old full text.
     custom {
