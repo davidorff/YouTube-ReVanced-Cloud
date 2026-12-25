@@ -276,7 +276,7 @@ val videoInformationPatch = bytecodePatch(
             )
         }
         val timeReferenceInstruction =
-            timeReferenceImplementation.instructions[timeReferenceCallIndices.single()] as ReferenceInstruction
+            timeReferenceImplementation.instructions.elementAt(timeReferenceCallIndices.single()) as ReferenceInstruction
         val timeMethodReference = timeReferenceInstruction.reference as MethodReference
         val timeMethodClass = firstClassDef(timeMethodReference.definingClass)
         val timeMethodCandidates = timeMethodClass.methods.filter { candidate ->
