@@ -242,25 +242,27 @@ val videoInformationPatch = bytecodePatch(
         /*
          * Set the video time method
          */
-        // Resolve the unique audited marker method by its exact string, then find
-        // the exact bQ() direct call inside its DEX instructions. This bypasses the
-        // Patcher CompositeMatch opcode matcher, which returned null despite the
-        // marker and call both being present in the pinned 21.39.525 stock DEX.
+        // The marker method reports progress through a wide-range constructor call.
+        // Resolve the called constructor itself, not the marker method or its unrelated
+        // zero-argument bQ()Z helper. videoTimeHook expects p1,p2 to be a long value.
         val timeReferenceMethod = playerControllerSetTimeReferenceMethodOrNull
             ?: throw PatchException(
                 "Could not find the unique YouTube 21.39.525 media-progress marker method.",
             )
         val timeReferenceImplementation = timeReferenceMethod.implementation
             ?: throw PatchException("The matched media-progress marker method has no implementation.")
+        val expectedTimeMethodParameters = listOf(
+            "J", "J", "J", "J", "J", "J", "J", "Z", "Ljava/lang/String;",
+        )
         val timeReferenceCallIndices = timeReferenceImplementation.instructions.mapIndexedNotNull { index, instruction ->
             val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
             if (
-                instruction.opcode == Opcode.INVOKE_DIRECT &&
+                instruction.opcode == Opcode.INVOKE_DIRECT_RANGE &&
                 reference != null &&
-                reference.definingClass == "Lascd;" &&
-                reference.name == "bQ" &&
-                reference.parameterTypes.isEmpty() &&
-                reference.returnType == "Z"
+                reference.definingClass == "Laqmj;" &&
+                reference.name == "<init>" &&
+                reference.parameterTypes == expectedTimeMethodParameters &&
+                reference.returnType == "V"
             ) {
                 index
             } else {
@@ -269,11 +271,37 @@ val videoInformationPatch = bytecodePatch(
         }
         if (timeReferenceCallIndices.size != 1) {
             throw PatchException(
-                "Expected exactly one Lascd;->bQ()Z call in the media-progress marker method; " +
+                "Expected exactly one Laqmj.<init>(JJJJJJJZLjava/lang/String;)V progress-data call; " +
                     "found ${timeReferenceCallIndices.size}.",
             )
         }
-        timeMethod = navigate(timeReferenceMethod).to(timeReferenceCallIndices.single()).stop()
+        val timeReferenceInstruction =
+            timeReferenceImplementation.instructions[timeReferenceCallIndices.single()] as ReferenceInstruction
+        val timeMethodReference = timeReferenceInstruction.reference as MethodReference
+        val timeMethodClass = firstClassDef(timeMethodReference.definingClass)
+        val timeMethodCandidates = timeMethodClass.methods.filter { candidate ->
+            candidate.name == timeMethodReference.name &&
+                candidate.parameterTypes == timeMethodReference.parameterTypes &&
+                candidate.returnType == timeMethodReference.returnType
+        }
+        if (timeMethodCandidates.size != 1) {
+            throw PatchException(
+                "Expected exactly one resolved video-time target method; found ${timeMethodCandidates.size}.",
+            )
+        }
+        timeMethod = timeMethodCandidates.single()
+        if (
+            timeMethod.parameterTypes.firstOrNull() != "J" ||
+            (timeMethod.accessFlags and AccessFlags.STATIC.value) != 0
+        ) {
+            throw PatchException(
+                "Resolved video-time target does not expose its first long parameter as p1,p2.",
+            )
+        }
+        println(
+            "VIDEO_INFORMATION_TIME_HOOK_TARGET=${timeMethod.definingClass}->${timeMethod.name}" +
+                "(JJJJJJJZLjava/lang/String;)V",
+        )
 
         /*
          * Hook the methods which set the time
