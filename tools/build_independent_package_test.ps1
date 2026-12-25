@@ -608,7 +608,7 @@ foreach ($marker in @(
     'MinimalMiniplayerPatch;->updateModernOverlayButtonVisibility()V',
     'MinimalMiniplayerPatch;->shouldHideModernOverlayButtons()Z',
     'MinimalMiniplayerPatch;->restorePlayerSurfacePosition(Landroid/view/View;)V',
-    'MinimalMiniplayerPatch;->isLandscapeUi()Z',
+    # isLandscapeUi() was intentionally removed in v9993; Minimal 1 is no longer disabled on rotation.
     'MinimalMiniplayerPatch;->shouldUseMinimalBar()Z',
     'MinimalMiniplayerPatch;->holdTouch(Landroid/view/View;)V',
     'MinimalMiniplayerPatch;->getMiniplayerBounds(IIII)Landroid/graphics/Rect;',
