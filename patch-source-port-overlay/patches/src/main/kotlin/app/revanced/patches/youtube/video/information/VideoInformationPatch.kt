@@ -242,8 +242,38 @@ val videoInformationPatch = bytecodePatch(
         /*
          * Set the video time method
          */
-        timeMethod = navigate(playerControllerSetTimeReferenceMethodMatch.immutableMethod)
-            .to(playerControllerSetTimeReferenceMethodMatch[0]).stop()
+        // Resolve the unique audited marker method by its exact string, then find
+        // the exact bQ() direct call inside its DEX instructions. This bypasses the
+        // Patcher CompositeMatch opcode matcher, which returned null despite the
+        // marker and call both being present in the pinned 21.39.525 stock DEX.
+        val timeReferenceMethod = playerControllerSetTimeReferenceMethodOrNull
+            ?: throw PatchException(
+                "Could not find the unique YouTube 21.39.525 media-progress marker method.",
+            )
+        val timeReferenceImplementation = timeReferenceMethod.implementation
+            ?: throw PatchException("The matched media-progress marker method has no implementation.")
+        val timeReferenceCallIndices = timeReferenceImplementation.instructions.mapIndexedNotNull { index, instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            if (
+                instruction.opcode == Opcode.INVOKE_DIRECT &&
+                reference != null &&
+                reference.definingClass == "Lascd;" &&
+                reference.name == "bQ" &&
+                reference.parameterTypes.isEmpty() &&
+                reference.returnType == "Z"
+            ) {
+                index
+            } else {
+                null
+            }
+        }
+        if (timeReferenceCallIndices.size != 1) {
+            throw PatchException(
+                "Expected exactly one Lascd;->bQ()Z call in the media-progress marker method; " +
+                    "found ${timeReferenceCallIndices.size}.",
+            )
+        }
+        timeMethod = navigate(timeReferenceMethod).to(timeReferenceCallIndices.single()).stop()
 
         /*
          * Hook the methods which set the time
