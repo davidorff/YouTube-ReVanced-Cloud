@@ -14,6 +14,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.AnimatedVectorDrawable;
@@ -129,6 +130,10 @@ public final class MinimalMiniplayerPatch {
     private static WeakReference<TextView> titleRef = new WeakReference<>(null);
     private static WeakReference<TextView> subtitleRef = new WeakReference<>(null);
     private static WeakReference<ImageView> playPauseRef = new WeakReference<>(null);
+    private static WeakReference<View> closeButtonRef = new WeakReference<>(null);
+    private static WeakReference<View> positionedPlayerRef = new WeakReference<>(null);
+    private static float originalPlayerTranslationX;
+    private static float originalPlayerTranslationY;
     private static WeakReference<View> modernActionButtonRef = new WeakReference<>(null);
     private static WeakReference<View> modernCloseButtonRef = new WeakReference<>(null);
     private static WeakReference<View> modernExpandButtonRef = new WeakReference<>(null);
@@ -196,6 +201,7 @@ public final class MinimalMiniplayerPatch {
 
             ImageView close = Utils.getChildViewByResourceName(controlsLayout, "floaty_close_button");
             if (close != null) {
+                closeButtonRef = new WeakReference<>(close);
                 close.setOnClickListener(v -> closeBar());
                 holdTouch(close);
                 setIcon(close, "yt_outline_experimental_x_vd_theme_24", "yt_outline_x_black_24");
@@ -249,7 +255,7 @@ public final class MinimalMiniplayerPatch {
      */
     public static int getLegacyControlsVisibility(int original) {
         // Any other shape and these would sit across the whole screen.
-        if (ENABLED && inBarMode()) {
+        if (shouldUseMinimalBar() && inBarMode()) {
             // YouTube also changes alpha just before this hook. The custom morph owns it.
             setContentAlpha(morphing ? contentAlpha : 1f);
 
@@ -278,6 +284,11 @@ public final class MinimalMiniplayerPatch {
     public static Rect getMinimalBarBounds(Rect original) {
         try {
             if (!ENABLED) {
+                return original;
+            }
+
+            if (isLandscapeUi()) {
+                leaveMinimalBarMode();
                 return original;
             }
 
@@ -373,9 +384,7 @@ public final class MinimalMiniplayerPatch {
      */
     public static void applyVideoRect(Rect videoRect) {
         try {
-            if (!ENABLED) return;
-
-            if (!inBarMode()) {
+            if (!shouldUseMinimalBar() || !inBarMode()) {
                 // Restore the full video rect between expanded and minimized states.
                 videoRect.left = 0;
                 videoRect.right = getWidthPixels();
@@ -392,6 +401,36 @@ public final class MinimalMiniplayerPatch {
         } catch (Exception ex) {
             Logger.printException(() -> "applyVideoRect failure", ex);
         }
+    }
+
+    private static boolean isLandscapeUi() {
+        ViewGroup controls = controlsRef.get();
+        if (controls == null) return false;
+
+        int orientation = controls.getResources().getConfiguration().orientation;
+        if (orientation == Configuration.ORIENTATION_LANDSCAPE) return true;
+        if (orientation == Configuration.ORIENTATION_PORTRAIT) return false;
+
+        View root = controls.getRootView();
+        return root.getHeight() > 0 && root.getWidth() > root.getHeight();
+    }
+
+    private static boolean shouldUseMinimalBar() {
+        return ENABLED && !isLandscapeUi();
+    }
+
+    private static void leaveMinimalBarMode() {
+        cancelMorph();
+        barShapeApplied = false;
+        setContentAlpha(1f);
+
+        View player = watchPlayerRef.get();
+        if (player == null) player = findInWindow("watch_player");
+        if (player != null) {
+            restorePlayerSurfacePosition(player);
+            player.setClipBounds(null);
+        }
+        showControls(false);
     }
 
     private static boolean inBarMode() {
@@ -528,7 +567,7 @@ public final class MinimalMiniplayerPatch {
      * Called from {@link MiniplayerPatch} for each modern overlay button that is created.
      */
     static void setModernOverlayButton(View button) {
-        if (!ENABLED) return;
+        if (!shouldUseMinimalBar()) return;
 
         try {
             final int id = button.getId();
@@ -593,7 +632,7 @@ public final class MinimalMiniplayerPatch {
             public boolean onTouch(View view, MotionEvent event) {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        if (!ENABLED || (!inBarMode()
+                        if (!shouldUseMinimalBar() || (!inBarMode()
                                 && PlayerType.getCurrent() != PlayerType.WATCH_WHILE_MINIMIZED)) {
                             tracking = false;
                             return false;
@@ -632,6 +671,13 @@ public final class MinimalMiniplayerPatch {
                             closeBar();
                         } else if (Math.abs(event.getRawX() - downX) < slop
                                 && Math.abs(event.getRawY() - downY) < slop) {
+                            // If the parent receives a touch that visually landed on a button,
+                            // dispatch to that control instead of expanding the player.
+                            View control = controlButtonAt(event.getRawX(), event.getRawY());
+                            if (control != null) {
+                                control.performClick();
+                                return true;
+                            }
                             // Goes through click semantics for accessibility services.
                             view.performClick();
                         }
@@ -672,7 +718,7 @@ public final class MinimalMiniplayerPatch {
      * full-screen vertical next/previous recognition.
      */
     public static boolean isPointInsideMinimalMiniplayer(float rawX, float rawY) {
-        if (!ENABLED || (!inBarMode()
+        if (!shouldUseMinimalBar() || (!inBarMode()
                 && PlayerType.getCurrent() != PlayerType.WATCH_WHILE_MINIMIZED)) {
             return false;
         }
@@ -758,12 +804,41 @@ public final class MinimalMiniplayerPatch {
 
     @SuppressLint("ClickableViewAccessibility")
     private static void holdTouch(View button) {
-        button.setOnTouchListener((view, event) -> {
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                keepTouchFromParent(view);
-            }
+        final int slop = Dim.dp20;
+        button.setOnTouchListener(new View.OnTouchListener() {
+            float downX;
+            float downY;
+            boolean tracking;
 
-            return false;
+            @Override
+            public boolean onTouch(View view, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        keepTouchFromParent(view);
+                        downX = event.getX();
+                        downY = event.getY();
+                        tracking = true;
+                        // Consume the complete button stream so the bar's expand gesture
+                        // cannot also receive the same tap.
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        return tracking;
+                    case MotionEvent.ACTION_UP:
+                        if (!tracking) return false;
+                        tracking = false;
+                        if (Math.abs(event.getX() - downX) < slop
+                                && Math.abs(event.getY() - downY) < slop) {
+                            view.performClick();
+                        }
+                        return true;
+                    case MotionEvent.ACTION_CANCEL:
+                        boolean wasTracking = tracking;
+                        tracking = false;
+                        return wasTracking;
+                    default:
+                        return tracking;
+                }
+            }
         });
     }
 
@@ -775,6 +850,16 @@ public final class MinimalMiniplayerPatch {
         if (parent != null) {
             parent.requestDisallowInterceptTouchEvent(true);
         }
+    }
+
+    private static View controlButtonAt(float rawX, float rawY) {
+        View playPause = playPauseRef.get();
+        if (containsScreenPoint(playPause, rawX, rawY)) return playPause;
+
+        View close = closeButtonRef.get();
+        if (containsScreenPoint(close, rawX, rawY)) return close;
+
+        return null;
     }
 
     private static boolean clickModernButton(WeakReference<View> buttonRef, String description) {
@@ -798,9 +883,11 @@ public final class MinimalMiniplayerPatch {
             final boolean minimized = type == PlayerType.WATCH_WHILE_MINIMIZED;
 
             Utils.runOnMainThreadNowOrLater(() -> {
-                startTicking(minimized);
+                final boolean minimalBar = minimized && shouldUseMinimalBar();
+                startTicking(minimalBar);
 
-                if (minimized) {
+                if (minimalBar) {
+                    captureModernOverlayButtons(controlsRef.get());
                     refreshContents();
                     applyBarShape();
                 } else {
@@ -808,11 +895,15 @@ public final class MinimalMiniplayerPatch {
 
                     // A dismissal is the bar sliding itself away, anything else grows the
                     // player back and has to be uncovered, or it stays clipped.
-                    if (type != PlayerType.WATCH_WHILE_SLIDING_MINIMIZED_DISMISSED) {
+                    if (type != PlayerType.WATCH_WHILE_SLIDING_MINIMIZED_DISMISSED
+                            || !shouldUseMinimalBar()) {
                         cancelMorph();
                     }
 
-                    if (!morphing) {
+                    View player = watchPlayerRef.get();
+                    if (player != null) restorePlayerSurfacePosition(player);
+
+                    if (!morphing || !shouldUseMinimalBar()) {
                         // Done here as well, YouTube does not always run its own pass in time.
                         showControls(false);
                     }
@@ -826,12 +917,14 @@ public final class MinimalMiniplayerPatch {
 
     private static void updateBar() {
         final boolean minimized = PlayerType.getCurrent() == PlayerType.WATCH_WHILE_MINIMIZED;
+        final boolean minimalBar = minimized && shouldUseMinimalBar();
 
+        if (ENABLED && isLandscapeUi()) leaveMinimalBarMode();
         updateVideoClip();
-        startTicking(minimized);
+        startTicking(minimalBar);
         refreshContents();
-        showControls(minimized);
-        if (minimized && !morphing) {
+        showControls(minimalBar);
+        if (minimalBar && !morphing) {
             setContentAlpha(1f);
         }
     }
@@ -944,14 +1037,17 @@ public final class MinimalMiniplayerPatch {
         final int height = currentBounds.height();
         final int videoWidth = videoWidthFor(height);
 
-        // Only a bar is far wider than the video it holds. Going by the state instead would
-        // uncover the video for as long as the player still holds the bar shape. Ads are
-        // uncovered as well, their skip button is part of the overlay this hides.
-        if (!inBarMode() || height <= 0 || currentBounds.width() <= videoWidth || isSkipAdShown()) {
+        // The Minimal bar is a full-width control row, but YouTube leaves watch_player at its
+        // original 16:9 card position. Move the actual player surface into the thumbnail slot
+        // before clipping; clipping alone leaves a second floating video rectangle above the bar.
+        if (!shouldUseMinimalBar() || !inBarMode() || height <= 0
+                || currentBounds.width() <= videoWidth || isSkipAdShown()) {
+            restorePlayerSurfacePosition(watchPlayer);
             watchPlayer.setClipBounds(null);
             return;
         }
 
+        alignPlayerSurfaceToBar(watchPlayer);
         final int width = currentBounds.width();
         clipBounds.set(0, 0, videoWidth, height);
         if (Utils.isRightToLeftLocale()) {
@@ -959,6 +1055,38 @@ public final class MinimalMiniplayerPatch {
         }
 
         watchPlayer.setClipBounds(clipBounds);
+        ViewGroup controls = controlsRef.get();
+        if (controls != null) controls.bringToFront();
+    }
+
+    private static void alignPlayerSurfaceToBar(View player) {
+        if (positionedPlayerRef.get() != player) {
+            positionedPlayerRef = new WeakReference<>(player);
+            originalPlayerTranslationX = player.getTranslationX();
+            originalPlayerTranslationY = player.getTranslationY();
+        }
+
+        // Start from the layout-owned transform on every pass so a rotation or a bounds update
+        // cannot accumulate offsets.
+        player.setTranslationX(originalPlayerTranslationX);
+        player.setTranslationY(originalPlayerTranslationY);
+        player.getLocationInWindow(windowLocation);
+
+        final float dx = currentBounds.left - windowLocation[0];
+        final float dy = currentBounds.top - windowLocation[1];
+        player.setTranslationX(originalPlayerTranslationX + dx);
+        player.setTranslationY(originalPlayerTranslationY + dy);
+
+        Logger.printDebug(() -> "Minimal 1 player surface aligned to bar: offset="
+                + Math.round(dx) + "," + Math.round(dy)
+                + " bounds=" + currentBounds.width() + "x" + currentBounds.height());
+    }
+
+    private static void restorePlayerSurfacePosition(View player) {
+        if (positionedPlayerRef.get() == player) {
+            player.setTranslationX(originalPlayerTranslationX);
+            player.setTranslationY(originalPlayerTranslationY);
+        }
     }
 
     private static void showControls(boolean show) {
