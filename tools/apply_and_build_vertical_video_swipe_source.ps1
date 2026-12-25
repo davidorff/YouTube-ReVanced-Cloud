@@ -667,7 +667,7 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
             "VIDEO_INFORMATION_TIME_HOOK_TARGET=${timeMethod.definingClass}->${timeMethod.name}" +
                 "(JJJJJJJZLjava/lang/String;)V",
         )
-'@'@
+'@
     $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $legacyTimeHookBlock $directTimeHookBlock 'Resolve the actual 21.39.525 progress-data constructor for video time'
     if ($videoInformationPatchText.Contains('playerControllerSetTimeReferenceMethodMatch') -or
         -not $videoInformationPatchText.Contains('playerControllerSetTimeReferenceMethodOrNull') -or
