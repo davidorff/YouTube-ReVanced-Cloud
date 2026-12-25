@@ -41,15 +41,8 @@ internal fun ClassDef.getOnPlaybackSpeedItemClickMethod() = firstMethodDeclarati
     parameterTypes("L", "L", "I", "J")
 }
 
-internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodMatch by
-composingFirstMethod("Media progress reported outside media playback: %s") {
-    // The exact marker string above already constrains this to the unique
-    // YouTube 21.39.525 method. Anchor the hook at its first INVOKE_DIRECT
-    // instruction, which the audited DEX identifies as the bQ() call.
-    // Do not add a second string predicate: it duplicates the composing
-    // string filter and can reject an otherwise valid method match.
-    opcodes(Opcode.INVOKE_DIRECT)
-}
+internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull by
+    gettingFirstImmutableMethodOrNull("Media progress reported outside media playback: %s")
 
 internal val BytecodePatchContext.playVideoCheckVideoStreamingDataResponseMethod by gettingFirstImmutableMethodDeclaratively {
     instructions("playVideo called on player response with no videoStreamingData."())
