@@ -2,10 +2,8 @@ package app.revanced.patches.youtube.video.information
 
 import app.revanced.patcher.*
 import app.revanced.patcher.extensions.instructions
-import app.revanced.patcher.extensions.stringReference
 import app.revanced.patcher.patch.BytecodePatchContext
 import app.revanced.patches.youtube.shared.videoQualityChangedMethodMatch
-import app.revanced.util.indexOfFirstInstruction
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
@@ -45,20 +43,12 @@ internal fun ClassDef.getOnPlaybackSpeedItemClickMethod() = firstMethodDeclarati
 
 internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodMatch by
 composingFirstMethod("Media progress reported outside media playback: %s") {
-    // In YouTube 21.39.525 the marker method calls bQ() with INVOKE_DIRECT
-    // (not INVOKE_DIRECT_RANGE), followed by the controller IGET_OBJECT.
-    // Keep the ordered pair so the first matched instruction remains the
-    // time-update hook anchor used by VideoInformationPatch.
-    // The marker method starts with an unrelated IGET_OBJECT, then calls
-    // bQ() using INVOKE_DIRECT. Anchor the time hook at that first direct call.
+    // The exact marker string above already constrains this to the unique
+    // YouTube 21.39.525 method. Anchor the hook at its first INVOKE_DIRECT
+    // instruction, which the audited DEX identifies as the bQ() call.
+    // Do not add a second string predicate: it duplicates the composing
+    // string filter and can reject an otherwise valid method match.
     opcodes(Opcode.INVOKE_DIRECT)
-    // YouTube 21.39 formats the diagnostic string with a placeholder. Match
-    // the stable prefix within the same method instead of the old full text.
-    custom {
-        indexOfFirstInstruction {
-            stringReference?.string?.startsWith("Media progress reported outside media playback: ") == true
-        } >= 0
-    }
 }
 
 internal val BytecodePatchContext.playVideoCheckVideoStreamingDataResponseMethod by gettingFirstImmutableMethodDeclaratively {
