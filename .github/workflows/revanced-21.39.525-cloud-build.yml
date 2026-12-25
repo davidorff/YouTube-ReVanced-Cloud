@@ -365,7 +365,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "396164b763acaaf8c5165bbab718c6ee3b2d84de"
+          $expectedSourceBuilderBlob = "8d2e1dc50d2e44cd06bb9f3d9c292f1a216b9546"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }
