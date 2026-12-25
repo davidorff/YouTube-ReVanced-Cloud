@@ -41,12 +41,14 @@ on:
       - work/revanced-v9987-extended-miniplayer-seekbar-options-20261224
       - work/revanced-v9988-miniplayer-extended-540-refactor-20261224
       - work/revanced-v9989-miniplayer-runtime-fix-20261224
+      - work/revanced-v9990-videotime-target-register-fix-20261225
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
       - tools/apply_and_build_vertical_video_swipe_source.ps1
       - tools/build_independent_package_test.ps1
       - tools/verify_dex_move_result_pairing.py
+      - tools/verify_video_time_hook_target.py
       - compatibility/21.39.525/feature-profile.json
       - migration-inputs/official-revanced-extension-gradle-environment.txt
       - patch-source-port-overlay/**
@@ -241,6 +243,7 @@ jobs:
             /tools/inspect_video_time_dex.py
             /MORPHE-PORT-NOTICE.txt
             /tools/verify_dex_move_result_pairing.py
+            /tools/verify_video_time_hook_target.py
             /compatibility/21.39.525/feature-profile.json
             /migration-inputs/official-revanced-extension-gradle-environment.txt
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java
@@ -365,7 +368,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "8d2e1dc50d2e44cd06bb9f3d9c292f1a216b9546"
+          $expectedSourceBuilderBlob = "6983be70ffad64005c393606d4819d27afbfed39"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }
