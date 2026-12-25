@@ -574,6 +574,79 @@ import app.revanced.patches.youtube.video.videoid.hookPlayerResponseVideoId
         throw 'YouTube 21.39.525 VideoInformation seekbar length resolver was not applied exactly.'
     }
     Write-Log 'VIDEO_INFORMATION_21_39_525_SEEKBAR_LENGTH_RESOLVER=APPLIED'
+    # The port source archive is restored from its immutable upstream baseline on every run.
+    # Apply the 21.39.525 time-hook resolver directly here; repository overlay files are
+    # not automatically copied into this managed official source tree.
+    $relativeVideoInformationFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/video/information/Fingerprints.kt'
+    $videoInformationFingerprintsPath = Join-Path $PortRoot $relativeVideoInformationFingerprints
+    $videoInformationFingerprintsText = [IO.File]::ReadAllText($videoInformationFingerprintsPath)
+    $legacyTimeMethodFingerprint = @'
+internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodMatch by
+composingFirstMethod("Media progress reported outside media playback: ") {
+    opcodes(
+        Opcode.INVOKE_DIRECT_RANGE,
+        Opcode.IGET_OBJECT,
+    )
+}
+'@
+    $directTimeMethodFingerprint = @'
+internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull by
+    gettingFirstImmutableMethodOrNull("Media progress reported outside media playback: %s")
+'@
+    $videoInformationFingerprintsText = Apply-ExactOnce $videoInformationFingerprintsText $legacyTimeMethodFingerprint $directTimeMethodFingerprint 'Use exact 21.39.525 media-progress marker method lookup'
+    if ($videoInformationFingerprintsText.Contains('playerControllerSetTimeReferenceMethodMatch') -or
+        -not $videoInformationFingerprintsText.Contains('playerControllerSetTimeReferenceMethodOrNull') -or
+        -not $videoInformationFingerprintsText.Contains('Media progress reported outside media playback: %s')) {
+        throw 'YouTube 21.39.525 direct media-progress method fingerprint was not applied exactly.'
+    }
+    Write-Utf8NoBom $videoInformationFingerprintsPath $videoInformationFingerprintsText
+    Write-Log 'VIDEO_INFORMATION_21_39_525_TIME_FINGERPRINT=APPLIED'
+
+    $legacyTimeHookBlock = @'
+        timeMethod = navigate(playerControllerSetTimeReferenceMethodMatch.immutableMethod)
+            .to(playerControllerSetTimeReferenceMethodMatch[0]).stop()
+'@
+    $directTimeHookBlock = @'
+        // Resolve the unique media-progress marker method by its literal string.
+        // Then anchor the hook at the audited Lascd;->bQ()Z call. This avoids the
+        // Patcher 22.0 CompositeMatch opcode matcher, which fails on this target.
+        val timeReferenceMethod = playerControllerSetTimeReferenceMethodOrNull
+            ?: throw PatchException(
+                "Could not find the unique YouTube 21.39.525 media-progress marker method.",
+            )
+        val timeReferenceImplementation = timeReferenceMethod.implementation
+            ?: throw PatchException("The matched media-progress marker method has no implementation.")
+        val timeReferenceCallIndices = timeReferenceImplementation.instructions.mapIndexedNotNull { index, instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            if (
+                instruction.opcode == Opcode.INVOKE_DIRECT &&
+                reference != null &&
+                reference.definingClass == "Lascd;" &&
+                reference.name == "bQ" &&
+                reference.parameterTypes.isEmpty() &&
+                reference.returnType == "Z"
+            ) {
+                index
+            } else {
+                null
+            }
+        }
+        if (timeReferenceCallIndices.size != 1) {
+            throw PatchException(
+                "Expected exactly one Lascd;->bQ()Z call in the media-progress marker method; " +
+                    "found ${timeReferenceCallIndices.size}.",
+            )
+        }
+        timeMethod = navigate(timeReferenceMethod).to(timeReferenceCallIndices.single()).stop()
+'@
+    $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $legacyTimeHookBlock $directTimeHookBlock 'Use the exact 21.39.525 bQ video-time hook'
+    if ($videoInformationPatchText.Contains('playerControllerSetTimeReferenceMethodMatch') -or
+        -not $videoInformationPatchText.Contains('playerControllerSetTimeReferenceMethodOrNull') -or
+        -not $videoInformationPatchText.Contains('reference.definingClass == "Lascd;"') -or
+        -not $videoInformationPatchText.Contains('reference.name == "bQ"')) {
+        throw 'YouTube 21.39.525 direct media-progress call resolver was not applied exactly.'
+    }
+    Write-Log 'VIDEO_INFORMATION_21_39_525_TIME_HOOK=APPLIED'
 
     if (-not $videoInformationPatchText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
         $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata resolver'
