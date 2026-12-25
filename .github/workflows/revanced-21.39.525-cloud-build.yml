@@ -42,6 +42,7 @@ on:
       - work/revanced-v9988-miniplayer-extended-540-refactor-20261224
       - work/revanced-v9989-miniplayer-runtime-fix-20261224
       - work/revanced-v9990-videotime-target-register-fix-20261225
+      - work/revanced-v9991-miniplayer-layout-touch-landscape-20261225
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
