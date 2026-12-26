@@ -94,7 +94,7 @@ def find_layouts(root):
         for e in doc.getroot().iter():
             attrs=e.attrib
             vid=next((v for k,v in attrs.items() if k.endswith("}id") or k=="android:id"),"")
-            vis=next((v for k,v in attrs.items() if k.endswith("}visibility"),"")
+            vis=next((v for k,v in attrs.items() if k.endswith("}visibility")), "")
             if vid or vis: views.append({"tag":e.tag,"id":vid,"visibility":vis})
         rows.append({"path":str(p.relative_to(root)),"root":doc.getroot().tag,"views":views[:100]})
     return rows
