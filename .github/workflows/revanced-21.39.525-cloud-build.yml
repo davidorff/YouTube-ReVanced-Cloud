@@ -49,6 +49,7 @@ on:
       - work/revanced-v9995-player-ui-hardening-20261226
       # v9996 deferred main-thread overlay hide; preserves the original DEX register layout.
       - work/revanced-v9996-related-overlay-receiver-register-20261226
+      - work/revanced-v9997-player-ui-three-fixes-20261227
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -352,6 +353,18 @@ jobs:
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//VideoInformationFeaturePatch.kt"
               GitBlobSha1 = "ffb2c7e5c90a4497b53a5e2a4b395690c69f4606"
             }
+            @{
+              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//MinimalMiniplayerPatch.java"
+              GitBlobSha1 = "55ee333f14ee287265ff171f39965b60277cd490"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//relatedvideooverlay//HideRelatedVideoOverlayPatch.kt"
+              GitBlobSha1 = "4cb41ab73bff727f256db760ea109faec3baf3ae"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
+              GitBlobSha1 = "03f1a9eb6d8eedf90d2472eb4c38f4ed445dcb2a"
+            }
           )
           foreach ($overlay in $overlayFiles) {
             $overlayFile = Join-Path $env:GITHUB_WORKSPACE $overlay.RelativePath
@@ -377,7 +390,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "0682a9d290f98ee0da03472b5dcebd82366af2cf"
+          $expectedSourceBuilderBlob = "cdc19cad376896d97b0e6fa89d36133e4c5bbcd4"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }
