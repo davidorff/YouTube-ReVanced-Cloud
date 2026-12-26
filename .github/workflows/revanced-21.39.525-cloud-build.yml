@@ -354,7 +354,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
-              GitBlobSha1 = "03f1a9eb6d8eedf90d2472eb4c38f4ed445dcb2a"
+              GitBlobSha1 = "b2cf59b13bf4f5cf191d5b4e49752b1aff05a7ec"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//misc//gms//GmsDeviceComplianceCheckFingerprint.kt"
@@ -378,7 +378,7 @@ jobs:
             }
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//MinimalMiniplayerPatch.java"
-              GitBlobSha1 = "55ee333f14ee287265ff171f39965b60277cd490"
+              GitBlobSha1 = "c3a3484bc1aa347012a68a6c1bba8ec622341731"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//relatedvideooverlay//HideRelatedVideoOverlayPatch.kt"
@@ -386,7 +386,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
-              GitBlobSha1 = "03f1a9eb6d8eedf90d2472eb4c38f4ed445dcb2a"
+              GitBlobSha1 = "b2cf59b13bf4f5cf191d5b4e49752b1aff05a7ec"
             }
           )
           foreach ($overlay in $overlayFiles) {
