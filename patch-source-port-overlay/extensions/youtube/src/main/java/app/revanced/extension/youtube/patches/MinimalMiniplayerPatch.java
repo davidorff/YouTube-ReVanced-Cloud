@@ -1018,6 +1018,8 @@ public final class MinimalMiniplayerPatch {
 
             Utils.runOnMainThreadNowOrLater(() -> {
                 final boolean minimalBar = minimized && shouldUseMinimalBar();
+                Logger.printDebug(() -> "Minimal 1 PlayerType transition: type=" + type
+                        + ", enabled=" + ENABLED + ", active=" + minimalBar);
                 startTicking(minimalBar);
 
                 if (minimalBar) {
@@ -1025,21 +1027,17 @@ public final class MinimalMiniplayerPatch {
                     refreshContents();
                     applyBarShape();
                 } else {
-                    barShapeApplied = false;
-
-                    // A dismissal is the bar sliding itself away, anything else grows the
-                    // player back and has to be uncovered, or it stays clipped.
-                    if (type != PlayerType.WATCH_WHILE_SLIDING_MINIMIZED_DISMISSED
-                            || !shouldUseMinimalBar()) {
-                        cancelMorph();
-                    }
-
-                    View player = watchPlayerRef.get();
-                    if (player != null) restorePlayerSurfacePosition(player);
-
-                    if (!morphing || !shouldUseMinimalBar()) {
-                        // Done here as well, YouTube does not always run its own pass in time.
-                        showControls(false);
+                    // Let YouTube's dismissal morph finish, but restore the original parent
+                    // clipping as soon as Minimal 1 is no longer the active player shape.
+                    final boolean keepDismissMorph =
+                            type == PlayerType.WATCH_WHILE_SLIDING_MINIMIZED_DISMISSED
+                                    && shouldUseMinimalBar();
+                    if (keepDismissMorph) {
+                        barShapeApplied = false;
+                        View player = watchPlayerRef.get();
+                        if (player != null) restorePlayerSurfacePosition(player);
+                    } else {
+                        leaveMinimalBarMode();
                     }
                 }
 
@@ -1078,15 +1076,12 @@ public final class MinimalMiniplayerPatch {
      * Compact playlist panels are embedded inside the EngagementPanel result view. Hide only
      * that playlist layout when the user's Disable player popup panels preference is enabled.
      */
-    public static void hidePlaylistPanelIfNeeded(@Nullable Object panelWrapper) {
-        if (panelWrapper == null || !Settings.DISABLE_PLAYER_POPUP_PANELS.get()) return;
+    public static void hidePlaylistPanelIfNeeded(@Nullable View panelRoot) {
+        if (panelRoot == null) return;
 
         try {
-            // Lajrl.mk() is abstract in YouTube 21.39.525; invoke it on the concrete wrapper.
-            java.lang.reflect.Method accessor = panelWrapper.getClass().getMethod("mk");
-            Object content = accessor.invoke(panelWrapper);
-            if (!(content instanceof View panelRoot)) return;
-
+            // The caller has already resolved Lajrl.mk() through the actual interface.
+            // These three IDs identify YouTube's compact playlist panel header only.
             int headerId = Utils.getResourceIdentifier(ResourceType.ID, "set_content_header");
             int repeatId = Utils.getResourceIdentifier(ResourceType.ID, "repeat");
             int shuffleId = Utils.getResourceIdentifier(ResourceType.ID, "shuffle");
@@ -1097,9 +1092,9 @@ public final class MinimalMiniplayerPatch {
                     || panelRoot.findViewById(shuffleId) == null) return;
 
             panelRoot.setVisibility(View.GONE);
-            Logger.printDebug(() -> "Disable player popup panels: compact playlist panel suppressed");
-        } catch (ReflectiveOperationException | RuntimeException ex) {
-            Logger.printException(() -> "Disable player popup panels: cannot inspect playlist wrapper", ex);
+            Logger.printDebug(() -> "Compact playlist panel suppressed");
+        } catch (RuntimeException ex) {
+            Logger.printException(() -> "Compact playlist panel filter failure", ex);
         }
     }
 
