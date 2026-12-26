@@ -1036,7 +1036,9 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
             throw "Expected exactly one $key inside the related-video overlay patch; found $($matches.Count)."
         }
     }
-    $resourceText = $resourceDocument.OuterXml
+    # Preserve the existing XML indentation but remove whitespace-only lines introduced
+    # by ImportNode/OuterXml so Git's whitespace check remains meaningful on Windows runners.
+    $resourceText = [regex]::Replace($resourceDocument.OuterXml, '(?m)^[\t ]+(?=\r?$)', '')
     Write-Utf8NoBom $resourcePath $resourceText
     foreach ($patchId in $resourcePatchIds) { Write-Log "RESOURCE_PATCH_MERGED=app:youtube/$patchId" }
     Write-Log "RESOURCE_PATCH_STRUCTURE_VERIFIED=True"
