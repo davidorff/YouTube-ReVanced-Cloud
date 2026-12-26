@@ -13,7 +13,6 @@ import app.revanced.patches.youtube.misc.settings.settingsPatch
 import app.revanced.patches.youtube.shared.getEngagementPanelControllerMethodMatch
 import app.revanced.util.findInstructionIndicesReversedOrThrow
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 private const val EXTENSION_CLASS_DESCRIPTOR =
     "Lapp/revanced/extension/youtube/patches/DisablePlayerPopupPanelsPatch;"
@@ -73,7 +72,7 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
         engagementPanelControllerMethod.findInstructionIndicesReversedOrThrow(Opcode.RETURN_OBJECT)
             .forEach { index ->
                 val register = engagementPanelControllerMethod
-                    .getInstruction<OneRegisterInstruction>(index).registerA
+                    .getInstruction<com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction>(index).registerA
                 engagementPanelControllerMethod.addInstruction(
                     index,
                     "invoke-static { v$register }, $MINIMAL_EXTENSION_CLASS_DESCRIPTOR->hidePlaylistPanelIfNeeded(Ljava/lang/Object;)V",
