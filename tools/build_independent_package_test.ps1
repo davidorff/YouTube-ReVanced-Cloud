@@ -1278,7 +1278,7 @@ if (-not $playlistHelperMatch.Success -or
     $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
     throw 'Final compact playlist entry helper is missing its bounded retry delegate or unexpectedly uses reflection.'
 }
-$playlistRetryPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;I\)V\s*\r?\n(.*?)^\s*\.end method\s*
+$playlistRetryPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;I\)V\s*\r?\n(.*?)^\s*\.end method\s*'
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
 if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
@@ -2476,7 +2476,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*
+$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*'
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
 if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
@@ -3068,7 +3068,7 @@ if (-not $playlistHelperMatch.Success -or
     $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
     throw 'Final compact playlist entry helper is missing its bounded retry delegate or unexpectedly uses reflection.'
 }
-$playlistRetryPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;I\)V\s*\r?\n(.*?)^\s*\.end method\s*
+$playlistRetryPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;I\)V\s*\r?\n(.*?)^\s*\.end method\s*'
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
 if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
@@ -4842,7 +4842,7 @@ if (-not $playlistHelperMatch.Success -or
     $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
     throw 'Final compact playlist entry helper is missing its bounded retry delegate or unexpectedly uses reflection.'
 }
-$playlistRetryPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;I\)V\s*\r?\n(.*?)^\s*\.end method\s*
+$playlistRetryPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;I\)V\s*\r?\n(.*?)^\s*\.end method\s*'
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
 if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
@@ -6040,7 +6040,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*
+$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*'
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
 if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
@@ -6632,7 +6632,7 @@ if (-not $playlistHelperMatch.Success -or
     $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
     throw 'Final compact playlist entry helper is missing its bounded retry delegate or unexpectedly uses reflection.'
 }
-$playlistRetryPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;I\)V\s*\r?\n(.*?)^\s*\.end method\s*
+$playlistRetryPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;I\)V\s*\r?\n(.*?)^\s*\.end method\s*'
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
 if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
