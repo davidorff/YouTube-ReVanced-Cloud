@@ -62,6 +62,7 @@ on:
       - patch-source-port-overlay/**
       - tools/probe_required_youtube_patch_targets.py
       - tools/probe_tap_to_seek_targets.py
+      - tools/probe_three_player_ui_regressions.py
       - MORPHE-PORT-NOTICE.txt
   workflow_dispatch:
 
@@ -77,7 +78,7 @@ concurrency:
 
 jobs:
   probe-required-patch-targets:
-    if: github.ref_name == 'work/revanced-v9979-audiofocus-verifyerror-isolation-20261223'
+    if: github.ref_name == 'work/revanced-v9979-audiofocus-verifyerror-isolation-20261223' || github.ref_name == 'work/revanced-v9997-player-ui-three-fixes-20261227'
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
@@ -93,6 +94,7 @@ jobs:
             /tools/probe_required_youtube_patch_targets.py
             /tools/inspect_ad_player_dex.py
             /tools/probe_tap_to_seek_targets.py
+            /tools/probe_three_player_ui_regressions.py
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -152,6 +154,26 @@ jobs:
             throw "Decoded APK contains no smali directories."
           }
           Write-Host "STOCK_APK_DECODE=PASS"
+
+      - name: Probe related-video, landscape miniplayer, and playlist UI call paths
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded"
+          $output = Join-Path $env:RUNNER_TEMP "player-ui-dex-evidence"
+          $scanner = Join-Path $env:GITHUB_WORKSPACE "tools/probe_three_player_ui_regressions.py"
+          python -m py_compile $scanner
+          if ($LASTEXITCODE -ne 0) { throw "Player UI DEX probe Python syntax check failed." }
+          python $scanner --decoded-root $decoded --output-dir $output
+          if ($LASTEXITCODE -ne 0) { throw "Player UI DEX probe failed." }
+          $json = Join-Path $output "v9994-player-ui-targeted-dex-probe.json"
+          $markdown = Join-Path $output "v9994-player-ui-targeted-dex-probe.md"
+          if (!(Test-Path -LiteralPath $json -PathType Leaf) -or !(Test-Path -LiteralPath $markdown -PathType Leaf)) {
+            throw "Player UI DEX evidence report was not created."
+          }
+          Get-Content -LiteralPath $markdown | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "PLAYER_UI_DEX_EVIDENCE=PASS"
+          Write-Host "PLAYER_UI_DEX_REPORT_JSON=$json"
 
       - name: Inspect native Tap to seek touch and seek call paths
         shell: pwsh
@@ -225,6 +247,7 @@ jobs:
             ad-player-dex-inspection.txt
             tap-to-seek-dex-report.json
             tap-to-seek-dex-report.md
+            ${{ runner.temp }}/player-ui-dex-evidence/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -363,7 +386,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
-              GitBlobSha1 = "03f1a9ebd6e8eedf90d2472eb4c38f4ed445dcb2a"
+              GitBlobSha1 = "03f1a9eb6d8eedf90d2472eb4c38f4ed445dcb2a"
             }
           )
           foreach ($overlay in $overlayFiles) {
