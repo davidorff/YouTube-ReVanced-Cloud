@@ -95,66 +95,91 @@ public final class MinimalMiniplayerPatch {
     }
 
     /**
-     * Resolve the exact YouTube related-results RecyclerView by resource ID. Prefer the known
-     * controller field, then inspect View-typed fields in each superclass if YouTube changes its
-     * storage layout. Never hide an unrelated View merely because an obfuscated field exists.
+     * YouTube 21.39.525 defines app_related_endscreen_results as a LAYOUT, not an ID.
+     * The inflated RecyclerView is held by Largw.j; Largw.b is the optional alternate renderer.
+     * Resolve those concrete View fields directly instead of querying a nonexistent resource ID.
      */
-    private static View findRelatedResultsView(Object controller) throws IllegalAccessException {
-        int targetId = Utils.getResourceIdentifier(ResourceType.ID, "app_related_endscreen_results");
-        if (targetId == 0) return null;
+    private static View findRelatedResultsView(Object controller, String fieldName)
+            throws IllegalAccessException {
+        Field field = findFieldInHierarchy(controller.getClass(), fieldName);
+        if (field == null || !View.class.isAssignableFrom(field.getType())) return null;
+        Object value = field.get(controller);
+        return value instanceof View view ? view : null;
+    }
 
-        Field preferredField = findFieldInHierarchy(controller.getClass(), "j");
-        if (preferredField != null) {
-            Object value = preferredField.get(controller);
-            if (value instanceof View view) {
-                if (view.getId() == targetId) return view;
-                View nested = view.findViewById(targetId);
-                if (nested != null) return nested;
+    /**
+     * The lower-right "Show playlist videos" control is a separate player overlay. In stock
+     * 21.39.525 it lives under playlist_entry_point_container / playlist_entry_point_bar.
+     */
+    private static boolean hidePlaylistEntryPoint(View root) {
+        if (root == null) return false;
+        boolean hidden = false;
+        for (String resourceName : new String[]{
+                "playlist_entry_point_container",
+                "playlist_entry_point_bar",
+                "playlist_entry_point_stub"
+        }) {
+            int id = Utils.getResourceIdentifier(ResourceType.ID, resourceName);
+            if (id == 0) continue;
+            View view = root.findViewById(id);
+            if (view != null && view.getVisibility() != View.GONE) {
+                view.setVisibility(View.GONE);
+                hidden = true;
             }
         }
-
-        for (Class<?> current = controller.getClass();
-             current != null && current != Object.class; current = current.getSuperclass()) {
-            for (Field field : current.getDeclaredFields()) {
-                if (!View.class.isAssignableFrom(field.getType())) continue;
-                try {
-                    field.setAccessible(true);
-                    Object value = field.get(controller);
-                    if (value instanceof View view) {
-                        if (view.getId() == targetId) return view;
-                        View nested = view.findViewById(targetId);
-                        if (nested != null) return nested;
-                    }
-                } catch (RuntimeException ignored) {
-                    // An unrelated inaccessible field must not prevent the remaining candidates.
-                }
-            }
-        }
-        return null;
+        return hidden;
     }
 
     static final class RelatedOverlayHideRunnable implements Runnable {
         private final Object controller;
+        private final int attempt;
 
         RelatedOverlayHideRunnable(Object controller) {
+            this(controller, 0);
+        }
+
+        RelatedOverlayHideRunnable(Object controller, int attempt) {
             this.controller = controller;
+            this.attempt = attempt;
         }
 
         @Override
         public void run() {
             if (!Settings.HIDE_RELATED_VIDEO_OVERLAY.get()) return;
+            boolean foundRelated = false;
+            boolean foundEntryPoint = false;
             try {
-                View relatedResults = findRelatedResultsView(controller);
-                if (relatedResults != null) {
-                    relatedResults.setVisibility(View.GONE);
-                    Logger.printDebug(() -> "Fullscreen related-video overlay suppressed");
-                } else {
-                    Logger.printDebug(() -> "Fullscreen related-video results View was not found");
+                View primaryResults = findRelatedResultsView(controller, "j");
+                View alternateResults = findRelatedResultsView(controller, "b");
+                if (primaryResults != null) {
+                    primaryResults.setVisibility(View.GONE);
+                    foundRelated = true;
+                }
+                if (alternateResults != null) {
+                    alternateResults.setVisibility(View.GONE);
+                    foundRelated = true;
+                }
+
+                View root = primaryResults != null ? primaryResults.getRootView()
+                        : alternateResults != null ? alternateResults.getRootView()
+                        : controller instanceof View view ? view.getRootView() : null;
+                foundEntryPoint = hidePlaylistEntryPoint(root);
+
+                if (foundRelated || foundEntryPoint) {
+                    Logger.printDebug(() -> "Fullscreen related-video and playlist entry overlays suppressed"
+                            + " related=" + foundRelated + " entryPoint=" + foundEntryPoint);
                 }
             } catch (Exception exception) {
-                // Do not surface an optional overlay-filter failure as an on-screen toast.
+                // This is an optional UI filter. Never turn reflection/layout drift into a user toast.
                 Logger.printDebug(() -> "Related-video overlay inspection skipped: "
                         + exception.getClass().getSimpleName());
+            }
+
+            // The playlist entry point can be inflated after the related-results RecyclerView.
+            // Recheck briefly so both modern and legacy player layouts are covered.
+            if (attempt < 20 && (!foundRelated || !foundEntryPoint)) {
+                RELATED_OVERLAY_HANDLER.postDelayed(
+                        new RelatedOverlayHideRunnable(controller, attempt + 1), 75L);
             }
         }
     }
@@ -256,8 +281,22 @@ public final class MinimalMiniplayerPatch {
     private static View.OnLayoutChangeListener rootLayoutListener;
     private static int rootLayoutWidth = -1;
     private static int rootLayoutHeight = -1;
-    /** Original clipping flags for every ViewGroup ancestor touched by Minimal 1. */
-    private static final Map<ViewGroup, boolean[]> originalAncestorClipping = new WeakHashMap<>();
+    /** Original clipping state for every ViewGroup ancestor touched by Minimal 1. */
+    private static final class AncestorClippingState {
+        final boolean clipChildren;
+        final boolean clipToPadding;
+        @Nullable final Rect clipBounds;
+
+        AncestorClippingState(ViewGroup group) {
+            clipChildren = group.getClipChildren();
+            clipToPadding = group.getClipToPadding();
+            Rect current = group.getClipBounds();
+            clipBounds = current == null ? null : new Rect(current);
+        }
+    }
+
+    private static final Map<ViewGroup, AncestorClippingState> originalAncestorClipping =
+            new WeakHashMap<>();
 
     private static boolean listenersInstalled;
     private static boolean ticking;
@@ -458,9 +497,20 @@ public final class MinimalMiniplayerPatch {
     }
 
     private static void barBoundsFor(Rect resting) {
-        final int bottom = barBottomFor(resting) - BAR_MARGIN;
+        int bottom = barBottomFor(resting) - BAR_MARGIN;
+        ViewGroup controls = controlsRef.get();
+        View root = controls == null ? null : controls.getRootView();
+        int windowHeight = root == null ? 0 : root.getHeight();
+        int windowWidth = getWidthPixels();
 
-        barBounds.set(BAR_MARGIN, bottom - BAR_HEIGHT, getWidthPixels() - BAR_MARGIN, bottom);
+        // YouTube's pre-minimized Rect can retain portrait-era coordinates after rotation.
+        // Clamp the full-width Minimal 1 bar to the current app window before applying it.
+        if (windowHeight > 0) {
+            bottom = Math.min(bottom, windowHeight - BAR_MARGIN);
+            bottom = Math.max(BAR_HEIGHT + BAR_MARGIN, bottom);
+        }
+        int right = Math.max(BAR_MARGIN + videoWidthFor(BAR_HEIGHT), windowWidth - BAR_MARGIN);
+        barBounds.set(BAR_MARGIN, bottom - BAR_HEIGHT, right, bottom);
     }
 
     /**
@@ -1191,8 +1241,10 @@ public final class MinimalMiniplayerPatch {
     }
 
     /**
-     * YouTube may return the EngagementPanel wrapper before its playlist controls have been
-     * inflated. Recheck briefly after the panel is attached and hide only a recognisable playlist.
+     * The playlist panel has several 21.39.525 layouts. The compact header uses
+     * set_content_header/repeat/shuffle; the engagement-panel header uses privacy/save_playlist;
+     * playlist rows use playlist_panel_video_item. Wait for asynchronous first-video inflation,
+     * but do not hide unrelated engagement panels.
      */
     public static void hidePlaylistPanelIfNeeded(@Nullable View panelRoot) {
         hidePlaylistPanelIfNeeded(panelRoot, 0);
@@ -1204,23 +1256,39 @@ public final class MinimalMiniplayerPatch {
             int repeatId = Utils.getResourceIdentifier(ResourceType.ID, "repeat");
             int shuffleId = Utils.getResourceIdentifier(ResourceType.ID, "shuffle");
             int headerId = Utils.getResourceIdentifier(ResourceType.ID, "set_content_header");
+            int rowId = Utils.getResourceIdentifier(ResourceType.ID, "playlist_panel_video_item");
+            int saveId = Utils.getResourceIdentifier(ResourceType.ID, "save_playlist");
+            int privacyId = Utils.getResourceIdentifier(ResourceType.ID, "privacy");
+            int dotsId = Utils.getResourceIdentifier(ResourceType.ID, "three_dots_menu");
+
             boolean hasRepeat = repeatId != 0 && panelRoot.findViewById(repeatId) != null;
             boolean hasShuffle = shuffleId != 0 && panelRoot.findViewById(shuffleId) != null;
             boolean hasHeader = headerId != 0 && panelRoot.findViewById(headerId) != null;
+            boolean hasPlaylistRow = rowId != 0 && panelRoot.findViewById(rowId) != null;
+            boolean hasSave = saveId != 0 && panelRoot.findViewById(saveId) != null;
+            boolean hasPrivacy = privacyId != 0 && panelRoot.findViewById(privacyId) != null;
+            boolean hasPlaylistMenu = dotsId != 0 && panelRoot.findViewById(dotsId) != null;
 
-            // Header inflation is not synchronous on the first video of a playlist. The repeat
-            // and shuffle pair is sufficient on its own; a header plus either action also counts.
-            if ((hasRepeat && hasShuffle) || (hasHeader && (hasRepeat || hasShuffle))) {
+            boolean compactPlaylist = (hasHeader && (hasRepeat || hasShuffle))
+                    || (hasRepeat && hasShuffle);
+            boolean playlistEngagementPanel = hasSave && hasPrivacy && hasPlaylistMenu;
+            boolean playlistVideoList = hasPlaylistRow;
+
+            if (compactPlaylist || playlistEngagementPanel || playlistVideoList) {
                 panelRoot.setVisibility(View.GONE);
-                Logger.printDebug(() -> "Compact playlist panel suppressed");
+                Logger.printDebug(() -> "Playlist engagement panel suppressed: compact="
+                        + compactPlaylist + " header=" + playlistEngagementPanel
+                        + " rows=" + playlistVideoList);
                 return;
             }
 
-            if (attempt < 8 && panelRoot.getVisibility() == View.VISIBLE) {
+            // YouTube may inflate the first playlist row after the EngagementPanel wrapper is
+            // returned. Keep the bounded retry long enough to catch that first-render path.
+            if (attempt < 32 && panelRoot.getVisibility() == View.VISIBLE) {
                 panelRoot.postDelayed(() -> hidePlaylistPanelIfNeeded(panelRoot, attempt + 1), 75L);
             }
         } catch (RuntimeException ex) {
-            Logger.printDebug(() -> "Compact playlist panel inspection skipped: "
+            Logger.printDebug(() -> "Playlist panel inspection skipped: "
                     + ex.getClass().getSimpleName());
         }
     }
@@ -1235,11 +1303,13 @@ public final class MinimalMiniplayerPatch {
         while (current != null) {
             if (current instanceof ViewGroup group) {
                 if (!originalAncestorClipping.containsKey(group)) {
-                    originalAncestorClipping.put(group,
-                            new boolean[]{group.getClipChildren(), group.getClipToPadding()});
+                    originalAncestorClipping.put(group, new AncestorClippingState(group));
                 }
                 group.setClipChildren(false);
                 group.setClipToPadding(false);
+                // A custom clip rectangle on an intermediate player container can still crop a
+                // correctly positioned landscape bar after clipChildren has been disabled.
+                group.setClipBounds(null);
             }
             ViewParent parent = current.getParent();
             current = parent instanceof View ? (View) parent : null;
@@ -1260,12 +1330,13 @@ public final class MinimalMiniplayerPatch {
     }
 
     private static void restoreMinimalBarContainerClipping() {
-        for (Map.Entry<ViewGroup, boolean[]> entry : originalAncestorClipping.entrySet()) {
+        for (Map.Entry<ViewGroup, AncestorClippingState> entry : originalAncestorClipping.entrySet()) {
             ViewGroup group = entry.getKey();
-            boolean[] flags = entry.getValue();
-            if (group != null && flags != null && flags.length >= 2) {
-                group.setClipChildren(flags[0]);
-                group.setClipToPadding(flags[1]);
+            AncestorClippingState state = entry.getValue();
+            if (group != null && state != null) {
+                group.setClipChildren(state.clipChildren);
+                group.setClipToPadding(state.clipToPadding);
+                group.setClipBounds(state.clipBounds);
             }
         }
         originalAncestorClipping.clear();
