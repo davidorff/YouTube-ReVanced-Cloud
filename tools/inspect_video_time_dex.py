@@ -104,5 +104,17 @@ for n, record in enumerate(records[:120], 1):
 add("VIDEO_TIME_DEX_INSPECTION=COMPLETE")
 report_path.parent.mkdir(parents=True, exist_ok=True)
 report_path.write_text("\n".join(report) + "\n", encoding="utf-8")
-print("\n".join(report))
+# Preserve the complete audit in the report file, but keep Actions logs compact.
+# Printing every Smali method body caused tens of thousands of runner log lines.
+summary_prefixes = (
+    "VIDEO_TIME_DEX_INSPECTION=START",
+    "SMALI_FILE_COUNT=",
+    "METHOD_WITH_MEDIA_PROGRESS_MARKER_COUNT=",
+    "INVOKE_DIRECT_RANGE_THEN_IGET_OBJECT_METHOD_COUNT=",
+    "INVOKE_DIRECT_RANGE_THEN_IGET_OBJECT_WITH_SEEK_TERMS_COUNT=",
+    "VIDEO_TIME_DEX_INSPECTION=COMPLETE",
+)
+for line in report:
+    if line.startswith(summary_prefixes):
+        print(line)
 print(f"VIDEO_TIME_DEX_REPORT={report_path}")
