@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299992'
+$MinimumInstalledVersionCode = '1561299993'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -610,6 +610,7 @@ foreach ($marker in @(
     'MinimalMiniplayerPatch;->restorePlayerSurfacePosition(Landroid/view/View;)V',
     # isLandscapeUi() was intentionally removed in v9993; Minimal 1 is no longer disabled on rotation.
     'MinimalMiniplayerPatch;->shouldUseMinimalBar()Z',
+    'MinimalMiniplayerPatch;->ensureLandscapeControlsFit()V',
     'MinimalMiniplayerPatch;->holdTouch(Landroid/view/View;)V',
     'MinimalMiniplayerPatch;->getMiniplayerBounds(IIII)Landroid/graphics/Rect;',
     'MinimalMiniplayerPatch;->setPlaybackIcon(I)V',
@@ -624,6 +625,30 @@ foreach ($marker in @(
 }
 Add-Report 'FINAL_DEX_MINIMAL_1_EXTENSION_CLASS=VERIFIED'
 Add-Report 'FINAL_DEX_MINIMAL_1_BOUNDS_AND_METADATA_HOOKS=VERIFIED'
+
+# The modern full-screen "More videos" chip is a separate Litho quick action.
+# Confirm that the existing hide-related-videos setting is linked to its path filter.
+$videoActionFilterClasses = @($updateSmaliFiles | Where-Object { $_.Name -eq 'VideoActionButtonsFilter.smali' })
+if ($videoActionFilterClasses.Count -ne 1) {
+    throw "Expected exactly one VideoActionButtonsFilter DEX class; found $($videoActionFilterClasses.Count)."
+}
+if ($updateSmaliText -notmatch 'Settings;->HIDE_RELATED_VIDEOS_OVERLAY:') {
+    throw 'The hide-related-videos setting is not referenced by the VideoActionButtonsFilter DEX.'
+}
+Add-Report 'FINAL_DEX_RELATED_VIDEOS_OVERLAY_QUICK_ACTION_HOOK=VERIFIED'
+
+# Confirm that the landscape-only auto-playlist interception is present in the final APK.
+$landscapePlaylistHookCount = [regex]::Matches(
+    $updateSmaliText,
+    '->hideLandscapePlaylistPanel\(Ljava/lang/String;\)Z'
+).Count
+if ($landscapePlaylistHookCount -lt 1) {
+    throw 'The landscape playlist panel hook is missing from final DEX.'
+}
+if ($updateSmaliText -notmatch 'engagement-panel-playlist') {
+    throw 'The exact playlist engagement-panel ID is missing from final DEX.'
+}
+Add-Report 'FINAL_DEX_LANDSCAPE_PLAYLIST_AUTO_PANEL_HOOK=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
