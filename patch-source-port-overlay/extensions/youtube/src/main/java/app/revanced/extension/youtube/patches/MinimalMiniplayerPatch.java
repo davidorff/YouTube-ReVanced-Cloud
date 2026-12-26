@@ -1027,17 +1027,26 @@ public final class MinimalMiniplayerPatch {
                     refreshContents();
                     applyBarShape();
                 } else {
-                    // Let YouTube's dismissal morph finish, but restore the original parent
-                    // clipping as soon as Minimal 1 is no longer the active player shape.
+                    // Let YouTube's dismissal morph finish. Only unwind Minimal 1's view
+                    // mutations when this extension actually owned the bar/clipping state;
+                    // ordinary fullscreen/back transitions must not reset unrelated players.
                     final boolean keepDismissMorph =
                             type == PlayerType.WATCH_WHILE_SLIDING_MINIMIZED_DISMISSED
                                     && shouldUseMinimalBar();
+                    final boolean minimalBarOwnsLayout = barShapeApplied || morphing
+                            || clippedControlsRef.get() != null
+                            || clippedBarContainerRef.get() != null;
                     if (keepDismissMorph) {
                         barShapeApplied = false;
                         View player = watchPlayerRef.get();
                         if (player != null) restorePlayerSurfacePosition(player);
-                    } else {
+                    } else if (minimalBarOwnsLayout) {
                         leaveMinimalBarMode();
+                    } else {
+                        cancelMorph();
+                        View player = watchPlayerRef.get();
+                        if (player != null) restorePlayerSurfacePosition(player);
+                        showControls(false);
                     }
                 }
 
