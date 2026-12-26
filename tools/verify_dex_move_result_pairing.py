@@ -419,6 +419,11 @@ def check_related_overlay_safe_receiver(path: Path) -> list[str]:
             f"{path}:{instructions[0][0]}: saved receiver {saved_register} is not a local register "
             f"(locals={local_count})"
         )
+    if saved_index >= 16:
+        errors.append(
+            f"{path}:{instructions[0][0]}: saved receiver {saved_register} exceeds "
+            "the four-bit iget-object receiver operand range"
+        )
     if first_instruction.count(saved_register) != 1:
         errors.append(
             f"{path}:{instructions[0][0]}: receiver copy must write {saved_register} exactly once"
