@@ -45,6 +45,7 @@ on:
       - work/revanced-v9991-miniplayer-layout-touch-landscape-20261225
       - work/revanced-v9992-player-touch-landscape-guard-20261225
       - work/revanced-v9993-minimal1-landscape-layout-20261226
+      - work/revanced-v9994-landscape-miniplayer-controls-hide-related-button-hide-playlist-panel-20261226
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -345,6 +346,22 @@ jobs:
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//VideoInformationFeaturePatch.kt"
               GitBlobSha1 = "ffb2c7e5c90a4497b53a5e2a4b395690c69f4606"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//MinimalMiniplayerPatch.java"
+              GitBlobSha1 = "5ab0ee3a8b1a8571aaeda507d5b1073e4a8adf56"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//DisablePlayerPopupPanelsPatch.java"
+              GitBlobSha1 = "6319ac94d986f001b2cae01196fdd1f543bb3729"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//litho//VideoActionButtonsFilter.java"
+              GitBlobSha1 = "2ff40c7a6442a320113236523b02d21c93ebe8a4"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//player//popup//PlayerPopupPanelsPatch.kt"
+              GitBlobSha1 = "a3de87020c6b2ef7d3d2450b43496a65dea64682"
             }
           )
           foreach ($overlay in $overlayFiles) {
@@ -371,7 +388,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "ee2be56d009bef3750afd0f8c66236254fab99ac"
+          $expectedSourceBuilderBlob = "00f1000dc08c76a0e4fc6df72dbe9e042e2eb196"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }
