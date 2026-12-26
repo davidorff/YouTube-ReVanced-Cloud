@@ -72,10 +72,10 @@ public final class MinimalMiniplayerPatch {
         }
     }
 
-    private static final class RelatedOverlayHideRunnable implements Runnable {
+    static final class RelatedOverlayHideRunnable implements Runnable {
         private final Object controller;
 
-        private RelatedOverlayHideRunnable(Object controller) {
+        RelatedOverlayHideRunnable(Object controller) {
             this.controller = controller;
         }
 
