@@ -930,8 +930,15 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
     if (-not $settingsText.Contains($newSetting)) {
         throw 'Vertical swipe setting declaration verification failed.'
     }
+
+    $relatedOverlaySetting = '    public static final BooleanSetting HIDE_RELATED_VIDEO_OVERLAY = new BooleanSetting("revanced_hide_related_video_overlay", TRUE, true);'
+    $settingsText = Apply-ExactOnce $settingsText $newSetting ($newSetting + [Environment]::NewLine + $relatedOverlaySetting) 'Related video overlay setting declaration'
+    if (-not $settingsText.Contains($relatedOverlaySetting)) {
+        throw 'Related video overlay setting declaration verification failed.'
+    }
     Write-Utf8NoBom $settingsPath $settingsText
     Write-Log "VERTICAL_SWIPE_SETTING_ADDED=$RelativeSettings SHA256=$(Get-Hash $settingsPath)"
+    Write-Log "RELATED_VIDEO_OVERLAY_SETTING_ADDED=$RelativeSettings DEFAULT=True"
     Write-Log 'LEGACY_SWIPE_CHANGE_VIDEO_SETTING_MODIFIED=False'
     
     # Merge into the official AddResourcesPatch format:
@@ -944,18 +951,25 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
         throw "Vertical swipe resource block is missing: $resourceBlockPath"
     }
 
-    $resourcePatchId = 'interaction.verticalswipe.verticalVideoSwipeResourcePatch'
+    $resourcePatchIds = @(
+        'interaction.verticalswipe.verticalVideoSwipeResourcePatch',
+        'layout.hide.relatedvideooverlay.hideRelatedVideoOverlayPatch'
+    )
     $resourceBlock = [IO.File]::ReadAllText($resourceBlockPath).Trim()
     $blockDocument = New-Object System.Xml.XmlDocument
     $blockDocument.PreserveWhitespace = $true
     $blockDocument.LoadXml($resourceBlock)
     $blockApp = $blockDocument.DocumentElement
     if ($blockApp.LocalName -ne 'app' -or $blockApp.GetAttribute('id') -ne 'youtube') {
-        throw 'Vertical swipe resource overlay must have <app id="youtube"> as its root.'
+        throw 'Player UI resource overlay must have <app id="youtube"> as its root.'
     }
-    $blockPatch = $blockApp.SelectSingleNode("./patch[@id='$resourcePatchId']")
-    if ($null -eq $blockPatch) {
-        throw "Vertical swipe resource overlay is missing patch id $resourcePatchId."
+    $sourcePatches = @{}
+    foreach ($patchId in $resourcePatchIds) {
+        $patchNodes = @($blockApp.SelectNodes("./patch[@id='$patchId']"))
+        if ($patchNodes.Count -ne 1) {
+            throw "Expected exactly one resource patch block $patchId; found $($patchNodes.Count)."
+        }
+        $sourcePatches[$patchId] = $patchNodes[0]
     }
 
     $resourceDocument = New-Object System.Xml.XmlDocument
@@ -966,45 +980,60 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
         throw "Expected <resources> as the root in $resourcePath."
     }
 
-    # Remove every previous copy of this patch. This repairs the legacy direct-child
-    # format and makes the operation idempotent across persistent self-hosted worktrees.
-    $stalePatchNodes = @($resourceDocument.SelectNodes("//patch[@id='$resourcePatchId']"))
-    foreach ($stalePatch in $stalePatchNodes) {
-        $staleParent = $stalePatch.ParentNode
-        [void]$staleParent.RemoveChild($stalePatch)
-        if ($staleParent.LocalName -eq 'app' -and $staleParent.GetAttribute('id') -eq 'youtube') {
-            $remainingElements = @($staleParent.ChildNodes | Where-Object { $_.NodeType -eq [System.Xml.XmlNodeType]::Element })
-            if ($remainingElements.Count -eq 0) {
-                [void]$staleParent.ParentNode.RemoveChild($staleParent)
+    # Remove stale copies of both patches, then insert exactly one fresh copy of each.
+    foreach ($patchId in $resourcePatchIds) {
+        $stalePatchNodes = @($resourceDocument.SelectNodes("//patch[@id='$patchId']"))
+        foreach ($stalePatch in $stalePatchNodes) {
+            $staleParent = $stalePatch.ParentNode
+            [void]$staleParent.RemoveChild($stalePatch)
+            if ($staleParent.LocalName -eq 'app' -and $staleParent.GetAttribute('id') -eq 'youtube') {
+                $remainingElements = @($staleParent.ChildNodes | Where-Object { $_.NodeType -eq [System.Xml.XmlNodeType]::Element })
+                if ($remainingElements.Count -eq 0) {
+                    [void]$staleParent.ParentNode.RemoveChild($staleParent)
+                }
             }
         }
     }
 
     $youtubeApps = @($resourceRoot.SelectNodes("./app[@id='youtube']"))
     if ($youtubeApps.Count -gt 1) {
-        throw "Resource index contains multiple <app id=""youtube""> nodes; refusing ambiguous merge."
+        throw 'Resource index contains multiple <app id="youtube"> nodes; refusing ambiguous merge.'
     }
     if ($youtubeApps.Count -eq 1) {
         $destinationApp = $youtubeApps[0]
-        $patchToInsert = $resourceDocument.ImportNode($blockPatch, $true)
-        [void]$destinationApp.AppendChild($patchToInsert)
     } else {
-        $appToInsert = $resourceDocument.ImportNode($blockApp, $true)
-        [void]$resourceRoot.AppendChild($appToInsert)
+        $destinationApp = $resourceDocument.CreateElement('app')
+        [void]$destinationApp.SetAttribute('id', 'youtube')
+        [void]$resourceRoot.AppendChild($destinationApp)
     }
 
-    $finalPatchNodes = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='$resourcePatchId']"))
-    if ($finalPatchNodes.Count -ne 1) {
-        throw "Expected exactly one youtube resource patch after merge; found $($finalPatchNodes.Count)."
+    foreach ($patchId in $resourcePatchIds) {
+        $patchToInsert = $resourceDocument.ImportNode($sourcePatches[$patchId], $true)
+        [void]$destinationApp.AppendChild($patchToInsert)
+        $finalNodes = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='$patchId']"))
+        if ($finalNodes.Count -ne 1) {
+            throw "Expected exactly one youtube resource patch $patchId after merge; found $($finalNodes.Count)."
+        }
     }
+
     foreach ($key in @(
         'revanced_swipe_change_video_vertical_title',
         'revanced_swipe_change_video_vertical_summary_on',
         'revanced_swipe_change_video_vertical_summary_off'
     )) {
-        $matches = @($finalPatchNodes[0].SelectNodes("./string[@name='$key']"))
+        $matches = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='interaction.verticalswipe.verticalVideoSwipeResourcePatch']/string[@name='$key']"))
         if ($matches.Count -ne 1) {
-            throw "Expected exactly one $key inside the youtube vertical swipe patch; found $($matches.Count)."
+            throw "Expected exactly one $key inside the vertical swipe patch; found $($matches.Count)."
+        }
+    }
+    foreach ($key in @(
+        'revanced_hide_related_video_overlay_title',
+        'revanced_hide_related_video_overlay_summary_on',
+        'revanced_hide_related_video_overlay_summary_off'
+    )) {
+        $matches = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='layout.hide.relatedvideooverlay.hideRelatedVideoOverlayPatch']/string[@name='$key']"))
+        if ($matches.Count -ne 1) {
+            throw "Expected exactly one $key inside the related-video overlay patch; found $($matches.Count)."
         }
     }
     $resourceText = $resourceDocument.OuterXml
