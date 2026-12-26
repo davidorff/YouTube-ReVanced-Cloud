@@ -1,0 +1,115 @@
+name: YouTube 21.39.525 - v9994 player UI DEX probe
+
+on:
+  push:
+    branches:
+      - work/revanced-v9994-three-player-ui-regressions-20261226
+    paths:
+      - .github/workflows/revanced-v9994-ui-dex-probe.yml
+      - tools/probe_three_player_ui_regressions.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: revanced-v9994-player-ui-dex-probe
+  cancel-in-progress: true
+
+jobs:
+  probe-player-ui:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Checkout v9994 diagnostic source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/probe_three_player_ui_regressions.py
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          architecture: x64
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Compile the report-only DEX scanner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m py_compile tools/probe_three_player_ui_regressions.py
+          if ($LASTEXITCODE -ne 0) { throw "Player UI DEX scanner syntax check failed." }
+          Write-Host "PLAYER_UI_DEX_SCANNER_SYNTAX=PASS"
+
+      - name: Download and verify pinned stock YouTube 21.39.525 APK
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.REVANCED_SOURCE_READ_TOKEN || github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $assetApi = "https://api.github.com/repos/davidorff/youtube-apk-compare/releases/assets/781462510"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/octet-stream"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          $apk = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-stock.apk"
+          Invoke-WebRequest -Uri $assetApi -Headers $headers -OutFile $apk
+          $actual = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = "6ee08e8a686dbd006264daa64d49443d7d215127cc6fc5f5039339cd9d13e807"
+          if ($actual -ne $expected) { throw "Stock APK SHA-256 mismatch: $actual" }
+          if ((Get-Item -LiteralPath $apk).Length -ne 204622029) { throw "Stock APK byte size mismatch." }
+          Write-Host "STOCK_APK_SHA256=$actual"
+          Write-Host "STOCK_APK_VERSION=21.39.525"
+          Write-Host "STOCK_APK_VERSION_CODE=1561299928"
+
+      - name: Decode stock APK DEX and resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $apktool = Join-Path $env:RUNNER_TEMP "apktool_2.11.1.jar"
+          $apk = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-stock.apk"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded"
+          Invoke-WebRequest -Uri "https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar" -OutFile $apktool
+          if ((Get-Item -LiteralPath $apktool).Length -lt 1000000) { throw "Apktool JAR is unexpectedly small." }
+          & java -jar $apktool --version
+          if ($LASTEXITCODE -ne 0) { throw "Apktool version check failed." }
+          & java -jar $apktool d -f $apk -o $decoded
+          if ($LASTEXITCODE -ne 0) { throw "Stock APK decode failed." }
+          if (-not (Get-ChildItem -LiteralPath $decoded -Directory -Filter "smali*" | Select-Object -First 1)) {
+            throw "Decoded APK contains no Smali directories."
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $decoded "res/values/public.xml"))) {
+            throw "Decoded APK public.xml is missing."
+          }
+          Write-Host "PLAYER_UI_STOCK_APK_DECODE=PASS"
+
+      - name: Inspect landscape miniplayer, related video overlay and playlist panel targets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded"
+          $output = Join-Path $env:RUNNER_TEMP "v9994-player-ui-dex-probe"
+          python tools/probe_three_player_ui_regressions.py --decoded-root $decoded --output-dir $output
+          if ($LASTEXITCODE -ne 0) { throw "Player UI DEX probe failed." }
+          $report = Join-Path $output "v9994-player-ui-dex-probe.md"
+          Get-Content -LiteralPath $report | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "PLAYER_UI_DEX_PROBE=PASS"
+
+      - name: Upload one-day diagnostic report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YouTube-21.39.525-v9994-Player-UI-DEX-Probe-${{ github.run_id }}
+          path: ${{ runner.temp }}/v9994-player-ui-dex-probe/
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 1
