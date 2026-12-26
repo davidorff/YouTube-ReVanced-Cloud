@@ -135,10 +135,12 @@ val hideRelatedVideoOverlayPatch = bytecodePatch(
         // v0/v1 remain the short-lived RecyclerView/visibility temporaries at each return.
         usedRegisters[0] = true
         usedRegisters[1] = true
-        val savedReceiverRegister = (localRegisterCount - 1 downTo 0)
+        // iget-object is format 22c and both register operands are four bits.
+        // The controller receiver must therefore be kept in an unused v2..v15.
+        val savedReceiverRegister = (minOf(localRegisterCount - 1, 15) downTo 2)
             .firstOrNull { register -> !usedRegisters[register] }
             ?: throw IllegalStateException(
-                "Largw.p(IZI)V has no wholly unused local register for preserving the controller receiver."
+                "Largw.p(IZI)V has no wholly unused v2..v15 register for preserving the controller receiver."
             )
 
         val receiverMoveOpcode = if (savedReceiverRegister <= 0xff) "move-object/from16" else "move-object/16"
