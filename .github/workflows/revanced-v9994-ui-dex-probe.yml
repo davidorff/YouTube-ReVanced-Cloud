@@ -101,7 +101,7 @@ jobs:
           $output = Join-Path $env:RUNNER_TEMP "v9994-player-ui-dex-probe"
           python tools/probe_three_player_ui_regressions.py --decoded-root $decoded --output-dir $output
           if ($LASTEXITCODE -ne 0) { throw "Player UI DEX probe failed." }
-          $report = Join-Path $output "v9994-player-ui-dex-probe.md"
+          $report = Join-Path $output "v9994-player-ui-targeted-dex-probe.md"
           Get-Content -LiteralPath $report | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           Write-Host "PLAYER_UI_DEX_PROBE=PASS"
 
