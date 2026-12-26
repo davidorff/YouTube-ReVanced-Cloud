@@ -1038,7 +1038,7 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
     }
     $resourceText = $resourceDocument.OuterXml
     Write-Utf8NoBom $resourcePath $resourceText
-    Write-Log "RESOURCE_PATCH_MERGED=app:youtube/$resourcePatchId"
+    foreach ($patchId in $resourcePatchIds) { Write-Log "RESOURCE_PATCH_MERGED=app:youtube/$patchId" }
     Write-Log "RESOURCE_PATCH_STRUCTURE_VERIFIED=True"
     Write-Log "RESOURCE_INDEX_SHA256=$(Get-Hash $resourcePath)"
 
