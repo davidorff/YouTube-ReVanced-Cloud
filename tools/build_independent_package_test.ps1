@@ -672,7 +672,16 @@ if (-not $engagementMethodMatch.Success -or
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
 
-$playlistHelperPattern = '(?ms)^\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\.end method\s*# Reject invalid DEX move-result consumers before signing or distributing the update.
+$playlistHelperPattern = '(?ms)^\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\.end method\s*$'
+$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
+if (-not $playlistHelperMatch.Success -or
+    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
+    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
+    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
+    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
+}
+Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
 if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
     throw 'Final DEX move-result verifier is missing.'
