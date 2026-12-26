@@ -166,8 +166,10 @@ public final class MinimalMiniplayerPatch {
                 foundEntryPoint = hidePlaylistEntryPoint(root);
 
                 if (foundRelated || foundEntryPoint) {
+                    final boolean relatedHidden = foundRelated;
+                    final boolean entryPointHidden = foundEntryPoint;
                     Logger.printDebug(() -> "Fullscreen related-video and playlist entry overlays suppressed"
-                            + " related=" + foundRelated + " entryPoint=" + foundEntryPoint);
+                            + " related=" + relatedHidden + " entryPoint=" + entryPointHidden);
                 }
             } catch (Exception exception) {
                 // This is an optional UI filter. Never turn reflection/layout drift into a user toast.
