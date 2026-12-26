@@ -370,7 +370,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//player//popup//PlayerPopupPanelsPatch.kt"
-              GitBlobSha1 = "a3de87020c6b2ef7d3d2450b43496a65dea64682"
+              GitBlobSha1 = "3915594b439b1687eb44ba383026b8188d47fa95"
             }
           )
           foreach ($overlay in $overlayFiles) {
