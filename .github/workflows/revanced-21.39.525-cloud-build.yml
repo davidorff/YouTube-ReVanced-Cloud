@@ -397,7 +397,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
           # v9994 source builder pin follows the syntax-checked quick-actions DEX assertion.
-          $expectedSourceBuilderBlob = "ab9b872b07231bb14dc3b36d114fa3715eb60ba0"
+          $expectedSourceBuilderBlob = "678c3f1ad08061ef3053cc2c53089c312870cfce"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }
