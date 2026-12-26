@@ -139,7 +139,7 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
         $sourceHash = Get-Hash $source
         $destinationHash = Get-Hash $destination
         if ($sourceHash -ne $destinationHash) {
-            if ($DestinationRelative -notin @($RelativeController, $RelativePatch, 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java', 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/DisablePlayerPopupPanelsPatch.java', 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/VideoActionButtonsFilter.java', 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt')) {
+            if ($DestinationRelative -notin @($RelativeController, $RelativePatch, 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java', 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/DisablePlayerPopupPanelsPatch.java', 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt', 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/QuickActionButtonsFilter.java', 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/buttons/action/HideVideoActionsButtonsPatch.kt')) {
                 throw "Refusing to overwrite a differing existing source file: $destination"
             }
             Copy-Item -LiteralPath $source -Destination $destination -Force
@@ -217,7 +217,7 @@ try {
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt',
         'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java',
         'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/DisablePlayerPopupPanelsPatch.java',
-        'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/VideoActionButtonsFilter.java',
+        'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/QuickActionButtonsFilter.java',
         'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MiniplayerPatch.java',
         'patches/src/main/resources/addresources/values/strings.xml',
         'patches/src/main/resources/addresources/values/arrays.xml',
@@ -327,8 +327,9 @@ try {
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/DisablePlayerPopupPanelsPatch.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/DisablePlayerPopupPanelsPatch.java'
-    Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/VideoActionButtonsFilter.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/VideoActionButtonsFilter.java'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/QuickActionButtonsFilter.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/QuickActionButtonsFilter.java'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/layout/buttons/action/HideVideoActionsButtonsPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/buttons/action/HideVideoActionsButtonsPatch.kt'
 
     # Extended 540's Minimal 1 reads title/channel metadata from VideoInformation.
     # Restore the same data path on the pinned YouTube 21.39.525 patch source.
