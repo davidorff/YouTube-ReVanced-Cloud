@@ -346,190 +346,106 @@ def check_ofg_autoplay_free_registers(path: Path) -> list[str]:
     return errors
 
 
-def check_related_overlay_safe_receiver(path: Path) -> list[str]:
-    """Verify Largw.p(IZI)V preserves its receiver outside the clobbered p0 register."""
+def check_related_overlay_safe_receiver(path: Path, helper_path: Path, runnable_path: Path) -> list[str]:
+    """Verify the controller queues a UI-thread hide after its update without saving p0 in DEX."""
     errors: list[str] = []
-    try:
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError as exc:
-        return [f"{path}: unable to read related-overlay controller: {exc}"]
 
-    method_starts = [
-        i for i, line in enumerate(lines)
-        if line.strip().startswith(".method ")
-        and line.strip().endswith("p(IZI)V")
-    ]
-    if len(method_starts) != 1:
-        return [
-            f"{path}: expected exactly one Largw;->p(IZI)V method; "
-            f"found {len(method_starts)}"
+    def read_lines(target: Path, label: str) -> list[str]:
+        try:
+            return target.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError as exc:
+            errors.append(f"{target}: unable to read {label}: {exc}")
+            return []
+
+    def method_body(target: Path, lines: list[str], suffix: str, label: str):
+        starts = [
+            i for i, line in enumerate(lines)
+            if line.strip().startswith(".method ") and line.strip().endswith(suffix)
         ]
+        if len(starts) != 1:
+            errors.append(f"{target}: expected exactly one {label}; found {len(starts)}")
+            return None, None
+        method_start = starts[0]
+        method_end = next(
+            (j for j in range(method_start + 1, len(lines))
+             if lines[j].strip() == ".end method"),
+            len(lines),
+        )
+        body = lines[method_start + 1:method_end]
+        return body, list(executable_instructions(body))
 
-    start = method_starts[0]
-    end = next(
-        (j for j in range(start + 1, len(lines))
-         if lines[j].strip() == ".end method"),
-        len(lines),
+    controller_lines = read_lines(path, "related-overlay controller")
+    controller_body, controller_instructions = method_body(
+        path, controller_lines, "p(IZI)V", "Largw;->p(IZI)V method"
     )
-    body = lines[start + 1:end]
+    if controller_body is not None:
+        if not controller_instructions:
+            errors.append(f"{path}: Largw.p(IZI)V has no executable instructions")
+        else:
+            expected_hook = (
+                "invoke-static/range {p0 .. p0}, "
+                "Lapp/revanced/extension/youtube/patches/RelatedVideoOverlayPatch;"
+                "->hideAfterControllerStateUpdate(Ljava/lang/Object;)V"
+            )
+            first_instruction = controller_instructions[0][1]
+            hook_count = sum(
+                "RelatedVideoOverlayPatch;->hideAfterControllerStateUpdate(Ljava/lang/Object;)V"
+                in instruction
+                for _, instruction in controller_instructions
+            )
+            if first_instruction != expected_hook:
+                errors.append(
+                    f"{path}:{controller_instructions[0][0]}: expected entry-time deferred hide hook; "
+                    f"got={first_instruction}"
+                )
+            if hook_count != 1:
+                errors.append(
+                    f"{path}: expected exactly one deferred hide hook in p(IZI)V; found {hook_count}"
+                )
+            if not any(instruction == "return-void" for _, instruction in controller_instructions):
+                errors.append(f"{path}: p(IZI)V has no return-void instruction")
 
-    register_directive = next(
-        (line.strip() for line in body
-         if re.match(r"^\.(?:registers|locals)\s+\d+\s*$", line.strip())),
-        None,
+    helper_lines = read_lines(helper_path, "related-overlay helper")
+    helper_body, helper_instructions = method_body(
+        helper_path, helper_lines,
+        "hideAfterControllerStateUpdate(Ljava/lang/Object;)V",
+        "RelatedVideoOverlayPatch.hideAfterControllerStateUpdate(Object)"
     )
-    if register_directive is None:
-        return [f"{path}:{start + 1}: p(IZI)V has no .registers or .locals directive"]
+    if helper_body is not None:
+        helper_text = "\n".join(line.strip() for line in helper_body)
+        required_helper_markers = (
+            "RelatedVideoOverlayPatch$HideRunnable;-><init>(Ljava/lang/Object;)V",
+            "Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z",
+        )
+        for marker in required_helper_markers:
+            if marker not in helper_text:
+                errors.append(f"{helper_path}: deferred-hide helper is missing {marker}")
 
-    register_match = re.match(r"^\.(registers|locals)\s+(\d+)$", register_directive)
-    assert register_match is not None
-    register_kind, register_value = register_match.group(1), int(register_match.group(2))
-    parameter_register_count = 4  # this + int + boolean + int
-    local_count = (
-        register_value - parameter_register_count
-        if register_kind == "registers"
-        else register_value
+    runnable_lines = read_lines(runnable_path, "related-overlay hide Runnable")
+    runnable_body, runnable_instructions = method_body(
+        runnable_path, runnable_lines, "run()V", "HideRunnable.run()"
     )
-    if local_count <= 2:
-        errors.append(
-            f"{path}:{start + 1}: expected spare local registers beyond v0/v1; "
-            f"kind={register_kind} value={register_value} locals={local_count}"
+    if runnable_body is not None:
+        runnable_text = "\n".join(line.strip() for line in runnable_body)
+        required_runnable_markers = (
+            'const-string',
+            'Ljava/lang/Class;->getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;',
+            'Ljava/lang/reflect/AccessibleObject;->setAccessible(Z)V',
+            'Ljava/lang/reflect/Field;->get(Ljava/lang/Object;)Ljava/lang/Object;',
+            'Landroid/view/View;->setVisibility(I)V',
         )
-
-    instructions = list(executable_instructions(body))
-    if not instructions:
-        return errors + [f"{path}:{start + 1}: p(IZI)V has no executable instructions"]
-
-    first_instruction = instructions[0][1]
-    move_match = re.match(
-        r"^move-object/(?:from16|16)\s+v(\d+)\s*,\s*p0$",
-        first_instruction,
-    )
-    if not move_match:
-        errors.append(
-            f"{path}:{instructions[0][0]}: expected receiver preservation as first instruction; "
-            f"got={first_instruction}"
-        )
-        return errors
-
-    saved_register = f"v{move_match.group(1)}"
-    saved_index = int(move_match.group(1))
-    if saved_index >= local_count:
-        errors.append(
-            f"{path}:{instructions[0][0]}: saved receiver {saved_register} is not a local register "
-            f"(locals={local_count})"
-        )
-    if saved_index >= 16:
-        errors.append(
-            f"{path}:{instructions[0][0]}: saved receiver {saved_register} exceeds "
-            "the four-bit iget-object receiver operand range"
-        )
-    if first_instruction.count(saved_register) != 1:
-        errors.append(
-            f"{path}:{instructions[0][0]}: receiver copy must write {saved_register} exactly once"
-        )
-
-    return_indices = [
-        index for index, (_, instruction) in enumerate(instructions)
-        if instruction == "return-void"
-    ]
-    if not return_indices:
-        errors.append(f"{path}:{start + 1}: p(IZI)V has no return-void instruction")
-
-    # Map labels to the next executable instruction, ignoring debug directives.
-    instruction_index_by_line = {
-        line_number: index for index, (line_number, _) in enumerate(instructions)
-    }
-    labels: dict[str, int] = {}
-    pending_labels: list[str] = []
-    for line_number, raw in enumerate(body, 1):
-        stripped = raw.strip()
-        if stripped.startswith(":"):
-            pending_labels.append(stripped.split()[0])
-        elif line_number in instruction_index_by_line:
-            target_index = instruction_index_by_line[line_number]
-            for label in pending_labels:
-                labels[label] = target_index
-            pending_labels.clear()
-
-    for return_index in return_indices:
-        line_number = instructions[return_index][0]
-        if return_index < 4:
-            errors.append(
-                f"{path}:{line_number}: return-void has no complete post-state overlay-hide sequence"
-            )
-            continue
-
-        get_view = instructions[return_index - 4][1]
-        branch = instructions[return_index - 3][1]
-        set_gone = instructions[return_index - 2][1]
-        invoke_hide = instructions[return_index - 1][1]
-
-        expected_get = re.fullmatch(
-            rf"iget-object\s+v0\s*,\s*{re.escape(saved_register)}\s*,\s*"
-            r"Largw;->j:Landroid/support/v7/widget/RecyclerView;",
-            get_view,
-        )
-        branch_match = re.fullmatch(r"if-eqz\s+v0\s*,\s*(:[A-Za-z0-9_]+)", branch)
-        expected_const = re.fullmatch(r"const/16\s+v1\s*,\s*0x8", set_gone)
-        expected_invoke = re.fullmatch(
-            r"invoke-virtual\s+\{\s*v0\s*,\s*v1\s*\}\s*,\s*"
-            r"Landroid/view/View;->setVisibility\(I\)V",
-            invoke_hide,
-        )
-        if not (expected_get and branch_match and expected_const and expected_invoke):
-            errors.append(
-                f"{path}:{line_number}: return-void does not have the expected safe receiver "
-                f"hide sequence; got={[get_view, branch, set_gone, invoke_hide]}"
-            )
-            continue
-
-        branch_target = branch_match.group(1)
-        if labels.get(branch_target) != return_index:
-            errors.append(
-                f"{path}:{instructions[return_index - 3][0]}: null-view branch target "
-                f"{branch_target} does not resolve to its matching return-void"
-            )
-
-    # The saved register must have exactly one method-entry definition and one read per return.
-    saved_register_uses = []
-    for index, (line_number, instruction) in enumerate(instructions):
-        if re.search(rf"\b{re.escape(saved_register)}\b", instruction):
-            saved_register_uses.append((index, line_number, instruction))
-
-    expected_uses = 1 + len(return_indices)
-    if len(saved_register_uses) != expected_uses:
-        errors.append(
-            f"{path}:{start + 1}: saved receiver {saved_register} has "
-            f"{len(saved_register_uses)} references; expected {expected_uses}"
-        )
-
-    for index, line_number, instruction in saved_register_uses:
-        allowed_entry = (
-            index == 0
-            and re.fullmatch(
-                rf"move-object/(?:from16|16)\s+{re.escape(saved_register)}\s*,\s*p0",
-                instruction,
-            )
-        )
-        allowed_read = (
-            instruction.startswith("iget-object ")
-            and re.fullmatch(
-                rf"iget-object\s+v0\s*,\s*{re.escape(saved_register)}\s*,\s*"
-                r"Largw;->j:Landroid/support/v7/widget/RecyclerView;",
-                instruction,
-            )
-        )
-        if not (allowed_entry or allowed_read):
-            errors.append(
-                f"{path}:{line_number}: original code unexpectedly touches saved receiver "
-                f"{saved_register}: {instruction}"
-            )
+        for marker in required_runnable_markers:
+            if marker not in runnable_text:
+                errors.append(f"{runnable_path}: deferred-hide Runnable is missing {marker}")
+        if not re.search(r'const(?:/4|/16)?\s+v\d+\s*,\s*0x8\b', runnable_text):
+            errors.append(f"{runnable_path}: deferred-hide Runnable does not set View.GONE (0x8)")
+        if '"j"' not in runnable_text and "'j'" not in runnable_text:
+            errors.append(f"{runnable_path}: deferred-hide Runnable does not resolve controller field j")
 
     if not errors:
         print(
-            f"RELATED_OVERLAY_SAFE_RECEIVER=PASS register={saved_register} "
-            f"locals={local_count} return_sites={len(return_indices)}"
+            "RELATED_OVERLAY_SAFE_RECEIVER=PASS strategy=main_handler_deferred_callback "
+            "controller_entry_hook=1 register_state=unchanged"
         )
     return errors
 
@@ -596,12 +512,24 @@ def main() -> int:
 
     if require_related_overlay_safe_receiver:
         related_files = [path for path in files if path.name == "argw.smali"]
+        helper_files = [path for path in files if path.name == "RelatedVideoOverlayPatch.smali"]
+        runnable_files = [path for path in files if path.name == "RelatedVideoOverlayPatch$HideRunnable.smali"]
         if len(related_files) != 1:
             errors.append(
                 f"expected exactly one argw.smali class for related-overlay receiver audit; found {len(related_files)}"
             )
-        else:
-            errors.extend(check_related_overlay_safe_receiver(related_files[0]))
+        if len(helper_files) != 1:
+            errors.append(
+                f"expected exactly one RelatedVideoOverlayPatch.smali helper; found {len(helper_files)}"
+            )
+        if len(runnable_files) != 1:
+            errors.append(
+                f"expected exactly one RelatedVideoOverlayPatch$HideRunnable.smali class; found {len(runnable_files)}"
+            )
+        if len(related_files) == 1 and len(helper_files) == 1 and len(runnable_files) == 1:
+            errors.extend(check_related_overlay_safe_receiver(
+                related_files[0], helper_files[0], runnable_files[0]
+            ))
 
     print(f"DEX_MOVE_RESULT_PAIRING_SMALI_FILES={len(files)}")
     if errors:
