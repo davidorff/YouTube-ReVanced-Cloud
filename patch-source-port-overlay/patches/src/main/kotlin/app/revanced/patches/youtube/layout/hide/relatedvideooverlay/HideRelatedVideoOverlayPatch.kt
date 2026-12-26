@@ -6,6 +6,9 @@ import app.revanced.patcher.patch.bytecodePatch
 import app.revanced.patches.all.misc.resources.addResources
 import app.revanced.patches.all.misc.resources.addResourcesPatch
 import app.revanced.patches.shared.misc.mapping.resourceMappingPatch
+import app.revanced.patches.shared.misc.settings.preference.SwitchPreference
+import app.revanced.patches.youtube.misc.settings.PreferenceScreen
+import app.revanced.patches.youtube.misc.settings.settingsPatch
 import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
 
 @Suppress("unused")
@@ -16,6 +19,7 @@ val hideRelatedVideoOverlayPatch = bytecodePatch(
     dependsOn(
         addResourcesPatch,
         resourceMappingPatch,
+        settingsPatch,
     )
 
     compatibleWith(
@@ -32,6 +36,11 @@ val hideRelatedVideoOverlayPatch = bytecodePatch(
 
     apply {
         addResources("youtube", "layout.hide.relatedvideooverlay.hideRelatedVideoOverlayPatch")
+
+        // Restore the missing user-facing control; the runtime default is ON.
+        PreferenceScreen.PLAYER.addPreferences(
+            SwitchPreference("revanced_hide_related_video_overlay"),
+        )
 
         val relatedEndResultsMethod =
             relatedEndScreenResultsParentMethod.immutableClassDef.getRelatedEndScreenResultsMethod()
