@@ -158,8 +158,10 @@ def main():
       "floaty_bar_layout_methods":[summary(m,350) for m in floaty_methods[:100]],
       "playlist_panel_layout_methods":[summary(m,350) for m in playlist_layout_methods[:160]],
       "playlist_panel_class_methods":[summary(m,350) for m in playlist_class_methods[:120]],
-      "engagement_panel_anchor_methods":[summary(m,1200) for m in engagement],
-      "engagement_panel_U_callers":[summary(m,300) for m in engagement_callers[:100]],
+      "engagement_panel_anchor_methods":[summary(m,8000) for m in engagement],
+      "engagement_panel_U_callers":[summary(m,1200) for m in engagement_callers[:100]],
+      "playlist_view_controller_callers":[summary(m,1200) for m in methods if any(re.match(r\"Lq(?:xx|xf|xs);->\", inv) for inv in m.invokes)][:300],
+      "engagement_show_callers":[summary(m,1200) for m in methods if any(re.match(r\"Lajrz;->(?:e|f|E)\\(\", inv) for inv in m.invokes)][:200],
       "playlist_related_string_method_candidates":panel_id_candidates[:1000],
       "notes":{
        "miniplayer":"Inspect floaty_bar_controls.xml including actual layout_width/layout_height/gravity attributes and which parent clips descendants. Source must not infer layout from screen width alone.",
