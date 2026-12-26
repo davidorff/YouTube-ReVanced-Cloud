@@ -40,6 +40,8 @@ import androidx.annotation.Nullable;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import app.revanced.extension.shared.Logger;
 import app.revanced.extension.shared.ResourceType;
@@ -62,14 +64,73 @@ public final class MinimalMiniplayerPatch {
     private static final Handler RELATED_OVERLAY_HANDLER = new Handler(Looper.getMainLooper());
 
     /**
-     * Schedule the related-video RecyclerView hide after YouTube's controller update returns.
-     * The controller method reuses p0 as an ObjectAnimator, so its DEX register layout must
-     * remain untouched. The entry hook passes the stable receiver to this main-thread callback.
+     * Keep Largw.p(IZI)V's original DEX registers untouched and inspect its receiver only after
+     * the controller update has returned. The feature is user-configurable in Player settings.
      */
     public static void hideRelatedOverlayAfterControllerStateUpdate(Object controller) {
-        if (controller != null) {
+        if (controller != null && Settings.HIDE_RELATED_VIDEO_OVERLAY.get()) {
             RELATED_OVERLAY_HANDLER.post(new RelatedOverlayHideRunnable(controller));
         }
+    }
+
+    /**
+     * Obfuscated fields can be declared by a superclass rather than the concrete runtime type.
+     * Walk the full hierarchy instead of assuming that field j is declared directly on Largw.
+     */
+    private static Field findFieldInHierarchy(Class<?> type, String name) {
+        for (Class<?> current = type; current != null && current != Object.class;
+             current = current.getSuperclass()) {
+            try {
+                Field field = current.getDeclaredField(name);
+                field.setAccessible(true);
+                return field;
+            } catch (NoSuchFieldException ignored) {
+                // Continue with the superclass.
+            } catch (RuntimeException inaccessible) {
+                Logger.printDebug(() -> "Related overlay field access unavailable: "
+                        + inaccessible.getClass().getSimpleName());
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Resolve the exact YouTube related-results RecyclerView by resource ID. Prefer the known
+     * controller field, then inspect View-typed fields in each superclass if YouTube changes its
+     * storage layout. Never hide an unrelated View merely because an obfuscated field exists.
+     */
+    private static View findRelatedResultsView(Object controller) throws IllegalAccessException {
+        int targetId = Utils.getResourceIdentifier(ResourceType.ID, "app_related_endscreen_results");
+        if (targetId == 0) return null;
+
+        Field preferredField = findFieldInHierarchy(controller.getClass(), "j");
+        if (preferredField != null) {
+            Object value = preferredField.get(controller);
+            if (value instanceof View view) {
+                if (view.getId() == targetId) return view;
+                View nested = view.findViewById(targetId);
+                if (nested != null) return nested;
+            }
+        }
+
+        for (Class<?> current = controller.getClass();
+             current != null && current != Object.class; current = current.getSuperclass()) {
+            for (Field field : current.getDeclaredFields()) {
+                if (!View.class.isAssignableFrom(field.getType())) continue;
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(controller);
+                    if (value instanceof View view) {
+                        if (view.getId() == targetId) return view;
+                        View nested = view.findViewById(targetId);
+                        if (nested != null) return nested;
+                    }
+                } catch (RuntimeException ignored) {
+                    // An unrelated inaccessible field must not prevent the remaining candidates.
+                }
+            }
+        }
+        return null;
     }
 
     static final class RelatedOverlayHideRunnable implements Runnable {
@@ -81,15 +142,19 @@ public final class MinimalMiniplayerPatch {
 
         @Override
         public void run() {
+            if (!Settings.HIDE_RELATED_VIDEO_OVERLAY.get()) return;
             try {
-                Field relatedResultsField = controller.getClass().getDeclaredField("j");
-                relatedResultsField.setAccessible(true);
-                Object relatedResults = relatedResultsField.get(controller);
-                if (relatedResults instanceof View) {
-                    ((View) relatedResults).setVisibility(View.GONE);
+                View relatedResults = findRelatedResultsView(controller);
+                if (relatedResults != null) {
+                    relatedResults.setVisibility(View.GONE);
+                    Logger.printDebug(() -> "Fullscreen related-video overlay suppressed");
+                } else {
+                    Logger.printDebug(() -> "Fullscreen related-video results View was not found");
                 }
             } catch (Exception exception) {
-                Logger.printException(() -> "Deferred related-video overlay hide failed", exception);
+                // Do not surface an optional overlay-filter failure as an on-screen toast.
+                Logger.printDebug(() -> "Related-video overlay inspection skipped: "
+                        + exception.getClass().getSimpleName());
             }
         }
     }
@@ -191,12 +256,8 @@ public final class MinimalMiniplayerPatch {
     private static View.OnLayoutChangeListener rootLayoutListener;
     private static int rootLayoutWidth = -1;
     private static int rootLayoutHeight = -1;
-    private static WeakReference<ViewGroup> clippedControlsRef = new WeakReference<>(null);
-    private static WeakReference<ViewGroup> clippedBarContainerRef = new WeakReference<>(null);
-    private static boolean originalControlsClipChildren;
-    private static boolean originalControlsClipToPadding;
-    private static boolean originalBarContainerClipChildren;
-    private static boolean originalBarContainerClipToPadding;
+    /** Original clipping flags for every ViewGroup ancestor touched by Minimal 1. */
+    private static final Map<ViewGroup, boolean[]> originalAncestorClipping = new WeakHashMap<>();
 
     private static boolean listenersInstalled;
     private static boolean ticking;
@@ -287,6 +348,7 @@ public final class MinimalMiniplayerPatch {
             watchPlayerRef = new WeakReference<>(playerSurface);
             if (playerSurface != null) {
                 installPlayerSurfaceGestures(playerSurface);
+                prepareMinimalBarContainer(controlsLayout);
                 Logger.printDebug(() -> "Minimal 1 player surface gesture target attached: "
                         + playerSurface.getClass().getName());
             } else {
@@ -1129,70 +1191,84 @@ public final class MinimalMiniplayerPatch {
     }
 
     /**
-     * Compact playlist panels are embedded inside the EngagementPanel result view. Hide only
-     * that playlist layout when the user's Disable player popup panels preference is enabled.
+     * YouTube may return the EngagementPanel wrapper before its playlist controls have been
+     * inflated. Recheck briefly after the panel is attached and hide only a recognisable playlist.
      */
     public static void hidePlaylistPanelIfNeeded(@Nullable View panelRoot) {
-        if (panelRoot == null) return;
+        hidePlaylistPanelIfNeeded(panelRoot, 0);
+    }
 
+    private static void hidePlaylistPanelIfNeeded(@Nullable View panelRoot, int attempt) {
+        if (panelRoot == null) return;
         try {
-            // The caller has already resolved Lajrl.mk() through the actual interface.
-            // These three IDs identify YouTube's compact playlist panel header only.
-            int headerId = Utils.getResourceIdentifier(ResourceType.ID, "set_content_header");
             int repeatId = Utils.getResourceIdentifier(ResourceType.ID, "repeat");
             int shuffleId = Utils.getResourceIdentifier(ResourceType.ID, "shuffle");
-            if (headerId == 0 || repeatId == 0 || shuffleId == 0) return;
+            int headerId = Utils.getResourceIdentifier(ResourceType.ID, "set_content_header");
+            boolean hasRepeat = repeatId != 0 && panelRoot.findViewById(repeatId) != null;
+            boolean hasShuffle = shuffleId != 0 && panelRoot.findViewById(shuffleId) != null;
+            boolean hasHeader = headerId != 0 && panelRoot.findViewById(headerId) != null;
 
-            if (panelRoot.findViewById(headerId) == null
-                    || panelRoot.findViewById(repeatId) == null
-                    || panelRoot.findViewById(shuffleId) == null) return;
+            // Header inflation is not synchronous on the first video of a playlist. The repeat
+            // and shuffle pair is sufficient on its own; a header plus either action also counts.
+            if ((hasRepeat && hasShuffle) || (hasHeader && (hasRepeat || hasShuffle))) {
+                panelRoot.setVisibility(View.GONE);
+                Logger.printDebug(() -> "Compact playlist panel suppressed");
+                return;
+            }
 
-            panelRoot.setVisibility(View.GONE);
-            Logger.printDebug(() -> "Compact playlist panel suppressed");
+            if (attempt < 8 && panelRoot.getVisibility() == View.VISIBLE) {
+                panelRoot.postDelayed(() -> hidePlaylistPanelIfNeeded(panelRoot, attempt + 1), 75L);
+            }
         } catch (RuntimeException ex) {
-            Logger.printException(() -> "Compact playlist panel filter failure", ex);
+            Logger.printDebug(() -> "Compact playlist panel inspection skipped: "
+                    + ex.getClass().getSimpleName());
         }
     }
 
     /**
-     * Disable clipping on the two legacy control containers while Minimal 1 owns their bounds.
-     * Capture the original flags so the stock player is restored when leaving Minimal 1.
+     * Every clipping ancestor can constrain the landscape bar or the video surface. Record the
+     * original flags once per ViewGroup, disable clipping for the entire active Minimal 1 tree,
+     * then restore each ancestor exactly when YouTube leaves the bar state.
      */
-    private static void prepareMinimalBarContainer(ViewGroup controls) {
-        if (controls == null) return;
-        if (clippedControlsRef.get() != controls) {
-            clippedControlsRef = new WeakReference<>(controls);
-            originalControlsClipChildren = controls.getClipChildren();
-            originalControlsClipToPadding = controls.getClipToPadding();
-        }
-        controls.setClipChildren(false);
-        controls.setClipToPadding(false);
-
-        View parent = controls.getParent() instanceof View ? (View) controls.getParent() : null;
-        if (parent instanceof ViewGroup container) {
-            if (clippedBarContainerRef.get() != container) {
-                clippedBarContainerRef = new WeakReference<>(container);
-                originalBarContainerClipChildren = container.getClipChildren();
-                originalBarContainerClipToPadding = container.getClipToPadding();
+    private static void disableClippingForAncestors(View view) {
+        View current = view;
+        while (current != null) {
+            if (current instanceof ViewGroup group) {
+                if (!originalAncestorClipping.containsKey(group)) {
+                    originalAncestorClipping.put(group,
+                            new boolean[]{group.getClipChildren(), group.getClipToPadding()});
+                }
+                group.setClipChildren(false);
+                group.setClipToPadding(false);
             }
-            container.setClipChildren(false);
-            container.setClipToPadding(false);
+            ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
         }
     }
 
+    private static void prepareMinimalBarContainer(ViewGroup controls) {
+        if (controls == null) return;
+
+        disableClippingForAncestors(controls);
+
+        View player = watchPlayerRef.get();
+        if (player == null) {
+            player = Utils.getChildViewByResourceName(controls.getRootView(), "watch_player");
+            if (player != null) watchPlayerRef = new WeakReference<>(player);
+        }
+        if (player != null) disableClippingForAncestors(player);
+    }
+
     private static void restoreMinimalBarContainerClipping() {
-        ViewGroup controls = clippedControlsRef.get();
-        if (controls != null) {
-            controls.setClipChildren(originalControlsClipChildren);
-            controls.setClipToPadding(originalControlsClipToPadding);
+        for (Map.Entry<ViewGroup, boolean[]> entry : originalAncestorClipping.entrySet()) {
+            ViewGroup group = entry.getKey();
+            boolean[] flags = entry.getValue();
+            if (group != null && flags != null && flags.length >= 2) {
+                group.setClipChildren(flags[0]);
+                group.setClipToPadding(flags[1]);
+            }
         }
-        ViewGroup container = clippedBarContainerRef.get();
-        if (container != null) {
-            container.setClipChildren(originalBarContainerClipChildren);
-            container.setClipToPadding(originalBarContainerClipToPadding);
-        }
-        clippedControlsRef = new WeakReference<>(null);
-        clippedBarContainerRef = new WeakReference<>(null);
+        originalAncestorClipping.clear();
     }
 
     /**
