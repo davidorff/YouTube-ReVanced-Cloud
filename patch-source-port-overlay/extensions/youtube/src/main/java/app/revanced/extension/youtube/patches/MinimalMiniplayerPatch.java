@@ -26,6 +26,8 @@ import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.graphics.drawable.shapes.OvalShape;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -37,6 +39,7 @@ import android.widget.TextView;
 import androidx.annotation.Nullable;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 
 import app.revanced.extension.shared.Logger;
 import app.revanced.extension.shared.ResourceType;
@@ -55,6 +58,42 @@ import kotlin.Unit;
  */
 @SuppressWarnings("unused")
 public final class MinimalMiniplayerPatch {
+
+    private static final Handler RELATED_OVERLAY_HANDLER = new Handler(Looper.getMainLooper());
+
+    /**
+     * Schedule the related-video RecyclerView hide after YouTube's controller update returns.
+     * The controller method reuses p0 as an ObjectAnimator, so its DEX register layout must
+     * remain untouched. The entry hook passes the stable receiver to this main-thread callback.
+     */
+    public static void hideRelatedOverlayAfterControllerStateUpdate(Object controller) {
+        if (controller != null) {
+            RELATED_OVERLAY_HANDLER.post(new RelatedOverlayHideRunnable(controller));
+        }
+    }
+
+    private static final class RelatedOverlayHideRunnable implements Runnable {
+        private final Object controller;
+
+        private RelatedOverlayHideRunnable(Object controller) {
+            this.controller = controller;
+        }
+
+        @Override
+        public void run() {
+            try {
+                Field relatedResultsField = controller.getClass().getDeclaredField("j");
+                relatedResultsField.setAccessible(true);
+                Object relatedResults = relatedResultsField.get(controller);
+                if (relatedResults instanceof View) {
+                    ((View) relatedResults).setVisibility(View.GONE);
+                }
+            } catch (Exception exception) {
+                Logger.printException(() -> "Deferred related-video overlay hide failed", exception);
+            }
+        }
+    }
+
 
     /**
      * Interface to use obfuscated methods.

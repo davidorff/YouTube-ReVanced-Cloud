@@ -346,8 +346,8 @@ def check_ofg_autoplay_free_registers(path: Path) -> list[str]:
     return errors
 
 
-def check_related_overlay_safe_receiver(path: Path, helper_path: Path, runnable_path: Path) -> list[str]:
-    """Verify the controller queues a UI-thread hide after its update without saving p0 in DEX."""
+def check_related_overlay_safe_receiver(path: Path, extension_path: Path, runnable_path: Path) -> list[str]:
+    """Verify a deferred main-thread hide is queued without changing the controller's DEX registers."""
     errors: list[str] = []
 
     def read_lines(target: Path, label: str) -> list[str]:
@@ -384,12 +384,12 @@ def check_related_overlay_safe_receiver(path: Path, helper_path: Path, runnable_
         else:
             expected_hook = (
                 "invoke-static/range {p0 .. p0}, "
-                "Lapp/revanced/extension/youtube/patches/RelatedVideoOverlayPatch;"
-                "->hideAfterControllerStateUpdate(Ljava/lang/Object;)V"
+                "Lapp/revanced/extension/youtube/patches/MinimalMiniplayerPatch;"
+                "->hideRelatedOverlayAfterControllerStateUpdate(Ljava/lang/Object;)V"
             )
             first_instruction = controller_instructions[0][1]
             hook_count = sum(
-                "RelatedVideoOverlayPatch;->hideAfterControllerStateUpdate(Ljava/lang/Object;)V"
+                "MinimalMiniplayerPatch;->hideRelatedOverlayAfterControllerStateUpdate(Ljava/lang/Object;)V"
                 in instruction
                 for _, instruction in controller_instructions
             )
@@ -405,25 +405,28 @@ def check_related_overlay_safe_receiver(path: Path, helper_path: Path, runnable_
             if not any(instruction == "return-void" for _, instruction in controller_instructions):
                 errors.append(f"{path}: p(IZI)V has no return-void instruction")
 
-    helper_lines = read_lines(helper_path, "related-overlay helper")
-    helper_body, helper_instructions = method_body(
-        helper_path, helper_lines,
-        "hideAfterControllerStateUpdate(Ljava/lang/Object;)V",
-        "RelatedVideoOverlayPatch.hideAfterControllerStateUpdate(Object)"
+    extension_lines = read_lines(extension_path, "MinimalMiniplayerPatch extension")
+    extension_text = "\n".join(extension_lines)
+    extension_body, extension_instructions = method_body(
+        extension_path, extension_lines,
+        "hideRelatedOverlayAfterControllerStateUpdate(Ljava/lang/Object;)V",
+        "MinimalMiniplayerPatch.hideRelatedOverlayAfterControllerStateUpdate(Object)"
     )
-    if helper_body is not None:
-        helper_text = "\n".join(line.strip() for line in helper_body)
-        required_helper_markers = (
-            "RelatedVideoOverlayPatch$HideRunnable;-><init>(Ljava/lang/Object;)V",
+    if extension_body is not None:
+        extension_method_text = "\n".join(line.strip() for line in extension_body)
+        required_extension_markers = (
+            "MinimalMiniplayerPatch$RelatedOverlayHideRunnable;-><init>(Ljava/lang/Object;)V",
             "Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z",
         )
-        for marker in required_helper_markers:
-            if marker not in helper_text:
-                errors.append(f"{helper_path}: deferred-hide helper is missing {marker}")
+        for marker in required_extension_markers:
+            if marker not in extension_method_text:
+                errors.append(f"{extension_path}: deferred-hide entry helper is missing {marker}")
+    if "Looper;->getMainLooper()Landroid/os/Looper;" not in extension_text:
+        errors.append(f"{extension_path}: main-thread Handler is not bound to Looper.getMainLooper()")
 
     runnable_lines = read_lines(runnable_path, "related-overlay hide Runnable")
     runnable_body, runnable_instructions = method_body(
-        runnable_path, runnable_lines, "run()V", "HideRunnable.run()"
+        runnable_path, runnable_lines, "run()V", "RelatedOverlayHideRunnable.run()"
     )
     if runnable_body is not None:
         runnable_text = "\n".join(line.strip() for line in runnable_body)
@@ -444,7 +447,7 @@ def check_related_overlay_safe_receiver(path: Path, helper_path: Path, runnable_
 
     if not errors:
         print(
-            "RELATED_OVERLAY_SAFE_RECEIVER=PASS strategy=main_handler_deferred_callback "
+            "RELATED_OVERLAY_SAFE_RECEIVER=PASS strategy=existing_extension_main_handler_callback "
             "controller_entry_hook=1 register_state=unchanged"
         )
     return errors
@@ -512,23 +515,23 @@ def main() -> int:
 
     if require_related_overlay_safe_receiver:
         related_files = [path for path in files if path.name == "argw.smali"]
-        helper_files = [path for path in files if path.name == "RelatedVideoOverlayPatch.smali"]
-        runnable_files = [path for path in files if path.name == "RelatedVideoOverlayPatch$HideRunnable.smali"]
+        extension_files = [path for path in files if path.name == "MinimalMiniplayerPatch.smali"]
+        runnable_files = [path for path in files if path.name == "MinimalMiniplayerPatch$RelatedOverlayHideRunnable.smali"]
         if len(related_files) != 1:
             errors.append(
                 f"expected exactly one argw.smali class for related-overlay receiver audit; found {len(related_files)}"
             )
-        if len(helper_files) != 1:
+        if len(extension_files) != 1:
             errors.append(
-                f"expected exactly one RelatedVideoOverlayPatch.smali helper; found {len(helper_files)}"
+                f"expected exactly one MinimalMiniplayerPatch.smali extension class; found {len(extension_files)}"
             )
         if len(runnable_files) != 1:
             errors.append(
-                f"expected exactly one RelatedVideoOverlayPatch$HideRunnable.smali class; found {len(runnable_files)}"
+                f"expected exactly one MinimalMiniplayerPatch$RelatedOverlayHideRunnable.smali class; found {len(runnable_files)}"
             )
-        if len(related_files) == 1 and len(helper_files) == 1 and len(runnable_files) == 1:
+        if len(related_files) == 1 and len(extension_files) == 1 and len(runnable_files) == 1:
             errors.extend(check_related_overlay_safe_receiver(
-                related_files[0], helper_files[0], runnable_files[0]
+                related_files[0], extension_files[0], runnable_files[0]
             ))
 
     print(f"DEX_MOVE_RESULT_PAIRING_SMALI_FILES={len(files)}")

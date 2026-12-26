@@ -56,14 +56,14 @@ val hideRelatedVideoOverlayPatch = bytecodePatch(
         }
         if (branchToOriginalEntry || handlerAtOriginalEntry) {
             throw IllegalStateException(
-                "Largw.p(IZI)V has a control-flow entry at its first instruction; deferred hide hook cannot be safely prepended."
+                "Largw.p(IZI)V has a control-flow entry at its first instruction; main-thread deferred hide hook cannot be safely prepended."
             )
         }
 
         // Use /range because the physical register behind p0 can exceed invoke-static's 4-bit field.
         relatedEndResultsMethod.addInstructions(
             0,
-            "invoke-static/range {p0 .. p0}, Lapp/revanced/extension/youtube/patches/RelatedVideoOverlayPatch;->hideAfterControllerStateUpdate(Ljava/lang/Object;)V"
+            "invoke-static/range {p0 .. p0}, Lapp/revanced/extension/youtube/patches/MinimalMiniplayerPatch;->hideRelatedOverlayAfterControllerStateUpdate(Ljava/lang/Object;)V"
         )
     }
 }

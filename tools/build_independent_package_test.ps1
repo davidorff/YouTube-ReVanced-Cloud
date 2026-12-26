@@ -656,7 +656,7 @@ $relatedMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bp\(IZI\)V\s*\r?\n(.*?)^\s*\.
 $relatedMethodMatch = [regex]::Match($relatedControllerText,$relatedMethodPattern)
 if (-not $relatedMethodMatch.Success) { throw 'Final Largw.p(IZI)V method declaration was not found.' }
 $relatedMethodBody = $relatedMethodMatch.Groups[1].Value
-$relatedHideHook = 'Lapp/revanced/extension/youtube/patches/RelatedVideoOverlayPatch;->hideAfterControllerStateUpdate(Ljava/lang/Object;)V'
+$relatedHideHook = 'Lapp/revanced/extension/youtube/patches/MinimalMiniplayerPatch;->hideRelatedOverlayAfterControllerStateUpdate(Ljava/lang/Object;)V'
 $relatedHideHookCount = [regex]::Matches($relatedMethodBody,[regex]::Escape($relatedHideHook)).Count
 if ($relatedHideHookCount -ne 1 -or -not $relatedMethodBody.Contains('invoke-static/range {p0 .. p0}, ' + $relatedHideHook)) {
     throw 'Largw.p(IZI)V is missing its single entry-time deferred overlay-hide callback.'
