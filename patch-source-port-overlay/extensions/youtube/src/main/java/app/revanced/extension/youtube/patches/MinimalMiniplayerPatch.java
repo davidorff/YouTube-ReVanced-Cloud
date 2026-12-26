@@ -1195,8 +1195,7 @@ public final class MinimalMiniplayerPatch {
                             type == PlayerType.WATCH_WHILE_SLIDING_MINIMIZED_DISMISSED
                                     && shouldUseMinimalBar();
                     final boolean minimalBarOwnsLayout = barShapeApplied || morphing
-                            || clippedControlsRef.get() != null
-                            || clippedBarContainerRef.get() != null;
+                            || !originalAncestorClipping.isEmpty();
                     if (keepDismissMorph) {
                         barShapeApplied = false;
                         View player = watchPlayerRef.get();
