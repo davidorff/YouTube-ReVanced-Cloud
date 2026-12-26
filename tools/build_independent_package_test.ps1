@@ -846,6 +846,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 if (-not $minimalExtensionText.Contains('hidePlaylistEntryPoint(Landroid/view/View;)Z') -or
     -not $minimalExtensionText.Contains('playlist_entry_point_container') -or
     -not $minimalExtensionText.Contains('playlist_entry_point_bar')) {
@@ -1452,6 +1454,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
@@ -2047,6 +2051,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
@@ -2646,6 +2652,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
@@ -3236,6 +3244,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
@@ -3831,6 +3841,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
@@ -4414,6 +4426,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
@@ -5004,6 +5018,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
@@ -5599,6 +5615,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
@@ -6198,6 +6216,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
@@ -6788,6 +6808,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
@@ -7383,6 +7405,8 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
     throw 'Final update DEX is missing the HIDE_RELATED_VIDEO_OVERLAY Settings field.'
 }
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
