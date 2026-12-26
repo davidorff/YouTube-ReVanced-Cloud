@@ -1078,20 +1078,29 @@ public final class MinimalMiniplayerPatch {
      * Compact playlist panels are embedded inside the EngagementPanel result view. Hide only
      * that playlist layout when the user's Disable player popup panels preference is enabled.
      */
-    public static void hidePlaylistPanelIfNeeded(@Nullable View panelRoot) {
-        if (panelRoot == null || !Settings.DISABLE_PLAYER_POPUP_PANELS.get()) return;
+    public static void hidePlaylistPanelIfNeeded(@Nullable Object panelWrapper) {
+        if (panelWrapper == null || !Settings.DISABLE_PLAYER_POPUP_PANELS.get()) return;
 
-        int headerId = Utils.getResourceIdentifier(ResourceType.ID, "set_content_header");
-        int repeatId = Utils.getResourceIdentifier(ResourceType.ID, "repeat");
-        int shuffleId = Utils.getResourceIdentifier(ResourceType.ID, "shuffle");
-        if (headerId == 0 || repeatId == 0 || shuffleId == 0) return;
+        try {
+            // Lajrl.mk() is abstract in YouTube 21.39.525; invoke it on the concrete wrapper.
+            java.lang.reflect.Method accessor = panelWrapper.getClass().getMethod("mk");
+            Object content = accessor.invoke(panelWrapper);
+            if (!(content instanceof View panelRoot)) return;
 
-        View header = panelRoot.findViewById(headerId);
-        if (header == null || panelRoot.findViewById(repeatId) == null
-                || panelRoot.findViewById(shuffleId) == null) return;
+            int headerId = Utils.getResourceIdentifier(ResourceType.ID, "set_content_header");
+            int repeatId = Utils.getResourceIdentifier(ResourceType.ID, "repeat");
+            int shuffleId = Utils.getResourceIdentifier(ResourceType.ID, "shuffle");
+            if (headerId == 0 || repeatId == 0 || shuffleId == 0) return;
 
-        panelRoot.setVisibility(View.GONE);
-        Logger.printDebug(() -> "Disable player popup panels: compact playlist panel suppressed");
+            if (panelRoot.findViewById(headerId) == null
+                    || panelRoot.findViewById(repeatId) == null
+                    || panelRoot.findViewById(shuffleId) == null) return;
+
+            panelRoot.setVisibility(View.GONE);
+            Logger.printDebug(() -> "Disable player popup panels: compact playlist panel suppressed");
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            Logger.printException(() -> "Disable player popup panels: cannot inspect playlist wrapper", ex);
+        }
     }
 
     /**

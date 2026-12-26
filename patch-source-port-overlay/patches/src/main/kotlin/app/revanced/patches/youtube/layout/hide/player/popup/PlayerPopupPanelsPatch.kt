@@ -3,8 +3,8 @@ package app.revanced.patches.youtube.layout.hide.player.popup
 import app.revanced.patcher.extensions.addInstructionsWithLabels
 import app.revanced.patcher.extensions.addInstruction
 import app.revanced.patcher.extensions.getInstruction
-import app.revanced.patcher.firstClassDef
-import app.revanced.patcher.patch.PatchException
+import app.revanced.patcher.extensions.addInstruction
+import app.revanced.patcher.extensions.getInstruction
 import app.revanced.patcher.patch.bytecodePatch
 import app.revanced.patches.all.misc.resources.addResources
 import app.revanced.patches.all.misc.resources.addResourcesPatch
@@ -14,7 +14,9 @@ import app.revanced.patches.youtube.misc.settings.PreferenceScreen
 import app.revanced.patches.youtube.misc.settings.settingsPatch
 import app.revanced.patches.youtube.shared.getEngagementPanelControllerMethodMatch
 import app.revanced.util.findInstructionIndicesReversedOrThrow
+import app.revanced.util.findInstructionIndicesReversedOrThrow
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 private const val EXTENSION_CLASS_DESCRIPTOR =
@@ -55,7 +57,8 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
         // Keep ReVanced's original auto-popup guard for live chat and other
         // engagement panels. The compact playlist has its own view hierarchy
         // and is filtered separately when the panel view is materialized.
-        getEngagementPanelControllerMethodMatch().method.addInstructionsWithLabels(
+        val engagementPanelControllerMethod = getEngagementPanelControllerMethodMatch().method
+        engagementPanelControllerMethod.addInstructionsWithLabels(
             0,
             """
                 invoke-static {}, $EXTENSION_CLASS_DESCRIPTOR->disablePlayerPopupPanels()Z
@@ -69,24 +72,16 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
             """,
         )
 
-        // Lajrl.mk() is the 21.39.525 EngagementPanel wrapper's View accessor.
-        // Filter only the compact playlist view, identified by its actual header,
-        // repeat and shuffle controls. Other engagement panels remain untouched.
-        val panelWrapperClass = firstClassDef("Lajrl;")
-        val panelViewMethod = panelWrapperClass.methods.singleOrNull { method ->
-            method.name == "mk" &&
-                method.parameterTypes.isEmpty() &&
-                method.returnType == "Landroid/view/View;"
-        } ?: throw PatchException(
-            "Could not resolve the unique Lajrl.mk()Landroid/view/View; playlist panel view accessor.",
-        )
-
-        panelViewMethod.findInstructionIndicesReversedOrThrow(Opcode.RETURN_OBJECT).forEach { index ->
-            val register = panelViewMethod.getInstruction<OneRegisterInstruction>(index).registerA
-            panelViewMethod.addInstruction(
-                index,
-                "invoke-static { v$register }, $MINIMAL_EXTENSION_CLASS_DESCRIPTOR->hidePlaylistPanelIfNeeded(Landroid/view/View;)V",
-            )
-        }
+        // Lajrl.mk() is abstract. Filter the concrete panel wrapper returned by the
+        // central EngagementPanel controller without modifying the abstract interface.
+        engagementPanelControllerMethod.findInstructionIndicesReversedOrThrow(Opcode.RETURN_OBJECT)
+            .forEach { index ->
+                val register = engagementPanelControllerMethod
+                    .getInstruction<OneRegisterInstruction>(index).registerA
+                engagementPanelControllerMethod.addInstruction(
+                    index,
+                    "invoke-static { v$register }, $MINIMAL_EXTENSION_CLASS_DESCRIPTOR->hidePlaylistPanelIfNeeded(Ljava/lang/Object;)V",
+                )
+            }
     }
 }

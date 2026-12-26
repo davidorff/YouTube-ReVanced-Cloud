@@ -617,7 +617,7 @@ foreach ($marker in @(
     'MinimalMiniplayerPatch;->restoreMinimalBarContainerClipping()V',
     'MinimalMiniplayerPatch;->installRootLayoutListener()V',
     'MinimalMiniplayerPatch;->refreshMinimalBarForWindow(Landroid/view/View;)V',
-    'MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V',
+    'MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Ljava/lang/Object;)V',
     'Landroid/view/ViewGroup;->setClipChildren(Z)V',
     'Landroid/view/ViewGroup;->setClipToPadding(Z)V',
     'Landroid/view/View;->addOnLayoutChangeListener(Landroid/view/View$OnLayoutChangeListener;)V',
@@ -641,10 +641,10 @@ if ($relatedControllerFiles.Count -ne 1) {
     throw "Expected exactly one Largw related-video controller Smali file; found $($relatedControllerFiles.Count)."
 }
 $relatedControllerText = [IO.File]::ReadAllText($relatedControllerFiles[0].FullName)
-$relatedMethodStart = $relatedControllerText.IndexOf('p(IZI)V',[StringComparison]::Ordinal)
-$relatedMethodEnd = if ($relatedMethodStart -ge 0) { $relatedControllerText.IndexOf('.end method',$relatedMethodStart,[StringComparison]::Ordinal) } else { -1 }
-if ($relatedMethodStart -lt 0 -or $relatedMethodEnd -lt 0) { throw 'Final Largw.p(IZI)V method was not found.' }
-$relatedMethodBody = $relatedControllerText.Substring($relatedMethodStart,$relatedMethodEnd - $relatedMethodStart)
+$relatedMethodPattern = '(?ms)^\.method[^\r\n]*\bp\(IZI\)V\s*\r?\n(.*?)^\.end method\s*$'
+$relatedMethodMatch = [regex]::Match($relatedControllerText,$relatedMethodPattern)
+if (-not $relatedMethodMatch.Success) { throw 'Final Largw.p(IZI)V method declaration was not found.' }
+$relatedMethodBody = $relatedMethodMatch.Groups[1].Value
 foreach ($marker in @(
     'HideRelatedVideoOverlayPatch;->hideRelatedVideoOverlay()Z',
     'Largw;->j:Landroid/support/v7/widget/RecyclerView;',
@@ -655,18 +655,28 @@ foreach ($marker in @(
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_EXISTING_VIEW_HIDDEN=VERIFIED'
 
 # Verify compact playlist suppression is attached to the returned panel View accessor.
-$playlistWrapperFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrl.smali' })
-if ($playlistWrapperFiles.Count -ne 1) {
-    throw "Expected exactly one Lajrl panel wrapper Smali file; found $($playlistWrapperFiles.Count)."
+$engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
+if ($engagementControllerFiles.Count -ne 1) {
+    throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
 }
-$playlistWrapperText = [IO.File]::ReadAllText($playlistWrapperFiles[0].FullName)
-$playlistAccessorStart = $playlistWrapperText.IndexOf('mk()Landroid/view/View;',[StringComparison]::Ordinal)
-$playlistAccessorEnd = if ($playlistAccessorStart -ge 0) { $playlistWrapperText.IndexOf('.end method',$playlistAccessorStart,[StringComparison]::Ordinal) } else { -1 }
-if ($playlistAccessorStart -lt 0 -or $playlistAccessorEnd -lt 0) { throw 'Final Lajrl.mk() panel View accessor was not found.' }
-$playlistAccessorBody = $playlistWrapperText.Substring($playlistAccessorStart,$playlistAccessorEnd - $playlistAccessorStart)
-if (-not $playlistAccessorBody.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final compact playlist panel View accessor is missing its targeted suppression hook.'
+$engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0].FullName)
+$engagementMethodPattern = '(?ms)^\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\.end method\s*$'
+$engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
+if (-not $engagementMethodMatch.Success -or
+    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Ljava/lang/Object;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the concrete playlist-wrapper filter.'
 }
+Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_PANEL_CENTRAL_WRAPPER_FILTER=VERIFIED'
+
+$playlistHelperPattern = '(?ms)^\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Ljava/lang/Object;\)V\s*\r?\n(.*?)^\.end method\s*$'
+$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
+if (-not $playlistHelperMatch.Success -or
+    -not $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/Class;->getMethod(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;') -or
+    -not $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;') -or
+    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V')) {
+    throw 'Final compact playlist helper is missing its concrete wrapper accessor or targeted GONE operation.'
+}
+Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_REFLECTION_ACCESSOR=VERIFIED'
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_PANEL_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
