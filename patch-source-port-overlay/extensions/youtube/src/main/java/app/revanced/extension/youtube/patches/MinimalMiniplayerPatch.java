@@ -169,6 +169,7 @@ public final class MinimalMiniplayerPatch {
      * Set while pushing bounds of our own, which come back through the hook that reads them.
      */
     private static boolean applyingBounds;
+    private static boolean refreshingWindowBounds;
     private static ValueAnimator morphAnimator;
 
     /**
@@ -475,13 +476,20 @@ public final class MinimalMiniplayerPatch {
      * Injection point.
      */
     public static void setBoundsController(MiniplayerBoundsController controller) {
-        if (ENABLED) {
-            boundsControllerRef = new WeakReference<>(controller);
-            if (PlayerType.getCurrent() == PlayerType.WATCH_WHILE_MINIMIZED) {
-                ViewGroup controls = controlsRef.get();
-                if (controls != null) refreshMinimalBarForWindow(controls.getRootView());
-            }
-        }
+        if (!ENABLED) return;
+
+        MiniplayerBoundsController previousController = boundsControllerRef.get();
+        boolean controllerChanged = previousController != controller;
+        boundsControllerRef = new WeakReference<>(controller);
+
+        // This hook is injected into the same method used by patch_setBounds(). During our
+        // own bounds update it is re-entered synchronously; never start another refresh from
+        // that recursive call. Also avoid refreshing on every ordinary YouTube layout pass.
+        if (!controllerChanged || applyingBounds || refreshingWindowBounds
+                || PlayerType.getCurrent() != PlayerType.WATCH_WHILE_MINIMIZED) return;
+
+        ViewGroup controls = controlsRef.get();
+        if (controls != null) refreshMinimalBarForWindow(controls.getRootView());
     }
 
     /**
@@ -1177,40 +1185,45 @@ public final class MinimalMiniplayerPatch {
     }
 
     private static void refreshMinimalBarForWindow(@Nullable View root) {
-        if (!ENABLED || root == null || root.getWidth() <= 0 || root.getHeight() <= 0
-                || PlayerType.getCurrent() != PlayerType.WATCH_WHILE_MINIMIZED) return;
-
-        ViewGroup controls = controlsRef.get();
-        if (controls == null) return;
-        prepareMinimalBarContainer(controls);
-
-        // Bounds are in the app-root coordinate space used by YouTube's controller.
-        Rect appBounds = new Rect(0, 0, root.getWidth(), root.getHeight());
-        lastBounds.set(appBounds);
-        barBoundsFor(appBounds);
-        barShapeApplied = true;
-
-        MiniplayerBoundsController controller = boundsControllerRef.get();
-        if (controller != null) {
-            setBounds(controller, barBounds);
-        } else {
-            currentBounds.set(barBounds);
+        if (refreshingWindowBounds) return;
+        refreshingWindowBounds = true;
+        try {
+            if (!ENABLED || root == null || root.getWidth() <= 0 || root.getHeight() <= 0
+                    || PlayerType.getCurrent() != PlayerType.WATCH_WHILE_MINIMIZED) return;
+    
+            ViewGroup controls = controlsRef.get();
+            if (controls == null) return;
+            prepareMinimalBarContainer(controls);
+    
+            // Bounds are in the app-root coordinate space used by YouTube's controller.
+            Rect appBounds = new Rect(0, 0, root.getWidth(), root.getHeight());
+            lastBounds.set(appBounds);
+            barBoundsFor(appBounds);
+            barShapeApplied = true;
+    
+            MiniplayerBoundsController controller = boundsControllerRef.get();
+            if (controller != null) {
+                setBounds(controller, barBounds);
+            } else {
+                currentBounds.set(barBounds);
+            }
+            showControls(true);
+            setContentAlpha(1f);
+            updateModernOverlayButtonVisibility();
+            updateVideoClip();
+    
+            View container = barContainerRef.get();
+            Logger.printDebug(() -> "Minimal 1 window relayout: root=" + root.getWidth() + "x" + root.getHeight()
+                    + " container=" + (container == null ? "null" : container.getWidth() + "x" + container.getHeight())
+                    + " controls=" + controls.getWidth() + "x" + controls.getHeight()
+                    + " bounds=" + currentBounds.width() + "x" + currentBounds.height());
+        } catch (Exception ex) {
+            Logger.printException(() -> "refreshMinimalBarForWindow failure", ex);
+        } finally {
+            refreshingWindowBounds = false;
         }
-        showControls(true);
-        setContentAlpha(1f);
-        updateModernOverlayButtonVisibility();
-        updateVideoClip();
-
-        View container = barContainerRef.get();
-        Logger.printDebug(() -> "Minimal 1 window relayout: root=" + root.getWidth() + "x" + root.getHeight()
-                + " container=" + (container == null ? "null" : container.getWidth() + "x" + container.getHeight())
-                + " controls=" + controls.getWidth() + "x" + controls.getHeight()
-                + " bounds=" + currentBounds.width() + "x" + currentBounds.height());
     }
 
-    /**
-     * The skip button is in the player overlay, so an ad cannot be skipped while it is clipped.
-     */
     private static boolean isSkipAdShown() {
         View skipAd = skipAdRef.get();
         if (skipAd == null) {
