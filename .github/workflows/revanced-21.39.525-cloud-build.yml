@@ -46,6 +46,7 @@ on:
       - work/revanced-v9992-player-touch-landscape-guard-20261225
       - work/revanced-v9993-minimal1-landscape-layout-20261226
       - work/revanced-v9994-three-player-ui-regressions-20261226
+      - work/revanced-v9995-player-ui-hardening-20261226
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
