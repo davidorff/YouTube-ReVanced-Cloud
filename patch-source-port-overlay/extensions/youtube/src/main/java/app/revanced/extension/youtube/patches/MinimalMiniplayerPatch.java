@@ -148,6 +148,16 @@ public final class MinimalMiniplayerPatch {
     private static WeakReference<View> skipAdRef = new WeakReference<>(null);
     private static WeakReference<View> navigationBarRef = new WeakReference<>(null);
     private static WeakReference<MiniplayerBoundsController> boundsControllerRef = new WeakReference<>(null);
+    private static WeakReference<View> rootLayoutRef = new WeakReference<>(null);
+    private static View.OnLayoutChangeListener rootLayoutListener;
+    private static int rootLayoutWidth = -1;
+    private static int rootLayoutHeight = -1;
+    private static WeakReference<ViewGroup> clippedControlsRef = new WeakReference<>(null);
+    private static WeakReference<ViewGroup> clippedBarContainerRef = new WeakReference<>(null);
+    private static boolean originalControlsClipChildren;
+    private static boolean originalControlsClipToPadding;
+    private static boolean originalBarContainerClipChildren;
+    private static boolean originalBarContainerClipToPadding;
 
     private static boolean listenersInstalled;
     private static boolean ticking;
@@ -180,6 +190,8 @@ public final class MinimalMiniplayerPatch {
         try {
             controlsRef = new WeakReference<>(controlsLayout);
             barContainerRef = new WeakReference<>(controlsLayout.getParent() instanceof View barContainer ? barContainer : null);
+            prepareMinimalBarContainer(controlsLayout);
+            installRootLayoutListener();
             watchPlayerRef = new WeakReference<>(null);
             skipAdRef = new WeakReference<>(null);
             navigationBarRef = new WeakReference<>(null);
@@ -262,8 +274,10 @@ public final class MinimalMiniplayerPatch {
      */
     public static int getLegacyControlsVisibility(int original) {
         // Any other shape and these would sit across the whole screen.
-        if (shouldUseMinimalBar() && inBarMode()) {
-            // YouTube also changes alpha just before this hook. The custom morph owns it.
+        if (shouldUseMinimalBar() && (inBarMode()
+                || PlayerType.getCurrent() == PlayerType.WATCH_WHILE_MINIMIZED)) {
+            // Keep the Minimal 1 controls visible during same-state orientation relayouts,
+            // where PlayerType does not emit another transition notification.
             setContentAlpha(morphing ? contentAlpha : 1f);
 
             return View.VISIBLE;
@@ -449,6 +463,7 @@ public final class MinimalMiniplayerPatch {
             player.setClipBounds(null);
         }
         showControls(false);
+        restoreMinimalBarContainerClipping();
         updateModernOverlayButtonVisibility();
     }
 
@@ -462,6 +477,10 @@ public final class MinimalMiniplayerPatch {
     public static void setBoundsController(MiniplayerBoundsController controller) {
         if (ENABLED) {
             boundsControllerRef = new WeakReference<>(controller);
+            if (PlayerType.getCurrent() == PlayerType.WATCH_WHILE_MINIMIZED) {
+                ViewGroup controls = controlsRef.get();
+                if (controls != null) refreshMinimalBarForWindow(controls.getRootView());
+            }
         }
     }
 
@@ -1035,9 +1054,17 @@ public final class MinimalMiniplayerPatch {
         final boolean minimized = PlayerType.getCurrent() == PlayerType.WATCH_WHILE_MINIMIZED;
         final boolean minimalBar = minimized && shouldUseMinimalBar();
 
-        // Keep Minimal 1 active after orientation changes; subsequent bounds/layout passes
-        // recalculate the bar from the newly measured app window.
-        updateVideoClip();
+        // YouTube does not emit a PlayerType transition for a pure orientation change.
+        // Rebuild the bar bounds from the newly measured app window instead of leaving the
+        // previous portrait bounds and stock landscape controls in place.
+        ViewGroup controls = controlsRef.get();
+        if (minimalBar && controls != null) {
+            prepareMinimalBarContainer(controls);
+            installRootLayoutListener();
+            refreshMinimalBarForWindow(controls.getRootView());
+        } else {
+            updateVideoClip();
+        }
         startTicking(minimalBar);
         refreshContents();
         showControls(minimalBar);
@@ -1045,6 +1072,127 @@ public final class MinimalMiniplayerPatch {
         if (minimalBar && !morphing) {
             setContentAlpha(1f);
         }
+    }
+
+    /**
+     * Compact playlist panels are embedded inside the EngagementPanel result view. Hide only
+     * that playlist layout when the user's Disable player popup panels preference is enabled.
+     */
+    public static void hidePlaylistPanelIfNeeded(@Nullable View panelRoot) {
+        if (panelRoot == null || !Settings.DISABLE_PLAYER_POPUP_PANELS.get()) return;
+
+        int headerId = Utils.getResourceIdentifier(ResourceType.ID, "set_content_header");
+        int repeatId = Utils.getResourceIdentifier(ResourceType.ID, "repeat");
+        int shuffleId = Utils.getResourceIdentifier(ResourceType.ID, "shuffle");
+        if (headerId == 0 || repeatId == 0 || shuffleId == 0) return;
+
+        View header = panelRoot.findViewById(headerId);
+        if (header == null || panelRoot.findViewById(repeatId) == null
+                || panelRoot.findViewById(shuffleId) == null) return;
+
+        panelRoot.setVisibility(View.GONE);
+        Logger.printDebug(() -> "Disable player popup panels: compact playlist panel suppressed");
+    }
+
+    /**
+     * Disable clipping on the two legacy control containers while Minimal 1 owns their bounds.
+     * Capture the original flags so the stock player is restored when leaving Minimal 1.
+     */
+    private static void prepareMinimalBarContainer(ViewGroup controls) {
+        if (controls == null) return;
+        if (clippedControlsRef.get() != controls) {
+            clippedControlsRef = new WeakReference<>(controls);
+            originalControlsClipChildren = controls.getClipChildren();
+            originalControlsClipToPadding = controls.getClipToPadding();
+        }
+        controls.setClipChildren(false);
+        controls.setClipToPadding(false);
+
+        View parent = controls.getParent() instanceof View ? (View) controls.getParent() : null;
+        if (parent instanceof ViewGroup container) {
+            if (clippedBarContainerRef.get() != container) {
+                clippedBarContainerRef = new WeakReference<>(container);
+                originalBarContainerClipChildren = container.getClipChildren();
+                originalBarContainerClipToPadding = container.getClipToPadding();
+            }
+            container.setClipChildren(false);
+            container.setClipToPadding(false);
+        }
+    }
+
+    private static void restoreMinimalBarContainerClipping() {
+        ViewGroup controls = clippedControlsRef.get();
+        if (controls != null) {
+            controls.setClipChildren(originalControlsClipChildren);
+            controls.setClipToPadding(originalControlsClipToPadding);
+        }
+        ViewGroup container = clippedBarContainerRef.get();
+        if (container != null) {
+            container.setClipChildren(originalBarContainerClipChildren);
+            container.setClipToPadding(originalBarContainerClipToPadding);
+        }
+        clippedControlsRef = new WeakReference<>(null);
+        clippedBarContainerRef = new WeakReference<>(null);
+    }
+
+    /**
+     * Observe the activity root, not the video child: a landscape rotation changes the root
+     * dimensions while YouTube can leave the miniplayer state enum unchanged.
+     */
+    private static void installRootLayoutListener() {
+        ViewGroup controls = controlsRef.get();
+        View root = controls != null ? controls.getRootView() : null;
+        if (root == null || rootLayoutRef.get() == root) return;
+
+        View previousRoot = rootLayoutRef.get();
+        if (previousRoot != null && rootLayoutListener != null) {
+            previousRoot.removeOnLayoutChangeListener(rootLayoutListener);
+        }
+        rootLayoutRef = new WeakReference<>(root);
+        rootLayoutWidth = root.getWidth();
+        rootLayoutHeight = root.getHeight();
+        rootLayoutListener = (view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int width = right - left;
+            int height = bottom - top;
+            if (width == rootLayoutWidth && height == rootLayoutHeight) return;
+            rootLayoutWidth = width;
+            rootLayoutHeight = height;
+            if (!ENABLED || PlayerType.getCurrent() != PlayerType.WATCH_WHILE_MINIMIZED) return;
+            Utils.runOnMainThreadNowOrLater(() -> refreshMinimalBarForWindow(view));
+        };
+        root.addOnLayoutChangeListener(rootLayoutListener);
+    }
+
+    private static void refreshMinimalBarForWindow(@Nullable View root) {
+        if (!ENABLED || root == null || root.getWidth() <= 0 || root.getHeight() <= 0
+                || PlayerType.getCurrent() != PlayerType.WATCH_WHILE_MINIMIZED) return;
+
+        ViewGroup controls = controlsRef.get();
+        if (controls == null) return;
+        prepareMinimalBarContainer(controls);
+
+        // Bounds are in the app-root coordinate space used by YouTube's controller.
+        Rect appBounds = new Rect(0, 0, root.getWidth(), root.getHeight());
+        lastBounds.set(appBounds);
+        barBoundsFor(appBounds);
+        barShapeApplied = true;
+
+        MiniplayerBoundsController controller = boundsControllerRef.get();
+        if (controller != null) {
+            setBounds(controller, barBounds);
+        } else {
+            currentBounds.set(barBounds);
+        }
+        showControls(true);
+        setContentAlpha(1f);
+        updateModernOverlayButtonVisibility();
+        updateVideoClip();
+
+        View container = barContainerRef.get();
+        Logger.printDebug(() -> "Minimal 1 window relayout: root=" + root.getWidth() + "x" + root.getHeight()
+                + " container=" + (container == null ? "null" : container.getWidth() + "x" + container.getHeight())
+                + " controls=" + controls.getWidth() + "x" + controls.getHeight()
+                + " bounds=" + currentBounds.width() + "x" + currentBounds.height());
     }
 
     /**
@@ -1217,6 +1365,7 @@ public final class MinimalMiniplayerPatch {
     private static void showControls(boolean show) {
         ViewGroup controls = controlsRef.get();
         if (controls == null) return;
+        if (show) prepareMinimalBarContainer(controls);
 
         // Restore the legacy layout as the actual Minimal 1 bar container.
         // Its play/close buttons are wired to YouTube's native modern actions above.
