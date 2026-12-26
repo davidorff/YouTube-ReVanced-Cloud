@@ -354,7 +354,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
-              GitBlobSha1 = "cb29d578c8a2138fb04f21894741c87551a2c3c6"
+              GitBlobSha1 = "03f1a9eb6d8eedf90d2472eb4c38f4ed445dcb2a"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//misc//gms//GmsDeviceComplianceCheckFingerprint.kt"
