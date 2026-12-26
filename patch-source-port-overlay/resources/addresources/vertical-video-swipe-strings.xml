@@ -5,8 +5,8 @@
         <string name="revanced_swipe_change_video_vertical_summary_off">Vertical next and previous video swipes are disabled.</string>
     </patch>
     <patch id="layout.hide.relatedvideooverlay.hideRelatedVideoOverlayPatch">
-        <string name="revanced_hide_related_video_overlay_title">Hide fullscreen related videos overlay</string>
-        <string name="revanced_hide_related_video_overlay_summary_on">Hide the related video recommendations shown over the fullscreen player.</string>
-        <string name="revanced_hide_related_video_overlay_summary_off">Show related video recommendations over the fullscreen player.</string>
+        <string name="revanced_hide_related_video_overlay_title">Hide fullscreen related videos and playlist entry</string>
+        <string name="revanced_hide_related_video_overlay_summary_on">Hide fullscreen related-video recommendations and the lower-right Show playlist videos overlay.</string>
+        <string name="revanced_hide_related_video_overlay_summary_off">Show fullscreen related-video recommendations and the Show playlist videos overlay.</string>
     </patch>
 </app>
