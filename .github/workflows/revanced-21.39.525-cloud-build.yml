@@ -253,7 +253,8 @@ jobs:
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/DisablePlayerPopupPanelsPatch.java
-            /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/VideoActionButtonsFilter.java
+            /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/litho/QuickActionButtonsFilter.java
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/layout/buttons/action/HideVideoActionsButtonsPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/interaction/verticalswipe/VerticalVideoSwipePatch.kt
@@ -316,7 +317,7 @@ jobs:
             throw "Current-build source baseline SHA-256 mismatch: $archiveHash. No Gradle build was started."
           }
 
-          # Verify all five source overlay files before preparing the pinned source worktree.
+          # Verify every pinned source overlay file before preparing the pinned source worktree.
           $overlayFiles = @(
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//swipecontrols//VerticalVideoSwipeController.java"
@@ -359,8 +360,12 @@ jobs:
               GitBlobSha1 = "6319ac94d986f001b2cae01196fdd1f543bb3729"
             },
             @{
-              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//litho//VideoActionButtonsFilter.java"
-              GitBlobSha1 = "2ff40c7a6442a320113236523b02d21c93ebe8a4"
+              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//litho//QuickActionButtonsFilter.java"
+              GitBlobSha1 = "0fe78b6200321ff5c555d6fc5baf21d53487bf3f"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//buttons//action//HideVideoActionsButtonsPatch.kt"
+              GitBlobSha1 = "e2756a31229f08572f00a443bb089bc8d323f6fb"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//player//popup//PlayerPopupPanelsPatch.kt"
@@ -391,7 +396,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "00f1000dc08c76a0e4fc6df72dbe9e042e2eb196"
+          $expectedSourceBuilderBlob = "678c3f1ad08061ef3053cc2c53089c312870cfce"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }
