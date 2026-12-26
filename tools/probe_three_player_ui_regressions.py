@@ -11,7 +11,7 @@ FIELD_RE = re.compile(r"L[^;\s]+/R\$(id|layout|string|dimen);->([A-Za-z0-9_]+):I
 CONST_RE = re.compile(r"^\s*const(?:/\d+|/high16)?\s+[vp]\d+,\s+(0x[0-9a-fA-F]+|-?\d+)\s*$")
 STR_RE = re.compile(r'^\s*const-string(?:/jumbo)?\s+[vp]\d+,\s*"((?:\\.|[^"])*)"\s*$')
 ENGAGEMENT = "EngagementPanelController: cannot show EngagementPanel before EngagementPanelController.init() has been called."
-KEY = re.compile(r"(related.?video|related.?endscreen|endscreen.?results|more.?videos|playlist|engagement.?panel|player.?popup)", re.I)
+KEY = re.compile(r"(related.?video|related.?endscreen|endscreen.?results|more.?videos|playlist|engagement.?panel|player.?popup|miniplayer|floaty.?bar|floaty_(play|close|title))", re.I)
 TEXT_KEY = re.compile(r"(more videos|related videos|playlist|engagement panel|related.?endscreen)", re.I)
 
 @dataclass
