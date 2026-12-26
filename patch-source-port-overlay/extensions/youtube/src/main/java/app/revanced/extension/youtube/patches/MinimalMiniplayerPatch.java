@@ -37,6 +37,8 @@ import android.widget.TextView;
 import androidx.annotation.Nullable;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 
 import app.revanced.extension.shared.Logger;
 import app.revanced.extension.shared.ResourceType;
@@ -168,6 +170,26 @@ public final class MinimalMiniplayerPatch {
     private static boolean barShapeApplied;
 
     private static final int Y_OFFSET_FIX = 0;
+
+    // Landscape can leave the legacy controls at the width measured before rotation.
+    // Keep the original LayoutParams so leaving Minimal 1 restores YouTube's layout.
+    private static WeakReference<View> resizedBarContainerRef = new WeakReference<>(null);
+    private static int originalBarContainerWidth = Integer.MIN_VALUE;
+    private static WeakReference<ViewGroup> resizedControlsRef = new WeakReference<>(null);
+    private static int originalControlsWidth = Integer.MIN_VALUE;
+    private static final List<ClipState> controlsClipStates = new ArrayList<>();
+
+    private static final class ClipState {
+        final ViewGroup view;
+        final boolean clipChildren;
+        final boolean clipToPadding;
+
+        ClipState(ViewGroup view) {
+            this.view = view;
+            this.clipChildren = view.getClipChildren();
+            this.clipToPadding = view.getClipToPadding();
+        }
+    }
 
     /**
      * Injection point.
@@ -486,6 +508,7 @@ public final class MinimalMiniplayerPatch {
             morphTo.set(barBounds);
             barShapeApplied = true;
             showControls(true);
+            ensureLandscapeControlsFit();
 
             if (morphFrom.equals(morphTo)) {
                 setBounds(controller, morphTo);
@@ -1045,6 +1068,7 @@ public final class MinimalMiniplayerPatch {
         if (minimalBar && !morphing) {
             setContentAlpha(1f);
         }
+        if (minimalBar) ensureLandscapeControlsFit();
     }
 
     /**
@@ -1100,6 +1124,7 @@ public final class MinimalMiniplayerPatch {
         updateModernOverlayButtonVisibility();
         updateText();
         updateVideoClip();
+        ensureLandscapeControlsFit();
 
         Utils.runOnMainThreadDelayed(MinimalMiniplayerPatch::tick, TICK_MILLIS);
     }
@@ -1221,6 +1246,128 @@ public final class MinimalMiniplayerPatch {
         // Restore the legacy layout as the actual Minimal 1 bar container.
         // Its play/close buttons are wired to YouTube's native modern actions above.
         controls.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) {
+            ensureLandscapeControlsFit();
+        } else {
+            restoreLandscapeControlsLayout();
+        }
+    }
+
+    /**
+     * The bounds controller expands the player to the landscape window width, but the
+     * legacy floaty_bar_controls view can retain the width from its portrait measurement.
+     * Expand the bar container and controls row together, then temporarily remove ancestor
+     * clipping so the trailing play/close touch targets are not cut off.
+     */
+    private static void ensureLandscapeControlsFit() {
+        ViewGroup controls = controlsRef.get();
+        if (controls == null) return;
+
+        if (!shouldUseMinimalBar() || !inBarMode() || !isLandscapeUi()) {
+            restoreLandscapeControlsLayout();
+            return;
+        }
+
+        int targetWidth = currentBounds.width();
+        if (targetWidth <= 0) {
+            targetWidth = getWidthPixels() - (BAR_MARGIN * 2);
+        }
+        if (targetWidth <= 0) return;
+
+        View barContainer = barContainerRef.get();
+        resizeBarContainer(barContainer, targetWidth);
+        resizeControls(controls, targetWidth);
+        disableControlsAncestorClipping(controls);
+    }
+
+    private static void resizeBarContainer(View view, int targetWidth) {
+        if (view == null || view.getLayoutParams() == null) return;
+        View previous = resizedBarContainerRef.get();
+        if (previous != view) {
+            restoreBarContainerWidth();
+            resizedBarContainerRef = new WeakReference<>(view);
+            originalBarContainerWidth = view.getLayoutParams().width;
+        }
+
+        ViewGroup.LayoutParams params = view.getLayoutParams();
+        if (params.width != targetWidth) {
+            params.width = targetWidth;
+            view.setLayoutParams(params);
+            view.requestLayout();
+            Logger.printDebug(() -> "Minimal 1 landscape bar container width updated: " + targetWidth);
+        }
+    }
+
+    private static void resizeControls(ViewGroup controls, int targetWidth) {
+        if (controls.getLayoutParams() == null) return;
+        ViewGroup previous = resizedControlsRef.get();
+        if (previous != controls) {
+            restoreControlsWidth();
+            resizedControlsRef = new WeakReference<>(controls);
+            originalControlsWidth = controls.getLayoutParams().width;
+        }
+
+        ViewGroup.LayoutParams params = controls.getLayoutParams();
+        if (params.width != targetWidth) {
+            params.width = targetWidth;
+            controls.setLayoutParams(params);
+            controls.requestLayout();
+            Logger.printDebug(() -> "Minimal 1 landscape controls width updated: " + targetWidth);
+        }
+    }
+
+    private static void disableControlsAncestorClipping(ViewGroup controls) {
+        if (controlsClipStates.isEmpty()) {
+            View current = controls;
+            while (current.getParent() instanceof ViewGroup parent) {
+                controlsClipStates.add(new ClipState(parent));
+                parent.setClipChildren(false);
+                parent.setClipToPadding(false);
+                current = parent;
+                if (parent == parent.getRootView()) break;
+            }
+        } else {
+            for (ClipState state : controlsClipStates) {
+                state.view.setClipChildren(false);
+                state.view.setClipToPadding(false);
+            }
+        }
+    }
+
+    private static void restoreLandscapeControlsLayout() {
+        restoreControlsWidth();
+        restoreBarContainerWidth();
+
+        for (int i = controlsClipStates.size() - 1; i >= 0; i--) {
+            ClipState state = controlsClipStates.get(i);
+            state.view.setClipChildren(state.clipChildren);
+            state.view.setClipToPadding(state.clipToPadding);
+        }
+        controlsClipStates.clear();
+    }
+
+    private static void restoreBarContainerWidth() {
+        View view = resizedBarContainerRef.get();
+        if (view != null && originalBarContainerWidth != Integer.MIN_VALUE
+                && view.getLayoutParams() != null) {
+            ViewGroup.LayoutParams params = view.getLayoutParams();
+            params.width = originalBarContainerWidth;
+            view.setLayoutParams(params);
+        }
+        resizedBarContainerRef = new WeakReference<>(null);
+        originalBarContainerWidth = Integer.MIN_VALUE;
+    }
+
+    private static void restoreControlsWidth() {
+        ViewGroup view = resizedControlsRef.get();
+        if (view != null && originalControlsWidth != Integer.MIN_VALUE
+                && view.getLayoutParams() != null) {
+            ViewGroup.LayoutParams params = view.getLayoutParams();
+            params.width = originalControlsWidth;
+            view.setLayoutParams(params);
+        }
+        resizedControlsRef = new WeakReference<>(null);
+        originalControlsWidth = Integer.MIN_VALUE;
     }
 
     private static void refreshContents() {
