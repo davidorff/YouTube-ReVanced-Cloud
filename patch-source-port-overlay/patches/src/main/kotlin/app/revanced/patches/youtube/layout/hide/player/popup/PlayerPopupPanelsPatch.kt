@@ -1,5 +1,6 @@
 package app.revanced.patches.youtube.layout.hide.player.popup
 
+import app.revanced.patcher.extensions.ExternalLabel
 import app.revanced.patcher.extensions.addInstructionsWithLabels
 import app.revanced.patcher.extensions.addInstruction
 import app.revanced.patcher.extensions.getInstruction
@@ -22,7 +23,7 @@ private const val MINIMAL_EXTENSION_CLASS_DESCRIPTOR =
 @Suppress("unused")
 val disablePlayerPopupPanelsPatch = bytecodePatch(
     name = "Disable player popup panels",
-    description = "Adds an option to disable panels (such as live chat) from opening automatically.",
+    description = "Adds an option to disable panels (such as live chat) from opening automatically and hides the compact playlist panel.",
 ) {
     dependsOn(
         sharedExtensionPatch,
@@ -49,9 +50,8 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
             SwitchPreference("revanced_disable_player_popup_panels"),
         )
 
-        // Keep ReVanced's original auto-popup guard for live chat and other
-        // engagement panels. The compact playlist has its own view hierarchy
-        // and is filtered separately when the panel view is materialized.
+        // Keep ReVanced's original auto-popup guard for live chat and other engagement panels.
+        // Compact playlist suppression is independent from that optional setting.
         val engagementPanelControllerMethod = getEngagementPanelControllerMethodMatch().method
         engagementPanelControllerMethod.addInstructionsWithLabels(
             0,
@@ -67,15 +67,28 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
             """,
         )
 
-        // Lajrl.mk() is abstract. Filter the concrete panel wrapper returned by the
-        // central EngagementPanel controller without modifying the abstract interface.
+        // Lajrl.mk() is an interface method. Invoke it directly on the returned concrete
+        // wrapper, then pass its View to the small, layout-specific playlist filter. This
+        // avoids reflective access to an obfuscated, potentially non-public implementation.
         engagementPanelControllerMethod.findInstructionIndicesReversedOrThrow(Opcode.RETURN_OBJECT)
             .forEach { index ->
                 val register = engagementPanelControllerMethod
                     .getInstruction<com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction>(index).registerA
-                engagementPanelControllerMethod.addInstruction(
+                check(register < 16) {
+                    "Lajrz.U(...) playlist wrapper register must fit invoke-interface's 35c encoding: v$register"
+                }
+                val scratchRegister = if (register == 0) 1 else 0
+                val returnInstruction = engagementPanelControllerMethod.getInstruction(index)
+                val skipLabel = "skip_compact_playlist_filter_$index"
+                engagementPanelControllerMethod.addInstructionsWithLabels(
                     index,
-                    "invoke-static { v$register }, $MINIMAL_EXTENSION_CLASS_DESCRIPTOR->hidePlaylistPanelIfNeeded(Ljava/lang/Object;)V",
+                    """
+                        if-eqz v$register, :$skipLabel
+                        invoke-interface { v$register }, Lajrl;->mk()Landroid/view/View;
+                        move-result-object v$scratchRegister
+                        invoke-static { v$scratchRegister }, $MINIMAL_EXTENSION_CLASS_DESCRIPTOR->hidePlaylistPanelIfNeeded(Landroid/view/View;)V
+                    """,
+                    ExternalLabel(skipLabel, returnInstruction),
                 )
             }
     }
