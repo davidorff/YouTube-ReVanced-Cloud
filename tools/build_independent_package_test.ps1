@@ -848,6 +848,24 @@ if (-not $updateSmaliText.Contains('HIDE_RELATED_VIDEO_OVERLAY')) {
 if (-not $minimalExtensionText.Contains('originalAncestorClipping')) {
     throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
 }
+if (-not $minimalExtensionText.Contains('hidePlaylistEntryPoint(Landroid/view/View;)Z') -or
+    -not $minimalExtensionText.Contains('playlist_entry_point_container') -or
+    -not $minimalExtensionText.Contains('playlist_entry_point_bar')) {
+    throw 'Final related-video overlay DEX is missing the lower-right playlist entry-point suppression.'
+}
+if (-not $minimalExtensionText.Contains('playlist_panel_video_item') -or
+    -not $minimalExtensionText.Contains('save_playlist') -or
+    -not $minimalExtensionText.Contains('privacy')) {
+    throw 'Final playlist panel filter is missing the stock playlist-row/header identity checks.'
+}
+if (-not $minimalExtensionText.Contains('Landroid/view/View;->setClipBounds(Landroid/graphics/Rect;)V')) {
+    throw 'Final Minimal 1 clipping repair is missing the ancestor clipBounds restore/clear calls.'
+}
+Add-Report 'FINAL_RELATED_VIDEO_PLAYLIST_ENTRY_OVERLAY=VERIFIED'
+Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIP_BOUNDS=VERIFIED'
+
+    throw 'Final Minimal 1 DEX is missing the ancestor clipping state map.'
+}
 Add-Report 'FINAL_RELATED_VIDEO_OVERLAY_PLAYER_OPTION=VERIFIED'
 Add-Report 'FINAL_MINIMAL_1_ANCESTOR_CLIPPING_STATE=VERIFIED'
 $autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
@@ -977,7 +995,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
@@ -1569,7 +1587,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
@@ -2166,7 +2184,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
@@ -2767,7 +2785,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
@@ -3359,7 +3377,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
@@ -3956,7 +3974,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
@@ -4541,7 +4559,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
@@ -5133,7 +5151,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
@@ -5730,7 +5748,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
@@ -6331,7 +6349,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
@@ -6923,7 +6941,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
@@ -7520,7 +7538,7 @@ if (-not $relatedRunMatch.Success -or
     throw 'Related-overlay Runnable is missing its settings gate, hierarchy resolver, or toast-safe error handling.'
 }
 if (-not $minimalExtensionText.Contains('findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;') -or
-    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;)Landroid/view/View;')) {
+    -not $minimalExtensionText.Contains('findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;')) {
     throw 'Related-overlay field hierarchy resolver is missing from final DEX.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_SETTING_GATE=VERIFIED'
