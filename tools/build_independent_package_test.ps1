@@ -633,9 +633,9 @@ if ($quickActionFilterClasses.Count -ne 1) {
     throw "Expected exactly one QuickActionButtonsFilter DEX class; found $($quickActionFilterClasses.Count)."
 }
 $quickActionFilterText = [IO.File]::ReadAllText($quickActionFilterClasses[0].FullName)
-if (-not $quickActionFilterText.Contains('HIDE_RELATED_VIDEOS_OVERLAY')
-    -or -not $quickActionFilterText.Contains('fullscreen_related_videos')
-    -or -not $quickActionFilterText.Contains('quick_actions.e')) {
+if (-not $quickActionFilterText.Contains('HIDE_RELATED_VIDEOS_OVERLAY') -or
+    -not $quickActionFilterText.Contains('fullscreen_related_videos') -or
+    -not $quickActionFilterText.Contains('quick_actions.e')) {
     throw 'The dedicated quick-actions DEX filter is missing the existing setting or exact quick_actions.e path.'
 }
 if (-not $updateSmaliText.Contains('QuickActionButtonsFilter')) {
