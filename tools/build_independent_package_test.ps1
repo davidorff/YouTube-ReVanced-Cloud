@@ -626,14 +626,20 @@ foreach ($marker in @(
 Add-Report 'FINAL_DEX_MINIMAL_1_EXTENSION_CLASS=VERIFIED'
 Add-Report 'FINAL_DEX_MINIMAL_1_BOUNDS_AND_METADATA_HOOKS=VERIFIED'
 
-# The modern full-screen "More videos" chip is a separate Litho quick action.
-# Confirm that the existing hide-related-videos setting is linked to its path filter.
-$videoActionFilterClasses = @($updateSmaliFiles | Where-Object { $_.Name -eq 'VideoActionButtonsFilter.smali' })
-if ($videoActionFilterClasses.Count -ne 1) {
-    throw "Expected exactly one VideoActionButtonsFilter DEX class; found $($videoActionFilterClasses.Count)."
+# The modern full-screen "More videos" chip lives under quick_actions.e,
+# not video_action_bar.e. Verify the dedicated filter and existing setting are in final DEX.
+$quickActionFilterClasses = @($updateSmaliFiles | Where-Object { $_.Name -eq 'QuickActionButtonsFilter.smali' })
+if ($quickActionFilterClasses.Count -ne 1) {
+    throw "Expected exactly one QuickActionButtonsFilter DEX class; found $($quickActionFilterClasses.Count)."
 }
-if ($updateSmaliText -notmatch 'Settings;->HIDE_RELATED_VIDEOS_OVERLAY:') {
-    throw 'The hide-related-videos setting is not referenced by the VideoActionButtonsFilter DEX.'
+$quickActionFilterText = [IO.File]::ReadAllText($quickActionFilterClasses[0].FullName)
+if (-not $quickActionFilterText.Contains('HIDE_RELATED_VIDEOS_OVERLAY')
+    -or -not $quickActionFilterText.Contains('fullscreen_related_videos')
+    -or -not $quickActionFilterText.Contains('quick_actions.e')) {
+    throw 'The dedicated quick-actions DEX filter is missing the existing setting or exact quick_actions.e path.'
+}
+if (-not $updateSmaliText.Contains('QuickActionButtonsFilter')) {
+    throw 'The final DEX does not contain the quick-actions filter registration.'
 }
 Add-Report 'FINAL_DEX_RELATED_VIDEOS_OVERLAY_QUICK_ACTION_HOOK=VERIFIED'
 
