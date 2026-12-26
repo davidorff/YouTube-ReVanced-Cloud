@@ -363,7 +363,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
-              GitBlobSha1 = "03f1a9eb6d8eedf90d2472eb4c38f4ed445dcb2a"
+              GitBlobSha1 = "03f1a9ebd6e8eedf90d2472eb4c38f4ed445dcb2a"
             }
           )
           foreach ($overlay in $overlayFiles) {
