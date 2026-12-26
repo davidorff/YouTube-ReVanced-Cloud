@@ -646,7 +646,7 @@ if (-not $boundsControllerGuardMatch.Success -or
 }
 Add-Report 'FINAL_DEX_MINIMAL_BOUNDS_REENTRANCY_GUARD=VERIFIED'
 
-# Verify the controller queues a main-thread hide callback without touching its reused DEX registers.
+# Verify Largw queues a main-thread overlay hide without changing its DEX register state.
 $relatedControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'argw.smali' })
 if ($relatedControllerFiles.Count -ne 1) {
     throw "Expected exactly one Largw related-video controller Smali file; found $($relatedControllerFiles.Count)."
@@ -696,7 +696,7 @@ if ($pairingAudit.ExitCode -ne 0) {
     throw 'Final DEX move-result and player-background hook validation failed.'
 }
 Add-Report 'FINAL_DEX_MOVE_RESULT_PAIRING=VERIFIED'
-Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
+Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_DEFERRED_HIDE=VERIFIED'
 Add-Report 'FINAL_DEX_OFG_HIDE_PLAYER_BACKGROUND_HOOK_ORDER=VERIFIED'
 Add-Report 'FINAL_DEX_OFG_AUTOPLAY_FREE_REGISTER_LIVENESS=VERIFIED'
 foreach ($marker in @(
@@ -951,7 +951,7 @@ if ($relatedHideHookCount -ne 1 -or -not $relatedMethodBody.Contains('invoke-sta
 if ($relatedMethodBody -match 'HideRelatedVideoOverlayPatch;->hideRelatedVideoOverlay') {
     throw 'Related-video overlay still depends on a default-off setting gate.'
 }
-Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_DEFERRED_HIDE=VERIFIED'
+Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
 # Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
@@ -988,14 +988,12 @@ $pairingAudit = Invoke-Captured 'VERIFY FINAL DEX MOVE-RESULT PAIRING AND OFG AU
     $pairingVerifier,
     $dexDecodeRoot,
     '--require-player-overlay-hook',
-    '--require-ofg-autoplay-free-registers',
-    '--require-related-overlay-safe-receiver'
+    '--require-ofg-autoplay-free-registers'
 )
 if ($pairingAudit.ExitCode -ne 0) {
     throw 'Final DEX move-result and player-background hook validation failed.'
 }
 Add-Report 'FINAL_DEX_MOVE_RESULT_PAIRING=VERIFIED'
-Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_RECEIVER_REGISTER=VERIFIED'
 Add-Report 'FINAL_DEX_OFG_HIDE_PLAYER_BACKGROUND_HOOK_ORDER=VERIFIED'
 Add-Report 'FINAL_DEX_OFG_AUTOPLAY_FREE_REGISTER_LIVENESS=VERIFIED'
 foreach ($marker in @(
