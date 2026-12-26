@@ -36,6 +36,7 @@ val hideRelatedVideoOverlayPatch = bytecodePatch(
             "20.31.42",
             "20.37.48",
             "20.40.45",
+            "21.39.525",
         ),
     )
 
