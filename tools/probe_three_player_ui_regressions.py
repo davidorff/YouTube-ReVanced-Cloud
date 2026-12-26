@@ -160,6 +160,7 @@ def main():
       "playlist_panel_class_methods":[summary(m,350) for m in playlist_class_methods[:120]],
       "engagement_panel_anchor_methods":[summary(m,8000) for m in engagement],
       "engagement_panel_U_callers":[summary(m,1200) for m in engagement_callers[:100]],
+      "engagement_panel_wrapper_view_accessors":[summary(m,600) for m in methods if m.owner=="Lajrl;" and m.descriptor.endswith(")Landroid/view/View;")],
       "playlist_view_controller_callers":[summary(m,1200) for m in methods if any(re.match(r"Lq(?:xx|xf|xs);->", inv) for inv in m.invokes)][:300],
       "engagement_show_callers":[summary(m,1200) for m in methods if any(re.match(r"Lajrz;->(?:e|f|E)\(", inv) for inv in m.invokes)][:200],
       "playlist_related_string_method_candidates":panel_id_candidates[:1000],
@@ -190,6 +191,7 @@ def main():
       ("Playlist panel owner classes","playlist_panel_class_methods"),
       ("EngagementPanel controller anchor","engagement_panel_anchor_methods"),
       ("EngagementPanel controller callers","engagement_panel_U_callers"),
+      ("EngagementPanel wrapper View accessors","engagement_panel_wrapper_view_accessors"),
     ]:
       md += ["", "## "+title]
       for m in data[key]:
@@ -207,6 +209,7 @@ def main():
     print(f"PLAYER_UI_TARGETED_FLOATY_METHODS={len(floaty_methods)}")
     print(f"PLAYER_UI_TARGETED_PLAYLIST_PANEL_METHODS={len(playlist_layout_methods)}")
     print(f"PLAYER_UI_TARGETED_ENGAGEMENT_ANCHORS={len(engagement)}")
+    print(f"PLAYER_UI_TARGETED_PANEL_WRAPPER_VIEW_ACCESSORS={sum(1 for m in methods if m.owner=="Lajrl;" and m.descriptor.endswith(")Landroid/view/View;"))}")
     print(f"PLAYER_UI_TARGETED_REPORT_JSON={jp}")
     print(f"PLAYER_UI_TARGETED_REPORT_MARKDOWN={mp}")
     return 0
