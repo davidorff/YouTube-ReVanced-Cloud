@@ -670,7 +670,7 @@ if ($relatedRunnableFiles.Count -ne 1) {
     throw "Expected exactly one related-overlay Runnable DEX class; found $($relatedRunnableFiles.Count)."
 }
 $relatedRunnableText = [IO.File]::ReadAllText($relatedRunnableFiles[0].FullName)
-$relatedRunPattern = '(?ms)^\s*\.method[^\r\n]*\brun\(\)V\s*\r?\n(.*?)^\s*\.end method\s*
+$relatedRunPattern = '(?ms)^\s*\.method[^\r\n]*\brun\(\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
 # Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
@@ -686,7 +686,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*
+$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
 if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
