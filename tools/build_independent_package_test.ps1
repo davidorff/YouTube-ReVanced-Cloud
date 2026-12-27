@@ -1002,8 +1002,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -1298,8 +1303,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -1587,8 +1597,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -1883,8 +1898,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -2177,8 +2197,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -2473,8 +2498,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -2771,8 +2801,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -3067,8 +3102,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -3356,8 +3396,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -3652,8 +3697,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -3946,8 +3996,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -4242,8 +4297,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -4524,8 +4584,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -4820,8 +4885,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -5109,8 +5179,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -5405,8 +5480,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -5699,8 +5779,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -5995,8 +6080,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -6293,8 +6383,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -6589,8 +6684,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -6878,8 +6978,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -7174,8 +7279,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -7468,8 +7578,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
@@ -7764,8 +7879,13 @@ Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
 Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
 $desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
-if (Test-Path -LiteralPath $desktopUpdateApk) { throw "Desktop update candidate already exists; refusing to overwrite: $desktopUpdateApk" }
-Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
 if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
     throw 'Desktop update candidate copy hash mismatch.'
 }
