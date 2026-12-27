@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299997'
+$MinimumInstalledVersionCode = '1561299998'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -46,11 +46,13 @@ function Assert-CompactPlaylistHelpers([string]$ExtensionSmali) {
     if (-not $wrapperMatch.Success -or -not $implementationMatch.Success) {
         throw 'Final compact playlist helper wrapper or implementation is missing from DEX.'
     }
+
     $wrapperBody = $wrapperMatch.Groups[1].Value
     $implementationBody = $implementationMatch.Groups[1].Value
     if (-not $wrapperBody.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;I)V')) {
         throw 'Final compact playlist wrapper does not delegate to its bounded-retry implementation.'
     }
+
     foreach ($marker in @(
         'Landroid/view/View;->findViewById(I)Landroid/view/View;',
         'Landroid/view/View;->setVisibility(I)V',
@@ -64,23 +66,72 @@ function Assert-CompactPlaylistHelpers([string]$ExtensionSmali) {
             throw "Final compact playlist implementation is missing required direct-view marker: $marker"
         }
     }
+
     foreach ($marker in @(
         'MinimalMiniplayerPatch;->findPlaylistPanelContainer(Landroid/view/View;)Landroid/view/View;',
         'MinimalMiniplayerPatch;->hidePlaylistPanelContainer(Landroid/view/View;)Z',
-        'app_engagement_panel_wrapper',
-        'app_engagement_panel',
         'engagement_panel_wrapper',
         'engagement_panel',
-        'updateLandscapeActionButtonInset'
+        'engagement_panel_lower_view_scrim',
+        'MinimalMiniplayerPatch;->getSafeWindowBounds(Landroid/view/View;Landroid/graphics/Rect;)V',
+        'Landroid/view/WindowInsets;->getInsets(I)Landroid/graphics/Insets;',
+        'Landroid/view/WindowInsets$Type;->systemBars()I',
+        'Landroid/view/WindowInsets$Type;->displayCutout()I',
+        'Landroid/graphics/Insets;->left:I',
+        'Landroid/graphics/Insets;->right:I',
+        'Landroid/view/WindowInsets;->getSystemWindowInsetLeft()I',
+        'Landroid/view/WindowInsets;->getSystemWindowInsetRight()I',
+        'Landroid/view/View;->getWindowVisibleDisplayFrame(Landroid/graphics/Rect;)V'
     )) {
         if (-not $ExtensionSmali.Contains($marker)) {
-            throw "Final Minimal 1 DEX is missing new player UI regression-fix marker: $marker"
+            throw "Final Minimal 1 DEX is missing safe-area or outer playlist-host marker: $marker"
         }
     }
-    $insetCallCount = $ExtensionSmali.Split('MinimalMiniplayerPatch;->updateLandscapeActionButtonInset()V').Count - 1
-    if ($insetCallCount -lt 2) {
-        throw "Final Minimal 1 DEX does not reapply the landscape button inset after attach/layout changes: calls=$insetCallCount"
+
+    $containerPattern = '(?ms)^\s*\.method[^\r\n]*\bfindPlaylistPanelContainer\(Landroid/view/View;\)Landroid/view/View;\s*\r?\n(.*?)^\s*\.end method\s*$'
+    $containerMatch = [regex]::Match($ExtensionSmali,$containerPattern)
+    if (-not $containerMatch.Success -or
+        -not $containerMatch.Groups[1].Value.Contains('Landroid/view/View;->getParent()Landroid/view/ViewParent;')) {
+        throw 'Final playlist container lookup no longer walks to the outer engagement_panel_wrapper.'
     }
+
+    $scrimMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelContainer\(Landroid/view/View;\)Z\s*\r?\n(.*?)^\s*\.end method\s*$'
+    $scrimMatch = [regex]::Match($ExtensionSmali,$scrimMethodPattern)
+    if (-not $scrimMatch.Success -or
+        -not $scrimMatch.Groups[1].Value.Contains('engagement_panel_lower_view_scrim') -or
+        -not $scrimMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V')) {
+        throw 'Final playlist host suppression does not hide the separate lower-panel scrim.'
+    }
+
+    $safeBoundsPattern = '(?ms)^\s*\.method[^\r\n]*\bgetSafeWindowBounds\(Landroid/view/View;Landroid/graphics/Rect;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
+    $safeBoundsMatch = [regex]::Match($ExtensionSmali,$safeBoundsPattern)
+    if (-not $safeBoundsMatch.Success) {
+        throw 'Final Minimal 1 DEX is missing getSafeWindowBounds.'
+    }
+    $safeBoundsBody = $safeBoundsMatch.Groups[1].Value
+    foreach ($marker in @(
+        'Landroid/view/WindowInsets;->getInsets(I)Landroid/graphics/Insets;',
+        'Landroid/view/WindowInsets$Type;->systemBars()I',
+        'Landroid/view/WindowInsets$Type;->displayCutout()I',
+        'Landroid/view/WindowInsets;->getSystemWindowInsetLeft()I',
+        'Landroid/view/WindowInsets;->getSystemWindowInsetTop()I',
+        'Landroid/view/WindowInsets;->getSystemWindowInsetRight()I',
+        'Landroid/view/WindowInsets;->getSystemWindowInsetBottom()I',
+        'Landroid/view/View;->getWindowVisibleDisplayFrame(Landroid/graphics/Rect;)V'
+    )) {
+        if (-not $safeBoundsBody.Contains($marker)) {
+            throw "Final Minimal 1 safe-bounds helper is missing marker: $marker"
+        }
+    }
+
+    $safeBoundsCallCount = [regex]::Matches(
+        $ExtensionSmali,
+        'MinimalMiniplayerPatch;->getSafeWindowBounds\(Landroid/view/View;Landroid/graphics/Rect;\)V'
+    ).Count
+    if ($safeBoundsCallCount -lt 3) {
+        throw "Final Minimal 1 does not apply system-bar insets to bounds, buttons and relayout: calls=$safeBoundsCallCount"
+    }
+
     if ($implementationBody.Contains('Ljava/lang/reflect/Method;->invoke')) {
         throw 'Final compact playlist implementation unexpectedly uses reflection.'
     }
