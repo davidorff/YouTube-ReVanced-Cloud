@@ -38,6 +38,36 @@ if (-not (Test-Path -LiteralPath $OriginalKey -PathType Leaf)) {
     throw "Existing CLI signing keystore not found: $OriginalKey. Refusing to generate a new signing identity."
 }
 
+function Assert-CompactPlaylistHelpers([string]$ExtensionSmali) {
+    $wrapperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
+    $implementationPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;I\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
+    $wrapperMatch = [regex]::Match($ExtensionSmali,$wrapperPattern)
+    $implementationMatch = [regex]::Match($ExtensionSmali,$implementationPattern)
+    if (-not $wrapperMatch.Success -or -not $implementationMatch.Success) {
+        throw 'Final compact playlist helper wrapper or implementation is missing from DEX.'
+    }
+    $wrapperBody = $wrapperMatch.Groups[1].Value
+    $implementationBody = $implementationMatch.Groups[1].Value
+    if (-not $wrapperBody.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;I)V')) {
+        throw 'Final compact playlist wrapper does not delegate to its bounded-retry implementation.'
+    }
+    foreach ($marker in @(
+        'Landroid/view/View;->findViewById(I)Landroid/view/View;',
+        'Landroid/view/View;->setVisibility(I)V',
+        'Landroid/view/View;->postDelayed(Ljava/lang/Runnable;J)Z',
+        'repeat',
+        'shuffle',
+        'set_content_header',
+        'playlist_panel_video_item'
+    )) {
+        if (-not $implementationBody.Contains($marker)) {
+            throw "Final compact playlist implementation is missing required direct-view marker: $marker"
+        }
+    }
+    if ($implementationBody.Contains('Ljava/lang/reflect/Method;->invoke')) {
+        throw 'Final compact playlist implementation unexpectedly uses reflection.'
+    }
+}
 function Read-Git([string[]]$Arguments) {
     $output = @(& git.exe -C $PortRoot @Arguments 2>&1)
     if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed: $($output -join ' ')" }
@@ -1016,14 +1046,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -1608,14 +1631,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -2205,14 +2221,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -2806,14 +2815,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -3398,14 +3400,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -3995,14 +3990,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -4580,14 +4568,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -5172,14 +5153,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -5769,14 +5743,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -6370,14 +6337,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -6962,14 +6922,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -7559,14 +7512,7 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
-$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-$playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
-if (-not $playlistHelperMatch.Success -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->findViewById(I)Landroid/view/View;') -or
-    -not $playlistHelperMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V') -or
-    $playlistHelperMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
-    throw 'Final compact playlist helper is missing its direct View filter or still uses reflection.'
-}
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
