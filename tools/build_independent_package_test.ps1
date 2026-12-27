@@ -44,13 +44,15 @@ function Assert-CompactPlaylistHelpers([string]$ExtensionSmali) {
     $wrapperMatch = [regex]::Match($ExtensionSmali,$wrapperPattern)
     $implementationMatch = [regex]::Match($ExtensionSmali,$implementationPattern)
     if (-not $wrapperMatch.Success -or -not $implementationMatch.Success) {
-        throw 'Final compact playlist helper wrapper or implementation is missing from DEX.'
+        throw 'Final playlist helper wrapper or implementation is missing from DEX.'
     }
+
     $wrapperBody = $wrapperMatch.Groups[1].Value
     $implementationBody = $implementationMatch.Groups[1].Value
     if (-not $wrapperBody.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;I)V')) {
-        throw 'Final compact playlist wrapper does not delegate to its bounded-retry implementation.'
+        throw 'Final playlist wrapper does not delegate to its bounded-retry implementation.'
     }
+
     foreach ($marker in @(
         'Landroid/view/View;->findViewById(I)Landroid/view/View;',
         'Landroid/view/View;->setVisibility(I)V',
@@ -62,11 +64,52 @@ function Assert-CompactPlaylistHelpers([string]$ExtensionSmali) {
         'playlist_panel_video_item'
     )) {
         if (-not $implementationBody.Contains($marker)) {
-            throw "Final compact playlist implementation is missing required direct-view marker: $marker"
+            throw "Final playlist implementation is missing required marker: $marker"
         }
     }
 
-    $containerPattern = '(?ms)^\s*\.method[^\r\n]*\bfindPlaylistPanelContainer\(Landroid/view/View;\)Landroid/view/View;\s*\r?\n(.*?)^\s*\.end method\s*}
+    $containerPattern = '(?ms)^\s*\.method[^\r\n]*\bfindPlaylistPanelContainer\(Landroid/view/View;\)Landroid/view/View;\s*\r?\n(.*?)^\s*\.end method\s*$'
+    $containerMatch = [regex]::Match($ExtensionSmali,$containerPattern)
+    if (-not $containerMatch.Success) {
+        throw 'Final playlist DEX does not contain the outer engagement-panel container lookup.'
+    }
+    foreach ($marker in @(
+        'Landroid/view/View;->getId()I',
+        'Landroid/view/View;->getParent()Landroid/view/ViewParent;',
+        'app_engagement_panel_wrapper',
+        'app_engagement_panel',
+        'engagement_panel_wrapper',
+        'engagement_panel'
+    )) {
+        if (-not $containerMatch.Groups[1].Value.Contains($marker)) {
+            throw "Final playlist outer-container lookup is missing marker: $marker"
+        }
+    }
+
+    $buttonInsetPattern = '(?ms)^\s*\.method[^\r\n]*\bupdateLandscapeActionButtonInset\(\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
+    $buttonInsetMatch = [regex]::Match($ExtensionSmali,$buttonInsetPattern)
+    if (-not $buttonInsetMatch.Success) {
+        throw 'Final Minimal 1 DEX is missing the landscape action-button inset helper.'
+    }
+    foreach ($marker in @(
+        'Landroid/view/ViewGroup$MarginLayoutParams;->getMarginEnd()I',
+        'Landroid/view/ViewGroup$MarginLayoutParams;->setMarginEnd(I)V',
+        'isLandscapeUi()Z'
+    )) {
+        if (-not $buttonInsetMatch.Groups[1].Value.Contains($marker)) {
+            throw "Final Minimal 1 landscape button inset is missing marker: $marker"
+        }
+    }
+    $insetCallCount = [regex]::Matches($ExtensionSmali,'MinimalMiniplayerPatch;->updateLandscapeActionButtonInset\(\)V').Count
+    if ($insetCallCount -lt 2) {
+        throw "Final Minimal 1 DEX does not reapply the landscape button inset on attach and layout changes: calls=$insetCallCount"
+    }
+
+    if ($implementationBody.Contains('Ljava/lang/reflect/Method;->invoke') -or
+        $containerMatch.Groups[1].Value.Contains('Ljava/lang/reflect/Method;->invoke')) {
+        throw 'Final playlist suppression unexpectedly uses reflection.'
+    }
+}
 function Read-Git([string[]]$Arguments) {
     $output = @(& git.exe -C $PortRoot @Arguments 2>&1)
     if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed: $($output -join ' ')" }
