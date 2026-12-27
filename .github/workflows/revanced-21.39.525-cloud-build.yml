@@ -50,6 +50,7 @@ on:
       # v9996 deferred main-thread overlay hide; preserves the original DEX register layout.
       - work/revanced-v9996-related-overlay-receiver-register-20261226
       - work/revanced-v9997-player-ui-three-fixes-20261227
+      - work/revanced-v9998-miniplayer-playlist-panel-fixes-20261227
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -78,7 +79,7 @@ concurrency:
 
 jobs:
   probe-required-patch-targets:
-    if: github.ref_name == 'work/revanced-v9979-audiofocus-verifyerror-isolation-20261223' || github.ref_name == 'work/revanced-v9997-player-ui-three-fixes-20261227'
+    if: github.ref_name == 'work/revanced-v9979-audiofocus-verifyerror-isolation-20261223' || github.ref_name == 'work/revanced-v9997-player-ui-three-fixes-20261227' || github.ref_name == 'work/revanced-v9998-miniplayer-playlist-panel-fixes-20261227'
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
@@ -342,7 +343,7 @@ jobs:
             throw "Current-build source baseline SHA-256 mismatch: $archiveHash. No Gradle build was started."
           }
 
-          # Verify all five source overlay files before preparing the pinned source worktree.
+          # Verify source overlays before preparing the pinned source worktree.
           $overlayFiles = @(
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//swipecontrols//VerticalVideoSwipeController.java"
@@ -378,11 +379,15 @@ jobs:
             }
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//MinimalMiniplayerPatch.java"
-              GitBlobSha1 = "abfb26aa531b5ddddd324889ae89f88b3b52799e"
+              GitBlobSha1 = "abd8d7e0bd423691055d29e761bfdfdde7d2da43"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//relatedvideooverlay//HideRelatedVideoOverlayPatch.kt"
               GitBlobSha1 = "4cb41ab73bff727f256db760ea109faec3baf3ae"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//player//popup//PlayerPopupPanelsPatch.kt"
+              GitBlobSha1 = "66ad980757fedb9c6d7da4fc92d502abce1e73de"
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
