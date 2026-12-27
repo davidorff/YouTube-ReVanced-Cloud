@@ -380,7 +380,7 @@ jobs:
             }
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//MinimalMiniplayerPatch.java"
-              GitBlobSha1 = "780ecfa0cf871919c5c54788b04bd7e7110cffde"
+              GitBlobSha1 = "0483278d1b5833651aeae1840e09fda5a2bf9c11"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//relatedvideooverlay//HideRelatedVideoOverlayPatch.kt"

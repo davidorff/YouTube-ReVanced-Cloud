@@ -17,7 +17,6 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
-import android.graphics.Insets;
 import android.graphics.Rect;
 import android.os.Build;
 import android.graphics.drawable.AnimatedVectorDrawable;
@@ -525,16 +524,11 @@ public final class MinimalMiniplayerPatch {
 
         WindowInsets insets = root.getRootWindowInsets();
         if (insets != null) {
-            if (Build.VERSION.SDK_INT >= 30) {
-                Insets systemBars = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                out.set(systemBars.left, systemBars.top,
-                        width - systemBars.right, height - systemBars.bottom);
-            } else {
-                out.set(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                        width - insets.getSystemWindowInsetRight(),
-                        height - insets.getSystemWindowInsetBottom());
-            }
+            // Use the cross-version system-window inset accessors. The visible display frame
+            // below supplies an additional real-screen boundary for transparent edge-to-edge bars.
+            out.set(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    width - insets.getSystemWindowInsetRight(),
+                    height - insets.getSystemWindowInsetBottom());
         }
 
         // WindowInsets may legitimately report zero for a transparent edge-to-edge bar on some

@@ -77,13 +77,10 @@ function Assert-CompactPlaylistHelpers([string]$ExtensionSmali) {
         'engagement_panel_lower_view',
         'engagement_panel_lower_view_scrim',
         'MinimalMiniplayerPatch;->getSafeWindowBounds(Landroid/view/View;Landroid/graphics/Rect;)V',
-        'Landroid/view/WindowInsets;->getInsets(I)Landroid/graphics/Insets;',
-        'Landroid/view/WindowInsets$Type;->systemBars()I',
-        'Landroid/view/WindowInsets$Type;->displayCutout()I',
-        'Landroid/graphics/Insets;->left:I',
-        'Landroid/graphics/Insets;->right:I',
         'Landroid/view/WindowInsets;->getSystemWindowInsetLeft()I',
+        'Landroid/view/WindowInsets;->getSystemWindowInsetTop()I',
         'Landroid/view/WindowInsets;->getSystemWindowInsetRight()I',
+        'Landroid/view/WindowInsets;->getSystemWindowInsetBottom()I',
         'Landroid/view/View;->getWindowVisibleDisplayFrame(Landroid/graphics/Rect;)V'
     )) {
         if (-not $ExtensionSmali.Contains($marker)) {
@@ -116,9 +113,6 @@ function Assert-CompactPlaylistHelpers([string]$ExtensionSmali) {
     }
     $safeBoundsBody = $safeBoundsMatch.Groups[1].Value
     foreach ($marker in @(
-        'Landroid/view/WindowInsets;->getInsets(I)Landroid/graphics/Insets;',
-        'Landroid/view/WindowInsets$Type;->systemBars()I',
-        'Landroid/view/WindowInsets$Type;->displayCutout()I',
         'Landroid/view/WindowInsets;->getSystemWindowInsetLeft()I',
         'Landroid/view/WindowInsets;->getSystemWindowInsetTop()I',
         'Landroid/view/WindowInsets;->getSystemWindowInsetRight()I',
