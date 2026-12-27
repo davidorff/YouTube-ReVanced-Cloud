@@ -263,6 +263,8 @@ public final class MinimalMiniplayerPatch {
     private static WeakReference<TextView> subtitleRef = new WeakReference<>(null);
     private static WeakReference<ImageView> playPauseRef = new WeakReference<>(null);
     private static WeakReference<View> closeButtonRef = new WeakReference<>(null);
+    private static WeakReference<View> closeButtonInsetTargetRef = new WeakReference<>(null);
+    private static int originalCloseButtonMarginEnd;
     private static WeakReference<View> positionedPlayerRef = new WeakReference<>(null);
     private static float originalPlayerTranslationX;
     private static float originalPlayerTranslationY;
@@ -367,6 +369,7 @@ public final class MinimalMiniplayerPatch {
                 holdTouch(close);
                 setIcon(close, "yt_outline_experimental_x_vd_theme_24", "yt_outline_x_black_24");
                 styleButton(close);
+                updateLandscapeActionButtonInset();
             }
 
             View subtitleBar = Utils.getChildViewByResourceName(controlsLayout, "floaty_subtitle_bar");
@@ -1244,11 +1247,52 @@ public final class MinimalMiniplayerPatch {
     /**
      * The playlist panel has several 21.39.525 layouts. The compact header uses
      * set_content_header/repeat/shuffle; the engagement-panel header uses privacy/save_playlist;
-     * playlist rows use playlist_panel_video_item. Wait for asynchronous first-video inflation,
-     * but do not hide unrelated engagement panels.
+     * playlist rows use playlist_panel_video_item. The returned content view is nested inside
+     * YouTube's app_engagement_panel_wrapper, so hide that outer host as well as the content.
+     * Only do this after a playlist-specific marker is found; unrelated engagement panels remain.
      */
     public static void hidePlaylistPanelIfNeeded(@Nullable View panelRoot) {
         hidePlaylistPanelIfNeeded(panelRoot, 0);
+    }
+
+    @Nullable
+    private static View findPlaylistPanelContainer(@Nullable View panelRoot) {
+        if (panelRoot == null) return null;
+
+        int appWrapperId = Utils.getResourceIdentifier(ResourceType.ID, "app_engagement_panel_wrapper");
+        int appPanelId = Utils.getResourceIdentifier(ResourceType.ID, "app_engagement_panel");
+        int engagementWrapperId = Utils.getResourceIdentifier(ResourceType.ID, "engagement_panel_wrapper");
+        int engagementPanelId = Utils.getResourceIdentifier(ResourceType.ID, "engagement_panel");
+
+        View fallback = null;
+        View current = panelRoot;
+        int depth = 0;
+        while (current != null && depth++ < 24) {
+            int currentId = current.getId();
+            if (appWrapperId != 0 && currentId == appWrapperId) return current;
+            if (appPanelId != 0 && currentId == appPanelId) {
+                fallback = current;
+            } else if (fallback == null && engagementWrapperId != 0
+                    && currentId == engagementWrapperId) {
+                fallback = current;
+            } else if (fallback == null && engagementPanelId != 0
+                    && currentId == engagementPanelId) {
+                fallback = current;
+            }
+
+            ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
+        }
+        return fallback;
+    }
+
+    private static boolean hidePlaylistPanelContainer(View panelRoot) {
+        View container = findPlaylistPanelContainer(panelRoot);
+        if (container == null) return false;
+        if (container.getVisibility() != View.GONE) {
+            container.setVisibility(View.GONE);
+        }
+        return true;
     }
 
     private static void hidePlaylistPanelIfNeeded(@Nullable View panelRoot, int attempt) {
@@ -1274,17 +1318,24 @@ public final class MinimalMiniplayerPatch {
                     || (hasRepeat && hasShuffle);
             boolean playlistEngagementPanel = hasSave && hasPrivacy && hasPlaylistMenu;
             boolean playlistVideoList = hasPlaylistRow;
+            boolean isPlaylistPanel = compactPlaylist || playlistEngagementPanel || playlistVideoList;
 
-            if (compactPlaylist || playlistEngagementPanel || playlistVideoList) {
+            if (isPlaylistPanel) {
                 panelRoot.setVisibility(View.GONE);
-                Logger.printDebug(() -> "Playlist engagement panel suppressed: compact="
+                boolean outerPanelHidden = hidePlaylistPanelContainer(panelRoot);
+                Logger.printDebug(() -> "Playlist panel fully suppressed: compact="
                         + compactPlaylist + " header=" + playlistEngagementPanel
-                        + " rows=" + playlistVideoList);
+                        + " rows=" + playlistVideoList + " outerHost=" + outerPanelHidden);
+
+                // YouTube can finish attaching or re-showing the outer engagement-panel host
+                // after the content-return hook. Reapply briefly while this playlist view exists.
+                if (attempt < 24) {
+                    panelRoot.postDelayed(() -> hidePlaylistPanelIfNeeded(panelRoot, attempt + 1), 75L);
+                }
                 return;
             }
 
-            // YouTube may inflate the first playlist row after the EngagementPanel wrapper is
-            // returned. Keep the bounded retry long enough to catch that first-render path.
+            // The first playlist row/header can be inflated asynchronously after this callback.
             if (attempt < 32 && panelRoot.getVisibility() == View.VISIBLE) {
                 panelRoot.postDelayed(() -> hidePlaylistPanelIfNeeded(panelRoot, attempt + 1), 75L);
             }
@@ -1317,9 +1368,36 @@ public final class MinimalMiniplayerPatch {
         }
     }
 
+    /**
+     * In landscape the legacy RelativeLayout places the close/play controls directly against
+     * the app-window end edge. Keep the complete 48dp button hit targets inside a safe inset.
+     * Save the original end margin once per native view so rotation never accumulates offsets.
+     */
+    private static void updateLandscapeActionButtonInset() {
+        View close = closeButtonRef.get();
+        if (close == null) return;
+
+        ViewGroup.LayoutParams rawParams = close.getLayoutParams();
+        if (!(rawParams instanceof ViewGroup.MarginLayoutParams marginParams)) return;
+
+        if (closeButtonInsetTargetRef.get() != close) {
+            originalCloseButtonMarginEnd = marginParams.getMarginEnd();
+            closeButtonInsetTargetRef = new WeakReference<>(close);
+        }
+
+        int targetMarginEnd = originalCloseButtonMarginEnd + (isLandscapeUi() ? Dim.dp20 : 0);
+        if (marginParams.getMarginEnd() != targetMarginEnd) {
+            marginParams.setMarginEnd(targetMarginEnd);
+            close.setLayoutParams(marginParams);
+            Logger.printDebug(() -> "Minimal 1 action-button trailing inset updated: marginEnd="
+                    + targetMarginEnd + " landscape=" + isLandscapeUi());
+        }
+    }
+
     private static void prepareMinimalBarContainer(ViewGroup controls) {
         if (controls == null) return;
 
+        updateLandscapeActionButtonInset();
         disableClippingForAncestors(controls);
 
         View player = watchPlayerRef.get();
