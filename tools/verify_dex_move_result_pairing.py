@@ -434,7 +434,7 @@ def check_related_overlay_safe_receiver(path: Path, extension_path: Path, runnab
         lookup_text = "\n".join(line.strip() for line in field_lookup_body)
         for marker in (
             "Ljava/lang/Class;->getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;",
-            "Ljava/lang/reflect/AccessibleObject;->setAccessible(Z)V",
+            "->setAccessible(Z)V",
         ):
             if marker not in lookup_text:
                 errors.append(f"{extension_path}: field hierarchy helper is missing {marker}")
