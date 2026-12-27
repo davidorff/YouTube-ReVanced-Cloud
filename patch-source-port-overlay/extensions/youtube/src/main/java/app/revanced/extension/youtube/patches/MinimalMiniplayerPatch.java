@@ -99,7 +99,7 @@ public final class MinimalMiniplayerPatch {
      * The inflated RecyclerView is held by Largw.j; Largw.b is the optional alternate renderer.
      * Resolve those concrete View fields directly instead of querying a nonexistent resource ID.
      */
-    private static View findRelatedResultsView(Object controller, String fieldName)
+    static View findRelatedResultsView(Object controller, String fieldName)
             throws IllegalAccessException {
         Field field = findFieldInHierarchy(controller.getClass(), fieldName);
         if (field == null || !View.class.isAssignableFrom(field.getType())) return null;
@@ -111,7 +111,7 @@ public final class MinimalMiniplayerPatch {
      * The lower-right "Show playlist videos" control is a separate player overlay. In stock
      * 21.39.525 it lives under playlist_entry_point_container / playlist_entry_point_bar.
      */
-    private static boolean hidePlaylistEntryPoint(View root) {
+    static boolean hidePlaylistEntryPoint(View root) {
         if (root == null) return false;
         boolean hidden = false;
         for (String resourceName : new String[]{
