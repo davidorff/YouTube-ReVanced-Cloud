@@ -347,7 +347,7 @@ def check_ofg_autoplay_free_registers(path: Path) -> list[str]:
 
 
 def check_related_overlay_safe_receiver(path: Path, extension_path: Path, runnable_path: Path) -> list[str]:
-    """Verify a deferred main-thread hide is queued without changing the controller's DEX registers."""
+    """Verify the deferred main-thread hide using the shared field-reflection helper."""
     errors: list[str] = []
 
     def read_lines(target: Path, label: str) -> list[str]:
@@ -407,7 +407,7 @@ def check_related_overlay_safe_receiver(path: Path, extension_path: Path, runnab
 
     extension_lines = read_lines(extension_path, "MinimalMiniplayerPatch extension")
     extension_text = "\n".join(extension_lines)
-    extension_body, extension_instructions = method_body(
+    extension_body, _ = method_body(
         extension_path, extension_lines,
         "hideRelatedOverlayAfterControllerStateUpdate(Ljava/lang/Object;)V",
         "MinimalMiniplayerPatch.hideRelatedOverlayAfterControllerStateUpdate(Object)"
@@ -424,31 +424,65 @@ def check_related_overlay_safe_receiver(path: Path, extension_path: Path, runnab
     if "Looper;->getMainLooper()Landroid/os/Looper;" not in extension_text:
         errors.append(f"{extension_path}: main-thread Handler is not bound to Looper.getMainLooper()")
 
+    # Reflection now lives in the outer class's shared hierarchy helper, not in run().
+    field_lookup_body, _ = method_body(
+        extension_path, extension_lines,
+        "findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;",
+        "MinimalMiniplayerPatch.findFieldInHierarchy(Class,String)"
+    )
+    if field_lookup_body is not None:
+        lookup_text = "\n".join(line.strip() for line in field_lookup_body)
+        for marker in (
+            "Ljava/lang/Class;->getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;",
+            "Ljava/lang/reflect/AccessibleObject;->setAccessible(Z)V",
+        ):
+            if marker not in lookup_text:
+                errors.append(f"{extension_path}: field hierarchy helper is missing {marker}")
+
+    result_lookup_body, _ = method_body(
+        extension_path, extension_lines,
+        "findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;",
+        "MinimalMiniplayerPatch.findRelatedResultsView(Object,String)"
+    )
+    if result_lookup_body is not None:
+        result_lookup_text = "\n".join(line.strip() for line in result_lookup_body)
+        for marker in (
+            "MinimalMiniplayerPatch;->findFieldInHierarchy(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/reflect/Field;",
+            "Ljava/lang/reflect/Field;->get(Ljava/lang/Object;)Ljava/lang/Object;",
+        ):
+            if marker not in result_lookup_text:
+                errors.append(f"{extension_path}: related-results lookup helper is missing {marker}")
+
     runnable_lines = read_lines(runnable_path, "related-overlay hide Runnable")
-    runnable_body, runnable_instructions = method_body(
+    runnable_body, _ = method_body(
         runnable_path, runnable_lines, "run()V", "RelatedOverlayHideRunnable.run()"
     )
     if runnable_body is not None:
         runnable_text = "\n".join(line.strip() for line in runnable_body)
-        required_runnable_markers = (
-            'const-string',
-            'Ljava/lang/Class;->getDeclaredField(Ljava/lang/String;)Ljava/lang/reflect/Field;',
-            'Ljava/lang/reflect/AccessibleObject;->setAccessible(Z)V',
-            'Ljava/lang/reflect/Field;->get(Ljava/lang/Object;)Ljava/lang/Object;',
-            'Landroid/view/View;->setVisibility(I)V',
+        helper_call = (
+            "MinimalMiniplayerPatch;->findRelatedResultsView(Ljava/lang/Object;Ljava/lang/String;)Landroid/view/View;"
         )
-        for marker in required_runnable_markers:
-            if marker not in runnable_text:
-                errors.append(f"{runnable_path}: deferred-hide Runnable is missing {marker}")
+        helper_count = runnable_text.count(helper_call)
+        if helper_count != 2:
+            errors.append(
+                f"{runnable_path}: deferred-hide Runnable must resolve both controller fields j/b "
+                f"through the outer helper; found {helper_count} calls"
+            )
+        if '"j"' not in runnable_text and "'j'" not in runnable_text:
+            errors.append(f"{runnable_path}: deferred-hide Runnable does not request controller field j")
+        if '"b"' not in runnable_text and "'b'" not in runnable_text:
+            errors.append(f"{runnable_path}: deferred-hide Runnable does not request alternate controller field b")
+        if "MinimalMiniplayerPatch;->hidePlaylistEntryPoint(Landroid/view/View;)Z" not in runnable_text:
+            errors.append(f"{runnable_path}: deferred-hide Runnable does not hide the playlist entry point")
+        if "Landroid/view/View;->setVisibility(I)V" not in runnable_text:
+            errors.append(f"{runnable_path}: deferred-hide Runnable does not hide the related-results Views")
         if not re.search(r'const(?:/4|/16)?\s+v\d+\s*,\s*0x8\b', runnable_text):
             errors.append(f"{runnable_path}: deferred-hide Runnable does not set View.GONE (0x8)")
-        if '"j"' not in runnable_text and "'j'" not in runnable_text:
-            errors.append(f"{runnable_path}: deferred-hide Runnable does not resolve controller field j")
 
     if not errors:
         print(
-            "RELATED_OVERLAY_SAFE_RECEIVER=PASS strategy=existing_extension_main_handler_callback "
-            "controller_entry_hook=1 register_state=unchanged"
+            "RELATED_OVERLAY_SAFE_RECEIVER=PASS strategy=main_handler_outer_field_lookup_helper "
+            "controller_entry_hook=1 field_targets=j,b playlist_entry_point=checked register_state=unchanged"
         )
     return errors
 
