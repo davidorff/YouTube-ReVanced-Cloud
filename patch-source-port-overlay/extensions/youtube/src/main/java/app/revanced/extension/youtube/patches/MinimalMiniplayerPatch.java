@@ -17,7 +17,9 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Rect;
+import android.os.Build;
 import android.graphics.drawable.AnimatedVectorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -31,6 +33,7 @@ import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.ViewParent;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.ImageView;
@@ -251,7 +254,11 @@ public final class MinimalMiniplayerPatch {
 
     private static final Rect clipBounds = new Rect();
     private static final Rect dockedBounds = new Rect();
+    private static final Rect safeWindowBounds = new Rect();
+    private static final Rect visibleDisplayFrame = new Rect();
     private static final int[] windowLocation = new int[2];
+    private static final int[] rootWindowLocation = new int[2];
+    private static final int[] rootScreenLocation = new int[2];
 
     private static final Rect morphFrom = new Rect();
     private static final Rect morphTo = new Rect();
@@ -501,21 +508,71 @@ public final class MinimalMiniplayerPatch {
         return dockedBounds;
     }
 
+    /**
+     * Convert the Android system-bar insets into the coordinate space used by YouTube's
+     * miniplayer bounds controller. The root can draw edge-to-edge, so its measured size alone
+     * is not a safe content rectangle.
+     */
+    private static void getSafeWindowBounds(@Nullable View root, Rect out) {
+        if (root == null || root.getWidth() <= 0 || root.getHeight() <= 0) {
+            out.setEmpty();
+            return;
+        }
+
+        final int width = root.getWidth();
+        final int height = root.getHeight();
+        out.set(0, 0, width, height);
+
+        WindowInsets insets = root.getRootWindowInsets();
+        if (insets != null) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets systemBars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                out.set(systemBars.left, systemBars.top,
+                        width - systemBars.right, height - systemBars.bottom);
+            } else {
+                out.set(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                        width - insets.getSystemWindowInsetRight(),
+                        height - insets.getSystemWindowInsetBottom());
+            }
+        } else {
+            // Older Android releases may not expose root insets to this view. Translate the
+            // visible screen frame back into root-local coordinates rather than assuming (0,0).
+            root.getWindowVisibleDisplayFrame(visibleDisplayFrame);
+            root.getLocationOnScreen(rootScreenLocation);
+            if (!visibleDisplayFrame.isEmpty()) {
+                out.set(
+                        visibleDisplayFrame.left - rootScreenLocation[0],
+                        visibleDisplayFrame.top - rootScreenLocation[1],
+                        visibleDisplayFrame.right - rootScreenLocation[0],
+                        visibleDisplayFrame.bottom - rootScreenLocation[1]);
+            }
+        }
+
+        out.left = Math.max(0, Math.min(width, out.left));
+        out.top = Math.max(0, Math.min(height, out.top));
+        out.right = Math.max(out.left, Math.min(width, out.right));
+        out.bottom = Math.max(out.top, Math.min(height, out.bottom));
+        if (out.isEmpty()) out.set(0, 0, width, height);
+    }
+
     private static void barBoundsFor(Rect resting) {
-        int bottom = barBottomFor(resting) - BAR_MARGIN;
         ViewGroup controls = controlsRef.get();
         View root = controls == null ? null : controls.getRootView();
-        int windowHeight = root == null ? 0 : root.getHeight();
-        int windowWidth = getWidthPixels();
+        getSafeWindowBounds(root, safeWindowBounds);
+
+        int left = safeWindowBounds.left + BAR_MARGIN;
+        int right = safeWindowBounds.right - BAR_MARGIN;
+        int bottom = Math.min(barBottomFor(resting), safeWindowBounds.bottom) - BAR_MARGIN;
 
         // YouTube's pre-minimized Rect can retain portrait-era coordinates after rotation.
-        // Clamp the full-width Minimal 1 bar to the current app window before applying it.
-        if (windowHeight > 0) {
-            bottom = Math.min(bottom, windowHeight - BAR_MARGIN);
-            bottom = Math.max(BAR_HEIGHT + BAR_MARGIN, bottom);
-        }
-        int right = Math.max(BAR_MARGIN + videoWidthFor(BAR_HEIGHT), windowWidth - BAR_MARGIN);
-        barBounds.set(BAR_MARGIN, bottom - BAR_HEIGHT, right, bottom);
+        // Clamp all four edges to the actual system-bar-safe window, not the full display root.
+        bottom = Math.max(safeWindowBounds.top + BAR_HEIGHT + BAR_MARGIN, bottom);
+        int minimumRight = left + videoWidthFor(BAR_HEIGHT);
+        right = Math.max(minimumRight, right);
+        if (safeWindowBounds.width() > 0) right = Math.min(right, safeWindowBounds.right);
+
+        barBounds.set(left, bottom - BAR_HEIGHT, right, bottom);
     }
 
     /**
@@ -536,16 +593,20 @@ public final class MinimalMiniplayerPatch {
      * While the navigation bar is away, YouTube's own resting edge is already the right one.
      */
     private static int barBottomFor(Rect resting) {
-        View navigationBar = navigationBar(controlsRef.get());
+        ViewGroup controls = controlsRef.get();
+        View navigationBar = navigationBar(controls);
         if (navigationBar == null || !navigationBar.isShown()) return resting.bottom - Y_OFFSET_FIX;
 
         navigationBar.getLocationInWindow(windowLocation);
+        View root = controls == null ? null : controls.getRootView();
+        if (root != null) root.getLocationInWindow(rootWindowLocation);
 
-        // Where it rests, not where it is. YouTube slides it away while the feed scrolls, and
-        // a position taken mid-slide leaves the bar underneath it once it comes back.
-        final int top = windowLocation[1] - Math.round(navigationBar.getTranslationY()) - Y_OFFSET_FIX;
+        // Convert the app navigation view into the same root-local coordinate space as the
+        // controller Rect. getLocationInWindow alone can be offset by an edge-to-edge decor root.
+        final int top = windowLocation[1] - rootWindowLocation[1]
+                - Math.round(navigationBar.getTranslationY()) - Y_OFFSET_FIX;
 
-        // Navigation rails sit beside the video and are not the lower edge of the window.
+        // A vertical YouTube navigation rail is a side boundary, handled by system insets.
         if (navigationBar.getWidth() < navigationBar.getHeight()) {
             return resting.bottom - Y_OFFSET_FIX;
         }
@@ -1247,8 +1308,9 @@ public final class MinimalMiniplayerPatch {
     /**
      * The playlist panel has several 21.39.525 layouts. The compact header uses
      * set_content_header/repeat/shuffle; the engagement-panel header uses privacy/save_playlist;
-     * playlist rows use playlist_panel_video_item. The returned content view is nested inside
-     * YouTube's app_engagement_panel_wrapper, so hide that outer host as well as the content.
+     * playlist rows use playlist_panel_video_item. Hide the outer YouTube
+     * engagement_panel_wrapper, not just the inner engagement_panel content. The wrapper owns
+     * the visible panel surface/background; hiding only the content leaves a black rectangle.
      * Only do this after a playlist-specific marker is found; unrelated engagement panels remain.
      */
     public static void hidePlaylistPanelIfNeeded(@Nullable View panelRoot) {
@@ -1259,40 +1321,51 @@ public final class MinimalMiniplayerPatch {
     private static View findPlaylistPanelContainer(@Nullable View panelRoot) {
         if (panelRoot == null) return null;
 
-        int appWrapperId = Utils.getResourceIdentifier(ResourceType.ID, "app_engagement_panel_wrapper");
-        int appPanelId = Utils.getResourceIdentifier(ResourceType.ID, "app_engagement_panel");
+        // These are the actual 21.39.525 resource IDs exposed by the EngagementPanel layout.
         int engagementWrapperId = Utils.getResourceIdentifier(ResourceType.ID, "engagement_panel_wrapper");
         int engagementPanelId = Utils.getResourceIdentifier(ResourceType.ID, "engagement_panel");
 
-        View fallback = null;
+        View outerWrapper = null;
+        View innerPanel = null;
         View current = panelRoot;
         int depth = 0;
-        while (current != null && depth++ < 24) {
+        while (current != null && depth++ < 32) {
             int currentId = current.getId();
-            if (appWrapperId != 0 && currentId == appWrapperId) return current;
-            if (appPanelId != 0 && currentId == appPanelId) {
-                fallback = current;
-            } else if (fallback == null && engagementWrapperId != 0
-                    && currentId == engagementWrapperId) {
-                fallback = current;
-            } else if (fallback == null && engagementPanelId != 0
-                    && currentId == engagementPanelId) {
-                fallback = current;
+            if (engagementWrapperId != 0 && currentId == engagementWrapperId) {
+                // Keep walking: the wrapper is the surface host and has priority over
+                // engagement_panel, even when the latter is found first in the parent chain.
+                outerWrapper = current;
+            } else if (engagementPanelId != 0 && currentId == engagementPanelId) {
+                innerPanel = current;
             }
 
             ViewParent parent = current.getParent();
             current = parent instanceof View ? (View) parent : null;
         }
-        return fallback;
+        return outerWrapper != null ? outerWrapper : innerPanel;
     }
 
     private static boolean hidePlaylistPanelContainer(View panelRoot) {
         View container = findPlaylistPanelContainer(panelRoot);
-        if (container == null) return false;
-        if (container.getVisibility() != View.GONE) {
-            container.setVisibility(View.GONE);
+        boolean hidden = false;
+        if (container != null) {
+            if (container.getVisibility() != View.GONE) {
+                container.setVisibility(View.GONE);
+            }
+            hidden = true;
         }
-        return true;
+
+        // The lower-panel scrim can be a sibling of the returned wrapper view. It is safe to
+        // dismiss only after the playlist-specific markers have already identified this panel.
+        int lowerScrimId = Utils.getResourceIdentifier(
+                ResourceType.ID, "engagement_panel_lower_view_scrim");
+        View lowerScrim = lowerScrimId == 0 ? null
+                : panelRoot.getRootView().findViewById(lowerScrimId);
+        if (lowerScrim != null && lowerScrim.getVisibility() != View.GONE) {
+            lowerScrim.setVisibility(View.GONE);
+            hidden = true;
+        }
+        return hidden;
     }
 
     private static void hidePlaylistPanelIfNeeded(@Nullable View panelRoot, int attempt) {
@@ -1385,7 +1458,12 @@ public final class MinimalMiniplayerPatch {
             closeButtonInsetTargetRef = new WeakReference<>(close);
         }
 
-        int targetMarginEnd = originalCloseButtonMarginEnd + (isLandscapeUi() ? Dim.dp20 : 0);
+        ViewGroup controls = controlsRef.get();
+        View root = controls == null ? close.getRootView() : controls.getRootView();
+        getSafeWindowBounds(root, safeWindowBounds);
+        int rightSystemInset = root == null ? 0 : Math.max(0, root.getWidth() - safeWindowBounds.right);
+        int targetMarginEnd = originalCloseButtonMarginEnd
+                + (isLandscapeUi() ? rightSystemInset + Dim.dp8 : 0);
         if (marginParams.getMarginEnd() != targetMarginEnd) {
             marginParams.setMarginEnd(targetMarginEnd);
             close.setLayoutParams(marginParams);
@@ -1460,8 +1538,10 @@ public final class MinimalMiniplayerPatch {
             if (controls == null) return;
             prepareMinimalBarContainer(controls);
     
-            // Bounds are in the app-root coordinate space used by YouTube's controller.
-            Rect appBounds = new Rect(0, 0, root.getWidth(), root.getHeight());
+            // Bounds are root-local, but must exclude the system status/navigation bars.
+            Rect appBounds = new Rect();
+            getSafeWindowBounds(root, appBounds);
+            if (appBounds.isEmpty()) return;
             lastBounds.set(appBounds);
             barBoundsFor(appBounds);
             barShapeApplied = true;
@@ -1629,9 +1709,13 @@ public final class MinimalMiniplayerPatch {
         player.setTranslationX(originalPlayerTranslationX);
         player.setTranslationY(originalPlayerTranslationY);
         player.getLocationInWindow(windowLocation);
+        ViewGroup controls = controlsRef.get();
+        View root = controls == null ? player.getRootView() : controls.getRootView();
+        if (root != null) root.getLocationInWindow(rootWindowLocation);
 
-        final float dx = currentBounds.left - windowLocation[0];
-        final float dy = currentBounds.top - windowLocation[1];
+        // currentBounds is root-local; player.getLocationInWindow is window-local.
+        final float dx = rootWindowLocation[0] + currentBounds.left - windowLocation[0];
+        final float dy = rootWindowLocation[1] + currentBounds.top - windowLocation[1];
         player.setTranslationX(originalPlayerTranslationX + dx);
         player.setTranslationY(originalPlayerTranslationY + dy);
 
