@@ -1327,14 +1327,22 @@ public final class MinimalMiniplayerPatch {
         int appPanelId = Utils.getResourceIdentifier(ResourceType.ID, "app_engagement_panel");
         int engagementWrapperId = Utils.getResourceIdentifier(ResourceType.ID, "engagement_panel_wrapper");
         int engagementPanelId = Utils.getResourceIdentifier(ResourceType.ID, "engagement_panel");
+        // The 21.39.525 fullscreen overlay owns a separate right-side host. Hiding only
+        // engagement_panel_wrapper can leave this coordinator visible as a solid black pane.
+        int fullscreenHolderId = Utils.getResourceIdentifier(
+                ResourceType.ID, "fullscreen_engagement_panel_holder");
 
+        View fullscreenHolder = null;
         View outerWrapper = null;
         View innerPanel = null;
         View current = panelRoot;
         int depth = 0;
-        while (current != null && depth++ < 32) {
+        while (current != null && depth++ < 48) {
             int currentId = current.getId();
-            if ((appWrapperId != 0 && currentId == appWrapperId)
+            if (fullscreenHolderId != 0 && currentId == fullscreenHolderId) {
+                // Prefer the actual fullscreen coordinator over its inner content wrappers.
+                fullscreenHolder = current;
+            } else if ((appWrapperId != 0 && currentId == appWrapperId)
                     || (engagementWrapperId != 0 && currentId == engagementWrapperId)) {
                 // Keep walking and replace this reference when a farther ancestor wrapper is
                 // found. Both legacy app_engagement_panel_wrapper and NextGen
@@ -1348,7 +1356,8 @@ public final class MinimalMiniplayerPatch {
             ViewParent parent = current.getParent();
             current = parent instanceof View ? (View) parent : null;
         }
-        return outerWrapper != null ? outerWrapper : innerPanel;
+        return fullscreenHolder != null ? fullscreenHolder
+                : outerWrapper != null ? outerWrapper : innerPanel;
     }
 
     private static boolean hidePlaylistPanelContainer(View panelRoot) {

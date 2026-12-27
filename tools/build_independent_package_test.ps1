@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299998'
+$MinimumInstalledVersionCode = '1561299999'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -76,6 +76,7 @@ function Assert-CompactPlaylistHelpers([string]$ExtensionSmali) {
         'engagement_panel',
         'engagement_panel_lower_view',
         'engagement_panel_lower_view_scrim',
+        'fullscreen_engagement_panel_holder',
         'MinimalMiniplayerPatch;->getSafeWindowBounds(Landroid/view/View;Landroid/graphics/Rect;)V',
         'Landroid/view/WindowInsets;->getSystemWindowInsetLeft()I',
         'Landroid/view/WindowInsets;->getSystemWindowInsetTop()I',
@@ -93,8 +94,9 @@ function Assert-CompactPlaylistHelpers([string]$ExtensionSmali) {
     if (-not $containerMatch.Success -or
         -not $containerMatch.Groups[1].Value.Contains('Landroid/view/View;->getParent()Landroid/view/ViewParent;') -or
         -not $containerMatch.Groups[1].Value.Contains('app_engagement_panel_wrapper') -or
-        -not $containerMatch.Groups[1].Value.Contains('engagement_panel_wrapper')) {
-        throw 'Final playlist container lookup no longer walks to either real outer engagement-panel wrapper.'
+        -not $containerMatch.Groups[1].Value.Contains('engagement_panel_wrapper') -or
+        -not $containerMatch.Groups[1].Value.Contains('fullscreen_engagement_panel_holder')) {
+        throw 'Final playlist container lookup is missing the actual fullscreen engagement-panel host.'
     }
 
     $scrimMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelContainer\(Landroid/view/View;\)Z\s*\r?\n(.*?)^\s*\.end method\s*$'

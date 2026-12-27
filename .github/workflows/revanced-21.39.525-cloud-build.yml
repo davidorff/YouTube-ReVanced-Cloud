@@ -52,6 +52,7 @@ on:
       - work/revanced-v9997-player-ui-three-fixes-20261227
       - work/revanced-v9998-miniplayer-playlist-panel-fixes-20261227
       - work/revanced-v9999-system-bars-playlist-host-20261227
+      - work/revanced-v10000-fullscreen-playlist-host-suppress-20261228
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -80,7 +81,7 @@ concurrency:
 
 jobs:
   probe-required-patch-targets:
-    if: github.ref_name == 'work/revanced-v9979-audiofocus-verifyerror-isolation-20261223' || github.ref_name == 'work/revanced-v9997-player-ui-three-fixes-20261227' || github.ref_name == 'work/revanced-v9998-miniplayer-playlist-panel-fixes-20261227' || github.ref_name == 'work/revanced-v9999-system-bars-playlist-host-20261227'
+    if: github.ref_name == 'work/revanced-v9979-audiofocus-verifyerror-isolation-20261223' || github.ref_name == 'work/revanced-v9997-player-ui-three-fixes-20261227' || github.ref_name == 'work/revanced-v9998-miniplayer-playlist-panel-fixes-20261227' || github.ref_name == 'work/revanced-v9999-system-bars-playlist-host-20261227' || github.ref_name == 'work/revanced-v10000-fullscreen-playlist-host-suppress-20261228'
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
@@ -380,7 +381,7 @@ jobs:
             }
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//MinimalMiniplayerPatch.java"
-              GitBlobSha1 = "0483278d1b5833651aeae1840e09fda5a2bf9c11"
+              GitBlobSha1 = "fd955ef9e5e7b33eaa76764fe1697347ee3db01b"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//relatedvideooverlay//HideRelatedVideoOverlayPatch.kt"
