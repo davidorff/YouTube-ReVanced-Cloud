@@ -1,4 +1,5 @@
 name: YouTube ReVanced 21.39.525 - Cloud Windows 2025 build
+# v10000: verify and suppress the actual fullscreen playlist panel host.
 
 on:
   push:
