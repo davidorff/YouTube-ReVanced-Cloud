@@ -70,8 +70,11 @@ function Assert-CompactPlaylistHelpers([string]$ExtensionSmali) {
     foreach ($marker in @(
         'MinimalMiniplayerPatch;->findPlaylistPanelContainer(Landroid/view/View;)Landroid/view/View;',
         'MinimalMiniplayerPatch;->hidePlaylistPanelContainer(Landroid/view/View;)Z',
+        'app_engagement_panel_wrapper',
+        'app_engagement_panel',
         'engagement_panel_wrapper',
         'engagement_panel',
+        'engagement_panel_lower_view',
         'engagement_panel_lower_view_scrim',
         'MinimalMiniplayerPatch;->getSafeWindowBounds(Landroid/view/View;Landroid/graphics/Rect;)V',
         'Landroid/view/WindowInsets;->getInsets(I)Landroid/graphics/Insets;',
@@ -91,16 +94,19 @@ function Assert-CompactPlaylistHelpers([string]$ExtensionSmali) {
     $containerPattern = '(?ms)^\s*\.method[^\r\n]*\bfindPlaylistPanelContainer\(Landroid/view/View;\)Landroid/view/View;\s*\r?\n(.*?)^\s*\.end method\s*$'
     $containerMatch = [regex]::Match($ExtensionSmali,$containerPattern)
     if (-not $containerMatch.Success -or
-        -not $containerMatch.Groups[1].Value.Contains('Landroid/view/View;->getParent()Landroid/view/ViewParent;')) {
-        throw 'Final playlist container lookup no longer walks to the outer engagement_panel_wrapper.'
+        -not $containerMatch.Groups[1].Value.Contains('Landroid/view/View;->getParent()Landroid/view/ViewParent;') -or
+        -not $containerMatch.Groups[1].Value.Contains('app_engagement_panel_wrapper') -or
+        -not $containerMatch.Groups[1].Value.Contains('engagement_panel_wrapper')) {
+        throw 'Final playlist container lookup no longer walks to either real outer engagement-panel wrapper.'
     }
 
     $scrimMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelContainer\(Landroid/view/View;\)Z\s*\r?\n(.*?)^\s*\.end method\s*$'
     $scrimMatch = [regex]::Match($ExtensionSmali,$scrimMethodPattern)
     if (-not $scrimMatch.Success -or
+        -not $scrimMatch.Groups[1].Value.Contains('engagement_panel_lower_view') -or
         -not $scrimMatch.Groups[1].Value.Contains('engagement_panel_lower_view_scrim') -or
         -not $scrimMatch.Groups[1].Value.Contains('Landroid/view/View;->setVisibility(I)V')) {
-        throw 'Final playlist host suppression does not hide the separate lower-panel scrim.'
+        throw 'Final playlist host suppression does not hide the separate lower-panel container and scrim.'
     }
 
     $safeBoundsPattern = '(?ms)^\s*\.method[^\r\n]*\bgetSafeWindowBounds\(Landroid/view/View;Landroid/graphics/Rect;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'

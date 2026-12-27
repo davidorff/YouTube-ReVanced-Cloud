@@ -1329,6 +1329,8 @@ public final class MinimalMiniplayerPatch {
         if (panelRoot == null) return null;
 
         // These are the actual 21.39.525 resource IDs exposed by the EngagementPanel layout.
+        int appWrapperId = Utils.getResourceIdentifier(ResourceType.ID, "app_engagement_panel_wrapper");
+        int appPanelId = Utils.getResourceIdentifier(ResourceType.ID, "app_engagement_panel");
         int engagementWrapperId = Utils.getResourceIdentifier(ResourceType.ID, "engagement_panel_wrapper");
         int engagementPanelId = Utils.getResourceIdentifier(ResourceType.ID, "engagement_panel");
 
@@ -1338,11 +1340,14 @@ public final class MinimalMiniplayerPatch {
         int depth = 0;
         while (current != null && depth++ < 32) {
             int currentId = current.getId();
-            if (engagementWrapperId != 0 && currentId == engagementWrapperId) {
-                // Keep walking: the wrapper is the surface host and has priority over
-                // engagement_panel, even when the latter is found first in the parent chain.
+            if ((appWrapperId != 0 && currentId == appWrapperId)
+                    || (engagementWrapperId != 0 && currentId == engagementWrapperId)) {
+                // Keep walking and replace this reference when a farther ancestor wrapper is
+                // found. Both legacy app_engagement_panel_wrapper and NextGen
+                // engagement_panel_wrapper are real 21.39.525 resources.
                 outerWrapper = current;
-            } else if (engagementPanelId != 0 && currentId == engagementPanelId) {
+            } else if ((appPanelId != 0 && currentId == appPanelId)
+                    || (engagementPanelId != 0 && currentId == engagementPanelId)) {
                 innerPanel = current;
             }
 
@@ -1362,12 +1367,20 @@ public final class MinimalMiniplayerPatch {
             hidden = true;
         }
 
-        // The lower-panel scrim can be a sibling of the returned wrapper view. It is safe to
-        // dismiss only after the playlist-specific markers have already identified this panel.
+        // The lower-panel container is a sibling of the returned content wrapper in
+        // NextGenWatchLayout. Hiding only its scrim leaves the solid background surface visible.
+        // These views are touched only after playlist-specific markers identify this panel.
+        View root = panelRoot.getRootView();
+        int lowerPanelId = Utils.getResourceIdentifier(ResourceType.ID, "engagement_panel_lower_view");
+        View lowerPanel = lowerPanelId == 0 ? null : root.findViewById(lowerPanelId);
+        if (lowerPanel != null && lowerPanel.getVisibility() != View.GONE) {
+            lowerPanel.setVisibility(View.GONE);
+            hidden = true;
+        }
+
         int lowerScrimId = Utils.getResourceIdentifier(
                 ResourceType.ID, "engagement_panel_lower_view_scrim");
-        View lowerScrim = lowerScrimId == 0 ? null
-                : panelRoot.getRootView().findViewById(lowerScrimId);
+        View lowerScrim = lowerScrimId == 0 ? null : root.findViewById(lowerScrimId);
         if (lowerScrim != null && lowerScrim.getVisibility() != View.GONE) {
             lowerScrim.setVisibility(View.GONE);
             hidden = true;
