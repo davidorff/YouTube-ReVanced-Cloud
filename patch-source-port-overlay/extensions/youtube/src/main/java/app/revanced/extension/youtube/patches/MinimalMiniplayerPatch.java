@@ -535,17 +535,24 @@ public final class MinimalMiniplayerPatch {
                         width - insets.getSystemWindowInsetRight(),
                         height - insets.getSystemWindowInsetBottom());
             }
-        } else {
-            // Older Android releases may not expose root insets to this view. Translate the
-            // visible screen frame back into root-local coordinates rather than assuming (0,0).
-            root.getWindowVisibleDisplayFrame(visibleDisplayFrame);
-            root.getLocationOnScreen(rootScreenLocation);
-            if (!visibleDisplayFrame.isEmpty()) {
-                out.set(
-                        visibleDisplayFrame.left - rootScreenLocation[0],
-                        visibleDisplayFrame.top - rootScreenLocation[1],
-                        visibleDisplayFrame.right - rootScreenLocation[0],
-                        visibleDisplayFrame.bottom - rootScreenLocation[1]);
+        }
+
+        // WindowInsets may legitimately report zero for a transparent edge-to-edge bar on some
+        // builds. Intersect with the actual visible display frame on every API level so the
+        // player never occupies system-owned pixels merely because the bar is transparent.
+        root.getWindowVisibleDisplayFrame(visibleDisplayFrame);
+        root.getLocationOnScreen(rootScreenLocation);
+        if (!visibleDisplayFrame.isEmpty()) {
+            int visibleLeft = visibleDisplayFrame.left - rootScreenLocation[0];
+            int visibleTop = visibleDisplayFrame.top - rootScreenLocation[1];
+            int visibleRight = visibleDisplayFrame.right - rootScreenLocation[0];
+            int visibleBottom = visibleDisplayFrame.bottom - rootScreenLocation[1];
+            int clippedLeft = Math.max(out.left, visibleLeft);
+            int clippedTop = Math.max(out.top, visibleTop);
+            int clippedRight = Math.min(out.right, visibleRight);
+            int clippedBottom = Math.min(out.bottom, visibleBottom);
+            if (clippedRight > clippedLeft && clippedBottom > clippedTop) {
+                out.set(clippedLeft, clippedTop, clippedRight, clippedBottom);
             }
         }
 
