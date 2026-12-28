@@ -40,6 +40,7 @@ def main():
     method_rows=[]
     token_files=[]
     global_callsite_rows=[]
+    dispatch_rows=[]
     for path in files:
         try: lines=path.read_text(encoding="utf-8",errors="replace").splitlines()
         except OSError: continue
@@ -78,6 +79,46 @@ def main():
                     strings.append(sm.group(1))
             joined="\n".join(body)
             joined = "\\n".join(body)
+            if class_desc == "Libu;":
+                for sw in re.finditer(r"(?m)^\\s*\\.packed-switch\\s+(0x[0-9a-fA-F]+)\\s*\\n(.*?)^\\s*\\.end packed-switch", joined, re.S):
+                    first = int(sw.group(1), 16)
+                    labels = re.findall(r"(?m)^\\s*(:[A-Za-z0-9_]+)\\s*$", sw.group(2))
+                    target_value = 0x24f
+                    if first <= target_value < first + len(labels):
+                        label = labels[target_value - first]
+                        lines_body = joined.splitlines()
+                        try:
+                            label_index = lines_body.index("    " + label)
+                        except ValueError:
+                            label_index = next((idx for idx, line in enumerate(lines_body) if line.strip() == label), 0)
+                        case_body = []
+                        for line in lines_body[label_index:]:
+                            if case_body and (line.strip().startswith(":pswitch_") or line.strip().startswith(":sswitch_")):
+                                break
+                            if line.strip().startswith(":pswitch_data") or line.strip().startswith(":sswitch_data"):
+                                break
+                            case_body.append(line)
+                        dispatch_rows.append({
+                            "signature": class_desc + "->" + name + desc,
+                            "path": str(path.relative_to(root)),
+                            "switch_first_key": hex(first),
+                            "switch_case_count": len(labels),
+                            "requested_factory_id": hex(target_value),
+                            "mapped_label": label,
+                            "case_body": case_body[:500],
+                            "case_body_truncated": len(case_body) > 500
+                        })
+                for sw in re.finditer(r"(?m)^\\s*\\.sparse-switch\\s*\\n(.*?)^\\s*\\.end sparse-switch", joined, re.S):
+                    for key, label in re.findall(r"(?m)^\\s*(0x[0-9a-fA-F]+)\\s*->\\s*(:[A-Za-z0-9_]+)", sw.group(1)):
+                        if int(key, 16) == 0x24f:
+                            dispatch_rows.append({
+                                "signature": class_desc + "->" + name + desc,
+                                "path": str(path.relative_to(root)),
+                                "switch_kind": "sparse",
+                                "requested_factory_id": "0x24f",
+                                "mapped_label": label,
+                                "body": body[:1800]
+                            })
             special_patterns = (
                 "Lauyj;->d:Lauyj;",
                 "Lauyl;->d:Lauyl;",
@@ -146,6 +187,7 @@ def main():
         "target_methods":method_rows,
         "token_files":token_files,
         "global_callsite_rows":global_callsite_rows,
+        "dispatch_rows":dispatch_rows,
     }
     jp=a.output_dir/"v10001-playlist-panel-open-path-probe.json"
     mp=a.output_dir/"v10001-playlist-panel-open-path-probe.md"
@@ -175,6 +217,7 @@ def main():
     print(f"PLAYLIST_OPEN_PATH_TARGET_CLASSES={len(class_rows)}")
     print(f"PLAYLIST_OPEN_PATH_TARGET_METHODS={len(method_rows)}")
     print(f"PLAYLIST_OPEN_PATH_GLOBAL_CALLSITES={len(global_callsite_rows)}")
+    print(f"PLAYLIST_FACTORY_ID_24F_DISPATCHES={len(dispatch_rows)}")
     print(f"PLAYLIST_OPEN_PATH_JSON={jp}")
     print(f"PLAYLIST_OPEN_PATH_MARKDOWN={mp}")
     return 0
