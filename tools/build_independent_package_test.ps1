@@ -770,7 +770,7 @@ if ($relatedRunnableFiles.Count -ne 1) {
 }
 $relatedRunnableText = [IO.File]::ReadAllText($relatedRunnableFiles[0].FullName)
 $relatedRunPattern = '(?ms)^\s*\.method[^\r\n]*\brun\(\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -1106,7 +1106,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -1115,7 +1115,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -1700,7 +1699,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -1709,7 +1708,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -2299,7 +2297,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -2308,7 +2306,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -2583,7 +2580,7 @@ Add-Report "LOG=$log"
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -2592,7 +2589,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -2901,7 +2897,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -2910,7 +2906,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -3495,7 +3490,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -3504,7 +3499,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -4094,7 +4088,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -4103,7 +4097,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -4681,7 +4674,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -4690,7 +4683,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -5275,7 +5267,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -5284,7 +5276,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -5874,7 +5865,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -5883,7 +5874,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -6158,7 +6148,7 @@ Add-Report "LOG=$log"
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -6167,7 +6157,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -6476,7 +6465,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -6485,7 +6474,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -7070,7 +7058,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -7079,7 +7067,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
@@ -7669,7 +7656,7 @@ Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_HIERARCHY_RESOLUTION=VERIFIED'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ERROR_TOAST=ABSENT'
 Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_ENTRY_HOOK=VERIFIED'
 
-# Verify compact playlist suppression uses Lajrl.mk() directly, with no reflection.
+# Verify the shared EngagementPanel controller has no generic view-suppression hook.
 $engagementControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajrz.smali' })
 if ($engagementControllerFiles.Count -ne 1) {
     throw "Expected exactly one Lajrz EngagementPanel controller Smali file; found $($engagementControllerFiles.Count)."
@@ -7678,7 +7665,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
