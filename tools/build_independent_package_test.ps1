@@ -7750,9 +7750,13 @@ if ($playlistPresenterIndexes.Count -ge 1 -and
     ($playlistPresenterIndexes[0] + 1) -lt $playlistSmaliLines.Count) {
     $playlistFirstResultLine = $playlistSmaliLines[$playlistPresenterIndexes[0] + 1]
 }
-$playlistFirstResultValid = $playlistFirstResultLine -match '^move-result-object\s+v\d+$'
-$playlistResultIndex = if ($playlistPresenterIndexes.Count -ge 1) { $playlistPresenterIndexes[0] + 1 } else { -1 }
-$playlistRestoreFlagIndex = if ($playlistFirstResultValid) { $playlistResultIndex + 1 } else { -1 }
+$playlistHasObjectResult = $playlistFirstResultLine -match '^move-result-object\s+v\d+$'
+$playlistFirstResultValid = $playlistHasObjectResult -or
+    $playlistFirstResultLine -notmatch '^move-result(?:-object|-wide)?\s+v\d+$'
+$playlistResultOffset = if ($playlistHasObjectResult) { 2 } else { 1 }
+$playlistRestoreFlagIndex = if ($playlistPresenterIndexes.Count -ge 1) {
+    $playlistPresenterIndexes[0] + $playlistResultOffset
+} else { -1 }
 $playlistRestoreValid = $playlistRestoreFlagIndex -ge 0 -and
     $playlistRestoreFlagIndex -lt $playlistSmaliLines.Count -and
     $playlistSmaliLines[$playlistRestoreFlagIndex] -match '^const/4\s+v7,\s*0x1$'
@@ -7775,15 +7779,22 @@ if ($playlistOriginalCallIndex -ge 0 -and
     ($playlistOriginalCallIndex + 1) -lt $playlistSmaliLines.Count) {
     $playlistOriginalResultLine = $playlistSmaliLines[$playlistOriginalCallIndex + 1]
 }
-$playlistOriginalResultValid = $playlistOriginalResultLine -match '^move-result-object\s+v\d+$' -and
-    $playlistOriginalResultLine -eq $playlistFirstResultLine
+$playlistOriginalHasObjectResult = $playlistOriginalResultLine -match '^move-result-object\s+v\d+$'
+$playlistOriginalResultValid = if ($playlistHasObjectResult) {
+    $playlistOriginalHasObjectResult -and $playlistOriginalResultLine -eq $playlistFirstResultLine
+} else {
+    -not ($playlistOriginalResultLine -match '^move-result(?:-object|-wide)?\s+v\d+$')
+}
 $playlistOriginalFlowValid = $playlistOriginalLabelIndex -gt $playlistGotoIndex -and
     $playlistOriginalCallIndex -gt $playlistOriginalLabelIndex -and
     $playlistOriginalResultValid -and
     $playlistPresenterIndexes.Count -eq 2 -and
     $playlistSmaliLines[$playlistOriginalCallIndex] -eq $playlistSmaliLines[$playlistPresenterIndexes[0]]
 $playlistAfterPresenterLabelIndex = -1
-for ($i = [Math]::Max(0,$playlistOriginalCallIndex + 2); $i -lt $playlistSmaliLines.Count; $i++) {
+$playlistLabelSearchStart = if ($playlistOriginalCallIndex -ge 0) {
+    $playlistOriginalCallIndex + 1 + [int]$playlistHasObjectResult
+} else { 0 }
+for ($i = [Math]::Max(0,$playlistLabelSearchStart); $i -lt $playlistSmaliLines.Count; $i++) {
     if ($playlistSmaliLines[$i] -eq $playlistAfterPresenterLabel) {
         $playlistAfterPresenterLabelIndex = $i
         break
@@ -7810,7 +7821,7 @@ if ($playlistPresenterIndexes.Count -ne 2 -or
     -not $playlistFirstResultValid -or
     -not $playlistRestoreValid -or
     -not $playlistOriginalFlowValid -or
-    $playlistAfterPresenterLabelIndex -le ($playlistOriginalCallIndex + 1) -or
+    $playlistAfterPresenterLabelIndex -lt ($playlistOriginalCallIndex + 1 + [int]$playlistHasObjectResult) -or
     $playlistV14PostMergeUse.Count -gt 0 -or
     $playlistViewFilterInvokeCount -ne 0) {
     throw 'Playlist auto-open DEX guard is not limited to the playlist UI-ready flag, or it still suppresses shared engagement-panel views.'

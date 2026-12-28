@@ -117,15 +117,26 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
             "Unexpected playlist panel ID presenter argument register: v$panelIdRegister (expected v6)."
         }
 
-        val presenterResultInstruction = playlistPanelResponseMethod
-            .getInstruction(playlistPresenterIndex + 1)
-        check(presenterResultInstruction.opcode == Opcode.MOVE_RESULT_OBJECT) {
-            "Presenter invoke is not immediately followed by move-result-object."
+        // The selected command-handler call may discard the Optional return value.
+        // Preserve that exact behavior. If the original call consumes it, mirror its
+        // move-result-object register on the playlist-only path as well.
+        val presenterNextInstruction = playlistPanelResponseMethod.getInstruction(playlistPresenterIndex + 1)
+        val presenterResultRegister = if (presenterNextInstruction.opcode == Opcode.MOVE_RESULT_OBJECT) {
+            playlistPanelResponseMethod
+                .getInstruction<OneRegisterInstruction>(playlistPresenterIndex + 1).registerA
+        } else {
+            check(
+                presenterNextInstruction.opcode != Opcode.MOVE_RESULT &&
+                    presenterNextInstruction.opcode != Opcode.MOVE_RESULT_WIDE,
+            ) {
+                "Presenter return value uses an unexpected move-result opcode: ${presenterNextInstruction.opcode}."
+            }
+            null
         }
-        val presenterResultRegister = playlistPanelResponseMethod
-            .getInstruction<OneRegisterInstruction>(playlistPresenterIndex + 1).registerA
-        val instructionAfterPresenterResult =
-            playlistPanelResponseMethod.getInstruction(playlistPresenterIndex + 2)
+        val capturePresenterResult = presenterResultRegister?.let { "move-result-object v$it\n" } ?: ""
+        val instructionAfterPresenterCall = playlistPanelResponseMethod.getInstruction(
+            playlistPresenterIndex + if (presenterResultRegister != null) 2 else 1,
+        )
         val rangeStart = presenterRange.startRegister
         val rangeEnd = rangeStart + presenterRange.registerCount - 1
 
@@ -139,13 +150,12 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
                 if-eqz v14, :playlist_panel_original_presenter
                 const/4 v$uiReadyRegister, 0x0
                 invoke-static/range { v$rangeStart .. v$rangeEnd }, $presenterReference
-                move-result-object v$presenterResultRegister
-                const/4 v$uiReadyRegister, 0x1
+                $capturePresenterResult                const/4 v$uiReadyRegister, 0x1
                 goto :playlist_panel_presenter_after
                 :playlist_panel_original_presenter
                 nop
             """,
-            ExternalLabel("playlist_panel_presenter_after", instructionAfterPresenterResult),
+            ExternalLabel("playlist_panel_presenter_after", instructionAfterPresenterCall),
         )
 
     }
