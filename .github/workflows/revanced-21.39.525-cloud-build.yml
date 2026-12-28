@@ -393,7 +393,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//player//popup//PlayerPopupPanelsPatch.kt"
-              GitBlobSha1 = "6e658ce0b5a29d30ef3b7b95b627d3f1def18ea2"
+              GitBlobSha1 = "d630a7f562816486534799c789bc757566a82a07"
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
