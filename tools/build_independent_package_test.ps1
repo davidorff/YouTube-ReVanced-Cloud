@@ -7703,7 +7703,7 @@ $playlistControllerGuardTokens = @(
     'if-eqz p3, :playlist_autopen_continue',
     'if-eqz p4, :playlist_autopen_continue',
     'sget-object v14, Lblpa;->b:Lbapa;',
-    'invoke-virtual { v1, v14 }, Lbaox;->d(Lbapa;)V',
+    'invoke-virtual {v1, v14}, Lbaox;->d(Lbapa;)V',
     'Lbaop;->k(Lbaoz;)Ljava/lang/Object;',
     'move-object/from16 v15, v44',
     'check-cast v15, Lblpa',
