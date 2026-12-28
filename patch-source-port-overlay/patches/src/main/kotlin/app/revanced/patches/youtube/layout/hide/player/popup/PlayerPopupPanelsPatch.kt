@@ -117,9 +117,6 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
             "Unexpected playlist panel ID presenter argument register: v$panelIdRegister (expected v6)."
         }
 
-        check(playlistPresenterIndex + 2 < playlistPanelResponseMethod.instructionCount) {
-            "Presenter result or continuation instruction is missing."
-        }
         val presenterResultInstruction = playlistPanelResponseMethod
             .getInstruction(playlistPresenterIndex + 1)
         check(presenterResultInstruction.opcode == Opcode.MOVE_RESULT_OBJECT) {
