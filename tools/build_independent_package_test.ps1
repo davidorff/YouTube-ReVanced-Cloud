@@ -415,7 +415,7 @@ foreach ($playerPatchName in $playerPatchCandidates) {
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
 
-    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek') -and
+    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels') -and
         -not $playerPatchNames.Contains($playerPatchName)) {
         throw "Required player patch failed its independent probe: $playerPatchName. Stopping before optional player patch probes."
     }
@@ -425,7 +425,7 @@ if (-not $playerPatchNames.Contains('Spoof app version')) {
 }
 Add-Report "PLAYER_PATCH_PROBE_PASSED=$($playerPatchNames -join ';')"
 Add-Report "PLAYER_PATCH_PROBE_BLOCKED=$(@($playerPatchCandidates | Where-Object { -not $playerPatchNames.Contains($_) }) -join ';')"
-$requiredUserPlayerPatches = @('Miniplayer','Tap to seek')
+$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels')
 $chapterLabelSource = Get-Content -LiteralPath (Join-Path $PortRoot 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt') -Raw
 if ($chapterLabelSource -notmatch 'revanced_hide_seekbar_chapter_label' -or
     $chapterLabelSource -notmatch 'hideSeekbarChapterLabel\(Landroid/view/View;\)Z') {
@@ -436,7 +436,7 @@ $missingRequiredUserPlayerPatches = @($requiredUserPlayerPatches | Where-Object 
 Add-Report "USER_REQUESTED_PLAYER_PATCHES_REQUIRED=$($requiredUserPlayerPatches -join ';')"
 Add-Report "USER_REQUESTED_PLAYER_PATCHES_MISSING=$($missingRequiredUserPlayerPatches -join ';')"
 if ($missingRequiredUserPlayerPatches.Count -gt 0) {
-    throw "Requested player feature probe did not pass for: $($missingRequiredUserPlayerPatches -join ', '). Refusing to build or release an APK without both Miniplayer (Default/Minimal 1) and standalone Tap to seek."
+    throw "Requested player feature probe did not pass for: $($missingRequiredUserPlayerPatches -join ', '). Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, and the required playlist panel suppression patch."
 }
 if ($playerPatchNames.Contains('Pause on audio interrupt')) { throw 'Crash isolation failed: Pause on audio interrupt must remain excluded.' }
 Add-Report 'CRASH_ISOLATION_EXCLUDED_PATCH=Pause on audio interrupt'
