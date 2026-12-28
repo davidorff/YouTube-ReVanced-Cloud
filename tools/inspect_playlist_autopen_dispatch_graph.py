@@ -13,7 +13,7 @@ files = sorted(root.glob("smali*/**/*.smali"))
 if not files:
     raise SystemExit("PLAYLIST_DISPATCH_GRAPH=FAIL_NO_SMALI")
 
-owners_wanted = {"Lajrz;", "Lqwy;", "Lajur;", "Lqma;", "Lqmq;", "Lajtg;"}
+owners_wanted = {"Lajrz;", "Lqwy;", "Lajur;", "Lqma;", "Lqmq;", "Lajtg;", "Lanzb;"}
 targets = (
     "Lqwy;->d()V",
     "Lqwy;->l()V",
