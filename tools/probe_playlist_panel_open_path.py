@@ -89,6 +89,10 @@ def main():
                 "Lanzb;->bU(",
                 "Libv;->dW:Lbslj;",
                 "Lrow;->c(Lbuws;Z)Laemh;",
+                "Libv;->kf:Lbslj;",
+                "Libv;->cX:Lbslj;",
+                "Lajtg;-><init>(Laupl;Ljava/util/Map;)V",
+                "Lajur;-><init>(Lajwd;Lajwe;Lajwf;Laupl;Lataz;Landroid/content/Context;Lakbk;Laxxl;Lmut;)V",
                 "engagement-panel-playlist",
             )
             matched_special = [ref for ref in special_patterns if ref in joined]
