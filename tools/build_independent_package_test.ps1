@@ -8303,4 +8303,3 @@ Add-Report "LOG=$log"
 [IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
 [IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
-
