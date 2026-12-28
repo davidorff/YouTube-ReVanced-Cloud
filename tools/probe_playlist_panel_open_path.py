@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Report-only probe for the fullscreen playlist engagement-panel open path."""
+from __future__ import annotations
+import argparse, json, re
+from pathlib import Path
+
+CLASS_RE = re.compile(r"^\.class\s+.*?\s+(L[^\s]+;)")
+METHOD_RE = re.compile(r"^\.method\s+(.*?)\s+([^\s(]+)(\(.*)$")
+RESOURCE_RE = re.compile(r"L[^;\s]+/R\$(id|layout|string|dimen);->([A-Za-z0-9_]+):I")
+INVOKE_RE = re.compile(r"^\s*invoke-[^\s]+\s+\{[^}]*\},\s*(L[^;]+;->[^\s]+)")
+CONST_RE = re.compile(r'^\s*const-string(?:/jumbo)?\s+[vp]\d+,\s*"((?:\\.|[^"])*)"\s*$')
+
+TARGET_CLASSES = {
+    "Lajrz;", "Lajsd;", "Lajsb;", "Lajsc;", "Lajrl;",
+    "Lblpa;", "Lbloy;", "Lajwp;", "Lacam;",
+    "Lauyj;", "Lauyl;", "Lqxx;", "Lqxs;",
+}
+TARGET_TOKENS = (
+    "WATCH_SHOW_PLAYLIST_ENGAGEMENT_PANEL_ON_UI_READY_HANDLER",
+    "WATCH_FULLSCREEN_ENGAGEMENT_PANEL_OVERLAY",
+    "fullscreen_engagement_panel_holder",
+    "compact_playlist_panel",
+    "playlist_panel_video_item",
+    "playlist_engagement_panel",
+    "show_playlist_videos",
+)
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument("--decoded-root",required=True,type=Path)
+    ap.add_argument("--output-dir",required=True,type=Path)
+    a=ap.parse_args()
+    root=a.decoded_root
+    if not root.is_dir(): raise SystemExit(f"Missing decoded root: {root}")
+
+    files=sorted(root.glob("smali*/**/*.smali"))
+    class_rows=[]
+    method_rows=[]
+    token_files=[]
+    for path in files:
+        try: lines=path.read_text(encoding="utf-8",errors="replace").splitlines()
+        except OSError: continue
+        class_desc=next((m.group(1) for x in lines if (m:=CLASS_RE.match(x))),"UNKNOWN")
+        raw="\n".join(lines)
+        if class_desc in TARGET_CLASSES or any(token in raw for token in TARGET_TOKENS):
+            selected=[]
+            for line in lines:
+                if any(token in line for token in TARGET_TOKENS):
+                    selected.append(line.strip())
+            class_rows.append({
+                "descriptor":class_desc,
+                "path":str(path.relative_to(root)),
+                "matched_tokens":selected[:100],
+                "source":raw[:160000],
+            })
+        if any(token in raw for token in TARGET_TOKENS):
+            token_files.append({"descriptor":class_desc,"path":str(path.relative_to(root)),
+                                "tokens":[t for t in TARGET_TOKENS if t in raw]})
+
+        i=0
+        while i<len(lines):
+            m=METHOD_RE.match(lines[i])
+            if not m:
+                i+=1; continue
+            flags=m.group(1).split(); name=m.group(2); desc=m.group(3)
+            end=i+1
+            while end<len(lines) and lines[end].strip()!=".end method": end+=1
+            body=lines[i:min(end+1,len(lines))]
+            invokes=[im.group(1) for line in body if (im:=INVOKE_RE.match(line))]
+            resources=sorted(set(f"{k}/{v}" for line in body for k,v in RESOURCE_RE.findall(line)))
+            strings=[]
+            for line in body:
+                sm=CONST_RE.match(line)
+                if sm:
+                    strings.append(sm.group(1))
+            joined="\n".join(body)
+            target=(
+                any(("Lajrz;->"+x+"(") in inv for inv in invokes for x in ("U","e","f","E","B"))
+                or any("Lajsd;->a(Ljava/lang/String;)Lajsb;" in inv for inv in invokes)
+                or any("Lacam;->W(Lblpa;)" in inv for inv in invokes)
+                or any("Lajwp;->w(Lbcxo;)" in inv for inv in invokes)
+                or any(t in joined for t in TARGET_TOKENS)
+                or class_desc in TARGET_CLASSES
+            )
+            if target:
+                method_rows.append({
+                    "signature":f"{class_desc}->{name}{desc}",
+                    "path":str(path.relative_to(root)),
+                    "flags":flags,
+                    "resources":resources,
+                    "strings":strings[:100],
+                    "invokes":invokes,
+                    "body":body[:2600],
+                    "body_truncated":len(body)>2600,
+                })
+            i=end+1
+
+    a.output_dir.mkdir(parents=True,exist_ok=True)
+    out={
+        "decoded_smali_files":len(files),
+        "target_classes":class_rows,
+        "target_methods":method_rows,
+        "token_files":token_files,
+    }
+    jp=a.output_dir/"v10001-playlist-panel-open-path-probe.json"
+    mp=a.output_dir/"v10001-playlist-panel-open-path-probe.md"
+    jp.write_text(json.dumps(out,indent=2,ensure_ascii=False),encoding="utf-8")
+    md=[
+        "# YouTube 21.39.525 playlist-panel open-path probe",
+        f"Decoded Smali files: {len(files)}",
+        f"Relevant classes: {len(class_rows)}",
+        f"Relevant methods: {len(method_rows)}",
+        "", "## Files containing target tokens",
+    ]
+    for f in token_files:
+        md.append(f"- {f['descriptor']} ({f['path']}): {', '.join(f['tokens'])}")
+    fence=chr(96)*3
+    for c in class_rows:
+        md += ["", f"## CLASS {c['descriptor']} ({c['path']})",
+               "Matched: "+", ".join(c["matched_tokens"]), fence+"smali", c["source"], fence]
+    for m in method_rows:
+        md += ["", f"## METHOD {m['signature']} ({m['path']})",
+               "Flags: "+", ".join(m["flags"]),
+               "Resources: "+", ".join(m["resources"]),
+               "Strings: "+", ".join(m["strings"]),
+               "Invokes: "+", ".join(m["invokes"]),
+               fence+"smali", "\n".join(m["body"]), fence]
+    mp.write_text("\n".join(md)+"\n",encoding="utf-8")
+    print(f"PLAYLIST_OPEN_PATH_PROBE_FILES={len(files)}")
+    print(f"PLAYLIST_OPEN_PATH_TARGET_CLASSES={len(class_rows)}")
+    print(f"PLAYLIST_OPEN_PATH_TARGET_METHODS={len(method_rows)}")
+    print(f"PLAYLIST_OPEN_PATH_JSON={jp}")
+    print(f"PLAYLIST_OPEN_PATH_MARKDOWN={mp}")
+    return 0
+
+if __name__=="__main__":
+    raise SystemExit(main())
