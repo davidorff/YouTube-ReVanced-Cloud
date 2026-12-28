@@ -54,6 +54,7 @@ on:
       - work/revanced-v9998-miniplayer-playlist-panel-fixes-20261227
       - work/revanced-v9999-system-bars-playlist-host-20261227
       - work/revanced-v10000-fullscreen-playlist-host-suppress-20261228
+      - work/revanced-v10001-playlist-ui-ready-panel-guard-20261228
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -390,7 +391,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//player//popup//PlayerPopupPanelsPatch.kt"
-              GitBlobSha1 = "66ad980757fedb9c6d7da4fc92d502abce1e73de"
+              GitBlobSha1 = "22fa7dca887b69c47cf1d4d68a337fd641b906f1"
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
