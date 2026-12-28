@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561300001'
+$MinimumInstalledVersionCode = '1561300002'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -721,7 +721,6 @@ foreach ($marker in @(
     'MinimalMiniplayerPatch;->refreshMinimalBarForWindow(Landroid/view/View;)V',
     'MinimalMiniplayerPatch;->refreshingWindowBounds:Z',
     'MinimalMiniplayerPatch;->applyingBounds:Z',
-    'MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V',
     'Landroid/view/ViewGroup;->setClipChildren(Z)V',
     'Landroid/view/ViewGroup;->setClipToPadding(Z)V',
     'Landroid/view/View;->addOnLayoutChangeListener(Landroid/view/View$OnLayoutChangeListener;)V'
@@ -780,12 +779,12 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 $playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -1115,14 +1114,14 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -1710,14 +1709,14 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -1995,7 +1994,7 @@ if (-not $playlistRetryMatch.Success -or
     -not $playlistRetryMatch.Groups[1].Value.Contains('shuffle')) {
     throw 'Final compact playlist retry helper is missing its repeat/shuffle identification and bounded delayed View check.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DELAYED_RECHECK=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -2310,14 +2309,14 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -2595,12 +2594,12 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 $playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*'
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -2914,14 +2913,14 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -3509,14 +3508,14 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -3794,7 +3793,7 @@ if (-not $playlistRetryMatch.Success -or
     -not $playlistRetryMatch.Groups[1].Value.Contains('shuffle')) {
     throw 'Final compact playlist retry helper is missing its repeat/shuffle identification and bounded delayed View check.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DELAYED_RECHECK=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -4109,14 +4108,14 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -4697,14 +4696,14 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -5292,14 +5291,14 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -5577,7 +5576,7 @@ if (-not $playlistRetryMatch.Success -or
     -not $playlistRetryMatch.Groups[1].Value.Contains('shuffle')) {
     throw 'Final compact playlist retry helper is missing its repeat/shuffle identification and bounded delayed View check.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DELAYED_RECHECK=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -5892,14 +5891,14 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -6177,12 +6176,12 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 $playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*'
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -6496,14 +6495,14 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -7091,14 +7090,14 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -7376,7 +7375,7 @@ if (-not $playlistRetryMatch.Success -or
     -not $playlistRetryMatch.Groups[1].Value.Contains('shuffle')) {
     throw 'Final compact playlist retry helper is missing its repeat/shuffle identification and bounded delayed View check.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DELAYED_RECHECK=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
@@ -7691,15 +7690,16 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
-    -not $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
-    throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
+    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
+    $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
+    throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
 }
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 
-# Verify the playlist UI-ready event bypasses only the fullscreen presenter call.
-# Inspect generic DEX-disassembly branch labels: symbolic patch labels are not retained in DEX.
+# Verify that only the playlist UI-ready boolean is cleared for the presenter call.
+# The presenter remains active on both branches; comments and information panels retain
+# the original call and original UI-ready state.
 $playlistPanelCommandFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajur.smali' })
 if ($playlistPanelCommandFiles.Count -ne 1) {
     throw "Expected exactly one Lajur Show Engagement Panel command Smali file; found $($playlistPanelCommandFiles.Count)."
@@ -7716,99 +7716,102 @@ $playlistSmaliLines = @(
         ForEach-Object { $_.Trim() } |
         Where-Object { $_ -and $_ -notmatch '^(?:\.line\b|#)' }
 )
+$playlistPresenterReference = 'Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;'
+$playlistPresenterIndexes = @()
+for ($i = 0; $i -lt $playlistSmaliLines.Count; $i++) {
+    if ($playlistSmaliLines[$i] -match '^invoke-static/range\s+\{[^}]+\},\s*' + [regex]::Escape($playlistPresenterReference) + '\s*$') {
+        $playlistPresenterIndexes += $i
+    }
+}
 $playlistCallBranchIndex = -1
-$playlistCallLabel = ''
+$playlistOriginalPresenterLabel = ''
 for ($i = 0; $i -lt ($playlistSmaliLines.Count - 1); $i++) {
     if ($playlistSmaliLines[$i] -match '^if-eqz\s+v7,\s*(?<label>:\S+)$' -and
         $playlistSmaliLines[$i + 1] -eq 'const-string v14, "engagement-panel-playlist"') {
         $playlistCallBranchIndex = $i
-        $playlistCallLabel = $Matches['label']
+        $playlistOriginalPresenterLabel = $Matches['label']
         break
     }
 }
-$playlistIdEqualsIndex = -1
-for ($i = [Math]::Max(0,$playlistCallBranchIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
+$playlistEqualsInvokeIndex = -1
+for ($i = [Math]::Max(0,$playlistCallBranchIndex + 2); $i -lt $playlistSmaliLines.Count; $i++) {
     if ($playlistSmaliLines[$i] -match '^invoke-virtual\s+\{\s*v14,\s*v6\s*\},\s+Ljava/lang/String;->equals\(Ljava/lang/Object;\)Z$') {
-        $playlistIdEqualsIndex = $i
+        $playlistEqualsInvokeIndex = $i
         break
     }
 }
-$playlistIdResultIndex = -1
-if ($playlistIdEqualsIndex -ge 0 -and
-    $playlistIdEqualsIndex + 1 -lt $playlistSmaliLines.Count -and
-    $playlistSmaliLines[$playlistIdEqualsIndex + 1] -eq 'move-result v14') {
-    $playlistIdResultIndex = $playlistIdEqualsIndex + 1
-}
-$playlistFallbackBranchIndex = -1
+$playlistEqualsResultIndex = if ($playlistEqualsInvokeIndex -ge 0) { $playlistEqualsInvokeIndex + 1 } else { -1 }
+$playlistFallbackBranchIndex = if ($playlistEqualsResultIndex -ge 0 -and
+    $playlistEqualsResultIndex -lt $playlistSmaliLines.Count -and
+    $playlistSmaliLines[$playlistEqualsResultIndex] -eq 'move-result v14') {
+    $playlistEqualsResultIndex + 1
+} else { -1 }
 $playlistFallbackLabel = ''
-for ($i = [Math]::Max(0,$playlistIdResultIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
-    if ($playlistSmaliLines[$i] -match '^if-eqz\s+v14,\s*(?<label>:\S+)$') {
-        $playlistFallbackBranchIndex = $i
-        $playlistFallbackLabel = $Matches['label']
-        break
-    }
+if ($playlistFallbackBranchIndex -ge 0 -and
+    $playlistSmaliLines[$playlistFallbackBranchIndex] -match '^if-eqz\s+v14,\s*(?<label>:\S+)$') {
+    $playlistFallbackLabel = $Matches['label']
 }
-$playlistSkipBranchIndex = -1
-$playlistSkipLabel = ''
+$playlistDisableFlagIndex = -1
 for ($i = [Math]::Max(0,$playlistFallbackBranchIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
-    if ($playlistSmaliLines[$i] -match '^goto(?:/16|/32)?\s+(?<label>:\S+)$') {
-        $playlistSkipBranchIndex = $i
-        $playlistSkipLabel = $Matches['label']
+    if ($playlistSmaliLines[$i] -match '^const/4\s+v7,\s*0x0$') {
+        $playlistDisableFlagIndex = $i
         break
     }
 }
-$playlistPresenterReference = 'Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;'
-$playlistCallLabelIndex = -1
-for ($i = [Math]::Max(0,$playlistSkipBranchIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
-    if ($playlistSmaliLines[$i] -eq $playlistCallLabel) {
-        $playlistCallLabelIndex = $i
+$playlistResultIndex = if ($playlistPresenterIndexes.Count -ge 1) { $playlistPresenterIndexes[0] + 1 } else { -1 }
+$playlistRestoreFlagIndex = if ($playlistResultIndex -ge 0 -and
+    $playlistResultIndex -lt $playlistSmaliLines.Count -and
+    $playlistSmaliLines[$playlistResultIndex] -match '^move-result-object\s+v\d+$') {
+    $playlistResultIndex + 1
+} else { -1 }
+$playlistRestoreValid = $playlistRestoreFlagIndex -ge 0 -and
+    $playlistRestoreFlagIndex -lt $playlistSmaliLines.Count -and
+    $playlistSmaliLines[$playlistRestoreFlagIndex] -match '^const/4\s+v7,\s*0x1$'
+$playlistGotoIndex = if ($playlistRestoreValid) { $playlistRestoreFlagIndex + 1 } else { -1 }
+$playlistAfterPresenterLabel = ''
+if ($playlistGotoIndex -ge 0 -and $playlistGotoIndex -lt $playlistSmaliLines.Count -and
+    $playlistSmaliLines[$playlistGotoIndex] -match '^goto(?:/16|/32)?\s+(?<label>:\S+)$') {
+    $playlistAfterPresenterLabel = $Matches['label']
+}
+$playlistOriginalLabelIndex = -1
+for ($i = [Math]::Max(0,$playlistGotoIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
+    if ($playlistSmaliLines[$i] -eq $playlistOriginalPresenterLabel) {
+        $playlistOriginalLabelIndex = $i
         break
     }
 }
-$playlistPanelPresenterLineIndex = -1
-for ($i = [Math]::Max(0,$playlistCallLabelIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
-    if ($playlistSmaliLines[$i].Contains($playlistPresenterReference)) {
-        $playlistPanelPresenterLineIndex = $i
-        break
-    }
+$playlistOriginalCallIndex = if ($playlistPresenterIndexes.Count -eq 2) { $playlistPresenterIndexes[1] } else { -1 }
+$playlistOriginalResultIndex = if ($playlistOriginalCallIndex -ge 0) { $playlistOriginalCallIndex + 1 } else { -1 }
+$playlistOriginalResultValid = $playlistOriginalResultIndex -ge 0 -and
+    $playlistOriginalResultIndex -lt $playlistSmaliLines.Count -and
+    $playlistSmaliLines[$playlistOriginalResultIndex] -match '^move-result-object\s+v\d+$'
+$playlistOriginalFlowValid = $playlistOriginalLabelIndex -gt $playlistGotoIndex -and
+    $playlistOriginalCallIndex -gt $playlistOriginalLabelIndex -and
+    $playlistOriginalResultValid
+$playlistViewFilterInvokeCount = [regex]::Matches(
+    $updateSmaliText,
+    'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded\(Landroid/view/View;\)V'
+).Count
+if ($playlistPresenterIndexes.Count -ne 2 -or
+    $playlistCallBranchIndex -lt 0 -or
+    $playlistEqualsInvokeIndex -le $playlistCallBranchIndex -or
+    $playlistFallbackBranchIndex -le $playlistEqualsInvokeIndex -or
+    $playlistFallbackLabel -ne $playlistOriginalPresenterLabel -or
+    $playlistDisableFlagIndex -le $playlistFallbackBranchIndex -or
+    $playlistPresenterIndexes[0] -le $playlistDisableFlagIndex -or
+    $playlistResultIndex -le $playlistPresenterIndexes[0] -or
+    -not $playlistRestoreValid -or
+    -not $playlistOriginalFlowValid -or
+    $playlistViewFilterInvokeCount -ne 0) {
+    throw 'Playlist auto-open DEX guard is not limited to the playlist UI-ready flag, or it still suppresses shared engagement-panel views.'
 }
-$playlistSkipLabelIndex = -1
-for ($i = [Math]::Max(0,$playlistPanelPresenterLineIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
-    if ($playlistSmaliLines[$i] -eq $playlistSkipLabel) {
-        $playlistSkipLabelIndex = $i
-        break
-    }
-}
-$playlistGuardText = if ($playlistCallBranchIndex -ge 0 -and $playlistSkipLabelIndex -gt $playlistCallBranchIndex) {
-    $playlistSmaliLines[$playlistCallBranchIndex..$playlistSkipLabelIndex] -join [Environment]::NewLine
-} else { '' }
-$playlistV14PostSkipUse = @()
-if ($playlistSkipLabelIndex -ge 0) {
-    $playlistV14PostSkipUse = @(
-        $playlistSmaliLines | Select-Object -Skip ($playlistSkipLabelIndex + 1) |
-            Where-Object { $_ -match '\bv14\b' }
-    )
-}
-if ($playlistCallBranchIndex -lt 0 -or
-    $playlistIdEqualsIndex -le $playlistCallBranchIndex -or
-    $playlistIdResultIndex -le $playlistIdEqualsIndex -or
-    $playlistFallbackBranchIndex -le $playlistIdResultIndex -or
-    $playlistFallbackLabel -ne $playlistCallLabel -or
-    $playlistSkipBranchIndex -le $playlistFallbackBranchIndex -or
-    [string]::IsNullOrWhiteSpace($playlistSkipLabel) -or
-    $playlistCallLabelIndex -le $playlistSkipBranchIndex -or
-    $playlistPanelPresenterLineIndex -le $playlistCallLabelIndex -or
-    $playlistSkipLabelIndex -le $playlistPanelPresenterLineIndex -or
-    $playlistV14PostSkipUse.Count -gt 0 -or
-    $playlistGuardText -match '(?m)^\s*(?:iget-boolean v0|move-result(?:-object)? v0|return-void)\b') {
-    throw 'Final playlist UI-ready guard does not safely bypass only Lanzb.bU(...) with isolated, non-live v14 scratch state.'
-}
-Add-Report 'FINAL_DEX_PLAYLIST_UI_READY_PANEL_PRESENTER_SKIP=VERIFIED'
+Add-Report 'FINAL_DEX_PLAYLIST_UI_READY_FLAG_SUPPRESSED_ONLY=VERIFIED'
+Add-Report 'FINAL_DEX_PLAYLIST_PRESENTER_CALL_RETAINED=VERIFIED'
 Add-Report 'FINAL_DEX_PLAYLIST_COMMAND_HANDLER_ORIGINAL_FLOW_PRESERVED=VERIFIED'
-Add-Report 'FINAL_DEX_PLAYLIST_GUARD_GENERIC_BRANCH_LABELS=VERIFIED'
+Add-Report 'FINAL_DEX_NO_GENERIC_ENGAGEMENT_PANEL_VIEW_FILTER=VERIFIED'
 
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
@@ -8077,7 +8080,7 @@ Add-Report "LOG=$log"
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
-Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
 
 # Reject invalid DEX move-result consumers before signing or distributing the update.
 $pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
