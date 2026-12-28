@@ -1,8 +1,14 @@
 package app.revanced.patches.youtube.layout.hide.player.popup
 
+import app.revanced.patcher.AccessFlags
+import app.revanced.patcher.accessFlags
+import app.revanced.patcher.composingFirstMethod
 import app.revanced.patcher.extensions.ExternalLabel
 import app.revanced.patcher.extensions.addInstructionsWithLabels
 import app.revanced.patcher.extensions.getInstruction
+import app.revanced.patcher.parameterTypes
+import app.revanced.patcher.returnType
+import app.revanced.patcher.patch.BytecodePatchContext
 import app.revanced.patcher.patch.bytecodePatch
 import app.revanced.patches.all.misc.resources.addResources
 import app.revanced.patches.all.misc.resources.addResourcesPatch
@@ -13,11 +19,26 @@ import app.revanced.patches.youtube.misc.settings.settingsPatch
 import app.revanced.patches.youtube.shared.getEngagementPanelControllerMethodMatch
 import app.revanced.util.findInstructionIndicesReversedOrThrow
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
 private const val EXTENSION_CLASS_DESCRIPTOR =
     "Lapp/revanced/extension/youtube/patches/DisablePlayerPopupPanelsPatch;"
 private const val MINIMAL_EXTENSION_CLASS_DESCRIPTOR =
     "Lapp/revanced/extension/youtube/patches/MinimalMiniplayerPatch;"
+
+
+/**
+ * YouTube 21.39.525's Show Engagement Panel response command. The response
+ * payload contains Lblpa and the command metadata carries triggered_on_ui_ready.
+ */
+private val BytecodePatchContext.playlistPanelUiReadyResponseMethodMatch by composingFirstMethod(
+    "triggered_on_ui_ready",
+) {
+    accessFlags(AccessFlags.PUBLIC, AccessFlags.FINAL)
+    returnType("V")
+    parameterTypes("Lbcxo;", "Ljava/util/Map;")
+}
 
 @Suppress("unused")
 val disablePlayerPopupPanelsPatch = bytecodePatch(
@@ -62,6 +83,41 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
                 const/4 v0, 0x0
                 return-object v0
                 :player_popup_panels
+                nop
+            """,
+        )
+
+        // Stop the automatic playlist-panel opening at the command handler, before
+        // Lanzb.bU(...) creates or updates the fullscreen engagement-panel host.
+        // This is deliberately limited to the exact playlist endpoint and the UI-ready
+        // command metadata. Manually opened playlist panels and all other panels are kept.
+        val playlistPanelResponseMethod = playlistPanelUiReadyResponseMethodMatch.method
+        val playlistResponseCastIndex = playlistPanelResponseMethod
+            .findInstructionIndicesReversedOrThrow(Opcode.CHECK_CAST)
+            .singleOrNull { index ->
+                val reference = playlistPanelResponseMethod
+                    .getInstruction<ReferenceInstruction>(index).reference
+                reference is TypeReference && reference.type == "Lblpa;"
+            } ?: error("Could not uniquely locate the Lblpa response payload in the UI-ready panel command.")
+
+        playlistPanelResponseMethod.addInstructionsWithLabels(
+            playlistResponseCastIndex + 1,
+            """
+                iget-boolean v0, p0, Lajur;->f:Z
+                if-eqz v0, :playlist_panel_ui_ready_guard_continue
+                invoke-static { v3 }, Lacam;->Z(Lblpa;)Z
+                move-result v0
+                if-eqz v0, :playlist_panel_ui_ready_guard_continue
+                const-string v0, "triggered_on_ui_ready"
+                sget-object v1, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
+                invoke-static { p2, v0, v1 }, Lafhs;->j(Ljava/util/Map;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+                move-result-object v0
+                check-cast v0, Ljava/lang/Boolean;
+                invoke-virtual {v0}, Ljava/lang/Boolean;->booleanValue()Z
+                move-result v0
+                if-eqz v0, :playlist_panel_ui_ready_guard_continue
+                return-void
+                :playlist_panel_ui_ready_guard_continue
                 nop
             """,
         )
