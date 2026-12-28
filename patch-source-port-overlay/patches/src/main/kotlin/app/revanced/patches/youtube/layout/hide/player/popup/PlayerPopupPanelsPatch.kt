@@ -1,6 +1,5 @@
 package app.revanced.patches.youtube.layout.hide.player.popup
 
-import app.revanced.patcher.AccessFlags
 import app.revanced.patcher.accessFlags
 import app.revanced.patcher.composingFirstMethod
 import app.revanced.patcher.extensions.ExternalLabel
@@ -18,6 +17,7 @@ import app.revanced.patches.youtube.misc.settings.PreferenceScreen
 import app.revanced.patches.youtube.misc.settings.settingsPatch
 import app.revanced.patches.youtube.shared.getEngagementPanelControllerMethodMatch
 import app.revanced.util.findInstructionIndicesReversedOrThrow
+import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
