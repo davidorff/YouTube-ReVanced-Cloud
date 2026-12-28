@@ -98,9 +98,13 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
         val playlistPanelResponseMethod = playlistPanelUiReadyResponseMethodMatch.method
         val presenterReference =
             "Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;"
-        val playlistPresenterIndex = playlistPanelResponseMethod
-            .findInstructionIndicesReversedOrThrow(Opcode.INVOKE_STATIC)
-            .firstOrNull { index ->
+        // The target method encodes this seven-register call as invoke-static/range.
+        // Support both DEX encodings so a register-allocation change cannot make the
+        // presenter lookup silently miss the intended call.
+        val playlistPresenterIndex = (
+            playlistPanelResponseMethod.findInstructionIndicesReversedOrThrow(Opcode.INVOKE_STATIC_RANGE) +
+                playlistPanelResponseMethod.findInstructionIndicesReversedOrThrow(Opcode.INVOKE_STATIC)
+            ).firstOrNull { index ->
                 playlistPanelResponseMethod
                     .getInstruction<ReferenceInstruction>(index).reference.toString() == presenterReference
             }
