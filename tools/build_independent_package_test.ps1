@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561299999'
+$MinimumInstalledVersionCode = '1561300000'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -7697,6 +7697,34 @@ if (-not $engagementMethodMatch.Success -or
     throw 'Final Lajrz.U(...) EngagementPanel controller is missing the direct Lajrl.mk() playlist View filter.'
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
+
+# Verify the playlist auto-open is blocked in the actual Show Engagement Panel command,
+# before the common presenter can create/update the fullscreen engagement-panel host.
+$playlistPanelCommandFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajur.smali' })
+if ($playlistPanelCommandFiles.Count -ne 1) {
+    throw "Expected exactly one Lajur Show Engagement Panel command Smali file; found $($playlistPanelCommandFiles.Count)."
+}
+$playlistPanelCommandText = [IO.File]::ReadAllText($playlistPanelCommandFiles[0].FullName)
+$playlistPanelCommandPattern = '(?ms)^\s*\.method public final b\(Lbcxo;Ljava/util/Map;\)V\s*\r?\n(.*?)^\s*\.end method\s*$'
+$playlistPanelCommandMatch = [regex]::Match($playlistPanelCommandText,$playlistPanelCommandPattern)
+if (-not $playlistPanelCommandMatch.Success) {
+    throw 'Final Lajur.b(...) Show Engagement Panel command handler is missing.'
+}
+$playlistPanelCommandBody = $playlistPanelCommandMatch.Groups[1].Value
+$playlistEndpointGuardIndex = $playlistPanelCommandBody.IndexOf('Lacam;->Z(Lblpa;)Z',[StringComparison]::Ordinal)
+$playlistUiReadyKeyIndex = $playlistPanelCommandBody.IndexOf('triggered_on_ui_ready',[StringComparison]::Ordinal)
+$playlistGuardEarlyReturnIndex = $playlistPanelCommandBody.IndexOf('return-void',[Math]::Max(0,$playlistUiReadyKeyIndex),[StringComparison]::Ordinal)
+$playlistPanelPresenterIndex = $playlistPanelCommandBody.IndexOf('Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;',[StringComparison]::Ordinal)
+if ($playlistEndpointGuardIndex -lt 0 -or
+    $playlistUiReadyKeyIndex -lt $playlistEndpointGuardIndex -or
+    $playlistGuardEarlyReturnIndex -lt 0 -or
+    $playlistPanelPresenterIndex -lt $playlistGuardEarlyReturnIndex -or
+    -not $playlistPanelCommandBody.Contains('Lajur;->f:Z') -or
+    -not $playlistPanelCommandBody.Contains('Lafhs;->j(Ljava/util/Map;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;')) {
+    throw 'Final playlist UI-ready response guard is missing, out of order, or does not precede the common panel presenter.'
+}
+Add-Report 'FINAL_DEX_PLAYLIST_UI_READY_PANEL_OPEN_BLOCK=VERIFIED'
+
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
