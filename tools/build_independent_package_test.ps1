@@ -319,12 +319,12 @@ $playerPatchCandidates = @(
     'Spoof app version',
     'Miniplayer',
     'Tap to seek',
+    'Disable player popup panels',
     'Exit fullscreen',
     'Open videos fullscreen',
     'Custom player overlay opacity',
     'Hide player overlay buttons',
     'Hide player flyout menu items',
-    'Disable player popup panels',
     'Hide related video overlay',
     'Hide autoplay preview',
     'Hide info cards',
@@ -7711,17 +7711,25 @@ if (-not $playlistPanelCommandMatch.Success) {
     throw 'Final Lajur.b(...) Show Engagement Panel command handler is missing.'
 }
 $playlistPanelCommandBody = $playlistPanelCommandMatch.Groups[1].Value
+$playlistPayloadCastIndex = $playlistPanelCommandBody.IndexOf('check-cast v3, Lblpa;',[StringComparison]::Ordinal)
+$playlistUiReadyReceiverIndex = $playlistPanelCommandBody.IndexOf('iget-boolean v0, v1, Lajur;->f:Z',[StringComparison]::Ordinal)
 $playlistEndpointGuardIndex = $playlistPanelCommandBody.IndexOf('Lacam;->Z(Lblpa;)Z',[StringComparison]::Ordinal)
+$playlistMapCopyIndex = $playlistPanelCommandBody.IndexOf('move-object/from16 v4, p2',[StringComparison]::Ordinal)
 $playlistUiReadyKeyIndex = $playlistPanelCommandBody.IndexOf('triggered_on_ui_ready',[StringComparison]::Ordinal)
+$playlistMapReadPattern = 'invoke-static\\s+\\{\\s*v4,\\s*v0,\\s*v5\\s*\\},\\s+Lafhs;->j\\(Ljava/util/Map;Ljava/lang/Object;Ljava/lang/Object;\\)Ljava/lang/Object;'
+$playlistMapReadMatch = [regex]::Match($playlistPanelCommandBody,$playlistMapReadPattern)
+$playlistMapReadIndex = if ($playlistMapReadMatch.Success) { $playlistMapReadMatch.Index } else { -1 }
 $playlistGuardEarlyReturnIndex = $playlistPanelCommandBody.IndexOf('return-void',[Math]::Max(0,$playlistUiReadyKeyIndex),[StringComparison]::Ordinal)
 $playlistPanelPresenterIndex = $playlistPanelCommandBody.IndexOf('Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;',[StringComparison]::Ordinal)
-if ($playlistEndpointGuardIndex -lt 0 -or
-    $playlistUiReadyKeyIndex -lt $playlistEndpointGuardIndex -or
-    $playlistGuardEarlyReturnIndex -lt 0 -or
-    $playlistPanelPresenterIndex -lt $playlistGuardEarlyReturnIndex -or
-    -not $playlistPanelCommandBody.Contains('Lajur;->f:Z') -or
-    -not $playlistPanelCommandBody.Contains('Lafhs;->j(Ljava/util/Map;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;')) {
-    throw 'Final playlist UI-ready response guard is missing, out of order, or does not precede the common panel presenter.'
+if ($playlistPayloadCastIndex -lt 0 -or
+    $playlistUiReadyReceiverIndex -lt $playlistPayloadCastIndex -or
+    $playlistEndpointGuardIndex -lt $playlistUiReadyReceiverIndex -or
+    $playlistMapCopyIndex -lt $playlistEndpointGuardIndex -or
+    $playlistUiReadyKeyIndex -lt $playlistMapCopyIndex -or
+    $playlistMapReadIndex -lt $playlistUiReadyKeyIndex -or
+    $playlistGuardEarlyReturnIndex -lt $playlistMapReadIndex -or
+    $playlistPanelPresenterIndex -lt $playlistGuardEarlyReturnIndex) {
+    throw 'Final playlist UI-ready response guard has an incorrect payload/receiver/map register order or does not precede the common panel presenter.'
 }
 Add-Report 'FINAL_DEX_PLAYLIST_UI_READY_PANEL_OPEN_BLOCK=VERIFIED'
 
