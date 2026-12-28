@@ -42,7 +42,7 @@ private val BytecodePatchContext.playlistPanelUiReadyResponseMethodMatch by comp
 @Suppress("unused")
 val disablePlayerPopupPanelsPatch = bytecodePatch(
     name = "Disable player popup panels",
-    description = "Adds an option to disable panels (such as live chat) from opening automatically and hides the compact playlist panel.",
+    description = "Adds an option to disable automatic popup panels and prevents playlist panels from auto-opening on first playback.",
 ) {
     dependsOn(
         sharedExtensionPatch,
@@ -70,7 +70,7 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
         )
 
         // Keep ReVanced's original auto-popup guard for live chat and other engagement panels.
-        // Compact playlist suppression is independent from that optional setting.
+        // Playlist auto-open suppression below is independent from that optional setting.
         val engagementPanelControllerMethod = getEngagementPanelControllerMethodMatch().method
         engagementPanelControllerMethod.addInstructionsWithLabels(
             0,
