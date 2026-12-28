@@ -8011,30 +8011,6 @@ Add-Report "LOG=$log"
 [IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 
-)
-$playlistPresenterLabelIndex = if ($playlistPresenterLabelMatch.Success) { $playlistPresenterLabelMatch.Index } else { -1 }
-$playlistPresenterReference = 'Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;'
-$playlistPanelPresenterIndex = $playlistPanelCommandBody.IndexOf($playlistPresenterReference,[StringComparison]::Ordinal)
-$playlistSkipTargetIndex = $playlistPanelCommandBody.IndexOf(':skip_playlist_panel_presenter',[Math]::Max(0,$playlistPanelPresenterIndex),[StringComparison]::Ordinal)
-$playlistGuardEndIndex = if ($playlistSkipTargetIndex -gt $playlistPanelPresenterIndex) { $playlistSkipTargetIndex } else { -1 }
-$playlistGuardText = if ($playlistGuardEndIndex -gt $playlistUiReadyBranchIndex) {
-    $playlistPanelCommandBody.Substring($playlistUiReadyBranchIndex,$playlistGuardEndIndex - $playlistUiReadyBranchIndex)
-} else { '' }
-if ($playlistUiReadyBranchIndex -lt 0 -or
-    $playlistIdConstantIndex -lt $playlistUiReadyBranchIndex -or
-    $playlistIdEqualsIndex -lt $playlistIdConstantIndex -or
-    $playlistIdResultIndex -lt $playlistIdEqualsIndex -or
-    $playlistFallbackBranchIndex -lt $playlistIdResultIndex -or
-    $playlistSkipBranchIndex -lt $playlistFallbackBranchIndex -or
-    $playlistPresenterLabelIndex -lt $playlistSkipBranchIndex -or
-    $playlistPanelPresenterIndex -lt $playlistPresenterLabelIndex -or
-    $playlistSkipTargetIndex -le $playlistPanelPresenterIndex -or
-    $playlistGuardText -match '(?m)^\s*(?:iget-boolean v0|move-result(?:-object)? v0|return-void)\b') {
-    throw 'Final playlist UI-ready guard does not safely bypass only Lanzb.bU(...) with isolated v14 state.'
-}
-Add-Report 'FINAL_DEX_PLAYLIST_UI_READY_PANEL_PRESENTER_SKIP=VERIFIED'
-Add-Report 'FINAL_DEX_PLAYLIST_COMMAND_HANDLER_ORIGINAL_FLOW_PRESERVED=VERIFIED'
-
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
 
