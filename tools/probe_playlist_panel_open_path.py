@@ -10,7 +10,7 @@ RESOURCE_RE = re.compile(r"L[^;\s]+/R\$(id|layout|string|dimen);->([A-Za-z0-9_]+
 INVOKE_RE = re.compile(r"^\s*invoke-[^\s]+\s+\{[^}]*\},\s*(L[^;]+;->[^\s]+)")
 CONST_RE = re.compile(r'^\s*const-string(?:/jumbo)?\s+[vp]\d+,\s*"((?:\\.|[^"])*)"\s*$')
 
-SOURCE_CLASSES = {"Lanzb;", "Lrow;", "Libv;", "Libx;", "Lajur;", "Lqwy;", "Lqma;", "Lqly;"}
+SOURCE_CLASSES = {"Lanzb;", "Lrow;", "Libv;", "Libx;", "Libw;", "Libu;", "Lajur;", "Lajtg;", "Lqwy;", "Lqma;", "Lqly;", "Lqmq;"}
 
 TARGET_CLASSES = {
     "Lajrz;", "Lajsd;", "Lajsb;", "Lajsc;", "Lajrl;",
@@ -102,6 +102,17 @@ def main():
                     "invokes": invokes,
                     "body": body[:1800],
                     "body_truncated": len(body) > 1800,
+                })
+            if class_desc == "Lanzb;" and name == "bU" and desc.startswith("(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)"):
+                global_callsite_rows.append({
+                    "signature": class_desc + "->" + name + desc,
+                    "path": str(path.relative_to(root)),
+                    "matches": ["FULL_B_U_PRESENTER_METHOD"],
+                    "resources": resources,
+                    "strings": strings[:120],
+                    "invokes": invokes,
+                    "body": body,
+                    "body_truncated": False,
                 })
             target=(
                 any(("Lajrz;->"+x+"(") in inv for inv in invokes for x in ("U","e","f","E","B"))
