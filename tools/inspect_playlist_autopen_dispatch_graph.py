@@ -13,10 +13,11 @@ files = sorted(root.glob("smali*/**/*.smali"))
 if not files:
     raise SystemExit("PLAYLIST_DISPATCH_GRAPH=FAIL_NO_SMALI")
 
-owners_wanted = {"Lajrz;", "Lqwy;", "Lajur;", "Lqma;", "Lqmq;", "Lajtg;", "Lanzb;"}
+owners_wanted = {"Lajrz;", "Lqwy;", "Lajur;", "Lqma;", "Lqmq;", "Lajtg;", "Lanzb;", "Liyn;"}
 targets = (
     "Lqwy;->d()V",
     "Lqwy;->l()V",
+    "Liyn;-><init>",
     "Lajrz;->B(",
     "Lajrz;->A(",
     "Lajrz;->K(",
@@ -26,6 +27,7 @@ targets = (
 )
 classes = {}
 callsites = {t: [] for t in targets}
+call_records = {}
 method_total = 0
 
 for path in files:
@@ -50,10 +52,15 @@ for path in files:
         record = (path.relative_to(root).as_posix(), owner, decl, body)
         if owner in owners_wanted:
             methods.append(record)
+        matched_targets = []
         for n, line in enumerate(body, start + 1):
             for target in targets:
                 if target in line:
                     callsites[target].append((path.relative_to(root).as_posix(), owner, decl, n, line.strip()))
+                    matched_targets.append(target)
+        if matched_targets:
+            key = (path.relative_to(root).as_posix(), owner, decl)
+            call_records[key] = body
         i = end + 1
     if owner in owners_wanted:
         classes[owner] = (path.relative_to(root).as_posix(), methods, lines)
@@ -90,6 +97,15 @@ for target, entries in callsites.items():
     add(f"\n=== CALLSITES {target} COUNT={len(entries)} ===")
     for rel, owner, decl, n, line in entries:
         add(f"{rel}:{n} OWNER={owner} METHOD={decl} INS={line}")
+
+add(f"\nCALLER_METHOD_BODY_COUNT={len(call_records)}")
+for n, ((rel, owner, decl), body) in enumerate(sorted(call_records.items()), 1):
+    add(f"\n=== CALLER_METHOD_{n} ===")
+    add(f"FILE={rel}")
+    add(f"OWNER={owner}")
+    add(f"METHOD={decl}")
+    add("\n".join(body))
+    add(f"=== END_CALLER_METHOD_{n} ===")
 
 add("\nPLAYLIST_DISPATCH_GRAPH=COMPLETE")
 out.parent.mkdir(parents=True, exist_ok=True)
