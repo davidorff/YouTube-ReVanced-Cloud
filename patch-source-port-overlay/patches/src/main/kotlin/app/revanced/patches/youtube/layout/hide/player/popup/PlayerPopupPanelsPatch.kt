@@ -19,6 +19,7 @@ import app.revanced.patches.youtube.shared.getEngagementPanelControllerMethodMat
 import app.revanced.util.findInstructionIndicesReversedOrThrow
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
@@ -92,25 +93,36 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
         // This is deliberately limited to the exact playlist endpoint and the UI-ready
         // command metadata. Manually opened playlist panels and all other panels are kept.
         val playlistPanelResponseMethod = playlistPanelUiReadyResponseMethodMatch.method
+        // The command has two Lblpa casts: the first is the response payload in v3,
+        // the later one is an optional continuation payload in v0. Select the earliest
+        // type-matching cast and obtain its register from DEX instead of assuming v3.
         val playlistResponseCastIndex = playlistPanelResponseMethod
             .findInstructionIndicesReversedOrThrow(Opcode.CHECK_CAST)
-            .singleOrNull { index ->
+            .filter { index ->
                 val reference = playlistPanelResponseMethod
                     .getInstruction<ReferenceInstruction>(index).reference
                 reference is TypeReference && reference.type == "Lblpa;"
-            } ?: error("Could not uniquely locate the Lblpa response payload in the UI-ready panel command.")
+            }
+            .minOrNull()
+            ?: error("Could not locate the initial Lblpa response payload cast in the UI-ready panel command.")
+        val playlistResponseRegister = playlistPanelResponseMethod
+            .getInstruction<OneRegisterInstruction>(playlistResponseCastIndex).registerA
+        check(playlistResponseRegister < 16) {
+            "Playlist response payload register must fit the 35c invoke encoding: v$playlistResponseRegister"
+        }
 
         playlistPanelResponseMethod.addInstructionsWithLabels(
             playlistResponseCastIndex + 1,
             """
-                iget-boolean v0, p0, Lajur;->f:Z
+                iget-boolean v0, v1, Lajur;->f:Z
                 if-eqz v0, :playlist_panel_ui_ready_guard_continue
-                invoke-static { v3 }, Lacam;->Z(Lblpa;)Z
+                invoke-static { v$playlistResponseRegister }, Lacam;->Z(Lblpa;)Z
                 move-result v0
                 if-eqz v0, :playlist_panel_ui_ready_guard_continue
+                move-object/from16 v4, p2
                 const-string v0, "triggered_on_ui_ready"
-                sget-object v1, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
-                invoke-static { p2, v0, v1 }, Lafhs;->j(Ljava/util/Map;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+                sget-object v5, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
+                invoke-static { v4, v0, v5 }, Lafhs;->j(Ljava/util/Map;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
                 move-result-object v0
                 check-cast v0, Ljava/lang/Boolean;
                 invoke-virtual {v0}, Ljava/lang/Boolean;->booleanValue()Z
