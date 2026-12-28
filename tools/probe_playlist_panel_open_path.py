@@ -78,7 +78,7 @@ def main():
                 if sm:
                     strings.append(sm.group(1))
             joined="\n".join(body)
-            joined = "\\n".join(body)
+            joined = "\n".join(body)
             if class_desc == "Libu;":
                 for sw in re.finditer(r"(?m)^\s*\.packed-switch\s+(0x[0-9a-fA-F]+)\s*\n(.*?)^\s*\.end packed-switch", joined, re.S):
                     first = int(sw.group(1), 16)
