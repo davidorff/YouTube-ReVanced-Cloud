@@ -7767,6 +7767,13 @@ for ($i = [Math]::Max(0,$playlistOriginalResultIndex + 1); $i -lt $playlistSmali
         break
     }
 }
+$playlistV14PostMergeUse = @()
+if ($playlistAfterPresenterLabelIndex -ge 0) {
+    $playlistV14PostMergeUse = @(
+        $playlistSmaliLines | Select-Object -Skip ($playlistAfterPresenterLabelIndex + 1) |
+            Where-Object { $_ -match '\bv14\b' }
+    )
+}
 $playlistViewFilterInvokeCount = [regex]::Matches(
     $updateSmaliText,
     'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded\(Landroid/view/View;\)V'
@@ -7782,6 +7789,7 @@ if ($playlistPresenterIndexes.Count -ne 2 -or
     -not $playlistRestoreValid -or
     -not $playlistOriginalFlowValid -or
     $playlistAfterPresenterLabelIndex -le $playlistOriginalResultIndex -or
+    $playlistV14PostMergeUse.Count -gt 0 -or
     $playlistViewFilterInvokeCount -ne 0) {
     throw 'Playlist auto-open DEX guard is not limited to the playlist UI-ready flag, or it still suppresses shared engagement-panel views.'
 }
