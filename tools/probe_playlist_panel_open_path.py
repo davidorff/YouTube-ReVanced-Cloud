@@ -10,12 +10,12 @@ RESOURCE_RE = re.compile(r"L[^;\s]+/R\$(id|layout|string|dimen);->([A-Za-z0-9_]+
 INVOKE_RE = re.compile(r"^\s*invoke-[^\s]+\s+\{[^}]*\},\s*(L[^;]+;->[^\s]+)")
 CONST_RE = re.compile(r'^\s*const-string(?:/jumbo)?\s+[vp]\d+,\s*"((?:\\.|[^"])*)"\s*$')
 
-SOURCE_CLASSES = {"Lanzb;", "Lrow;", "Libv;", "Libx;", "Libw;", "Libu;", "Lajur;", "Lajtg;", "Lqwy;", "Lqma;", "Lqly;", "Lqmq;"}
+SOURCE_CLASSES = {"Lanzb;", "Lrow;", "Libv;", "Libx;", "Libw;", "Libu;", "Lajur;", "Lajtg;", "Lqwy;", "Lqma;", "Lqly;", "Lqmq;", "Lqjh;"}
 
 TARGET_CLASSES = {
     "Lajrz;", "Lajsd;", "Lajsb;", "Lajsc;", "Lajrl;",
     "Lblpa;", "Lbloy;", "Lajwp;", "Lacam;",
-    "Lauyj;", "Lauyl;", "Lqxx;", "Lqxs;",
+    "Lauyj;", "Lauyl;", "Lqxx;", "Lqxs;", "Lqjh;",
 }
 TARGET_TOKENS = (
     "WATCH_SHOW_PLAYLIST_ENGAGEMENT_PANEL_ON_UI_READY_HANDLER",
