@@ -8,6 +8,7 @@ on:
       - .github/workflows/revanced-21.39.525-playlist-autopen-dex-inspection.yml
       - tools/inspect_playlist_autopen_dex.py
       - tools/inspect_playlist_autopen_dispatch_graph.py
+      - tools/inspect_playlist_panel_interface_impls.py
   workflow_dispatch:
 
 permissions:
@@ -31,6 +32,7 @@ jobs:
           sparse-checkout: |
             /tools/inspect_playlist_autopen_dex.py
             /tools/inspect_playlist_autopen_dispatch_graph.py
+            /tools/inspect_playlist_panel_interface_impls.py
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4.5.0
@@ -85,6 +87,10 @@ jobs:
             "$RUNNER_TEMP/youtube-stock-decoded" \
             "$GITHUB_WORKSPACE/playlist-autopen-dispatch-graph.txt"
           test -s "$GITHUB_WORKSPACE/playlist-autopen-dispatch-graph.txt"
+          python3 tools/inspect_playlist_panel_interface_impls.py \
+            "$RUNNER_TEMP/youtube-stock-decoded" \
+            "$GITHUB_WORKSPACE/playlist-panel-interface-impls.txt"
+          test -s "$GITHUB_WORKSPACE/playlist-panel-interface-impls.txt"
           grep -E '^(SMALI_FILE_COUNT|METHOD_COUNT|RELEVANT_METHOD_COUNT|PLAYLIST_ENGAGEMENT_STRING_REF_COUNT|TARGET_PRESENTER_OR_CONTROLLER_CALL_COUNT|METHODS_WITH_UI_READY_KEY|METHODS_WITH_EXACT_PLAYLIST_PANEL_ID|METHODS_WITH_PRESENTER_CALL|PLAYLIST_AUTOPEN_DEX_INSPECTION=)' \
             "$GITHUB_WORKSPACE/playlist-autopen-dex-inspection.txt" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -95,5 +101,6 @@ jobs:
           path: |
             playlist-autopen-dex-inspection.txt
             playlist-autopen-dispatch-graph.txt
+            playlist-panel-interface-impls.txt
           if-no-files-found: error
           retention-days: 1
