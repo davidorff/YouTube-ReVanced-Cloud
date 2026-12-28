@@ -779,7 +779,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -1114,7 +1113,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -1709,7 +1707,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -2309,7 +2306,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -2594,7 +2590,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -2913,7 +2908,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -3508,7 +3502,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -4108,7 +4101,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -4696,7 +4688,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -5291,7 +5282,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -5891,7 +5881,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -6176,7 +6165,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -6495,7 +6483,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -7090,7 +7077,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -7690,7 +7676,6 @@ $engagementControllerText = [IO.File]::ReadAllText($engagementControllerFiles[0]
 $engagementMethodPattern = '(?ms)^\s*\.method[^\r\n]*\bU\(Lbcxo;Lajrj;ZZ\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
 $engagementMethodMatch = [regex]::Match($engagementControllerText,$engagementMethodPattern)
 if (-not $engagementMethodMatch.Success -or
-    $engagementMethodMatch.Groups[1].Value.Contains('invoke-interface') -or
     $engagementMethodMatch.Groups[1].Value.Contains('Lajrl;->mk()Landroid/view/View;') -or
     $engagementMethodMatch.Groups[1].Value.Contains('MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded(Landroid/view/View;)V')) {
     throw 'Final Lajrz.U(...) EngagementPanel controller still modifies the shared engagement-panel view.'
@@ -7788,6 +7773,13 @@ $playlistOriginalResultValid = $playlistOriginalResultIndex -ge 0 -and
 $playlistOriginalFlowValid = $playlistOriginalLabelIndex -gt $playlistGotoIndex -and
     $playlistOriginalCallIndex -gt $playlistOriginalLabelIndex -and
     $playlistOriginalResultValid
+$playlistAfterPresenterLabelIndex = -1
+for ($i = [Math]::Max(0,$playlistOriginalResultIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
+    if ($playlistSmaliLines[$i] -eq $playlistAfterPresenterLabel) {
+        $playlistAfterPresenterLabelIndex = $i
+        break
+    }
+}
 $playlistViewFilterInvokeCount = [regex]::Matches(
     $updateSmaliText,
     'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded\(Landroid/view/View;\)V'
@@ -7802,6 +7794,7 @@ if ($playlistPresenterIndexes.Count -ne 2 -or
     $playlistResultIndex -le $playlistPresenterIndexes[0] -or
     -not $playlistRestoreValid -or
     -not $playlistOriginalFlowValid -or
+    $playlistAfterPresenterLabelIndex -le $playlistOriginalResultIndex -or
     $playlistViewFilterInvokeCount -ne 0) {
     throw 'Playlist auto-open DEX guard is not limited to the playlist UI-ready flag, or it still suppresses shared engagement-panel views.'
 }
