@@ -19,9 +19,7 @@ import app.revanced.patches.youtube.shared.getEngagementPanelControllerMethodMat
 import app.revanced.util.findInstructionIndicesReversedOrThrow
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
 private const val EXTENSION_CLASS_DESCRIPTOR =
     "Lapp/revanced/extension/youtube/patches/DisablePlayerPopupPanelsPatch;"
@@ -88,50 +86,42 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
             """,
         )
 
-        // Stop the automatic playlist-panel opening at the command handler, before
-        // Lanzb.bU(...) creates or updates the fullscreen engagement-panel host.
-        // This is deliberately limited to the exact playlist endpoint and the UI-ready
-        // command metadata. Manually opened playlist panels and all other panels are kept.
+        // Skip only the final fullscreen panel presenter for the playlist's UI-ready
+        // event. The command handler must continue its own bookkeeping, analytics,
+        // controller state and deferred player work after this call.
+        //
+        // In the original 21.39.525 method, v7 is already the combined
+        // (Lajur.f && triggered_on_ui_ready) flag, and v6 is the resolved panel ID.
+        // Use v14 as a temporary register: v0 must remain untouched because the
+        // original method has a later "throw v0" path inside its RuntimeException
+        // handling region. Returning from the whole command handler is unsafe.
         val playlistPanelResponseMethod = playlistPanelUiReadyResponseMethodMatch.method
-        // The command has two Lblpa casts: the first is the response payload in v3,
-        // the later one is an optional continuation payload in v0. Select the earliest
-        // type-matching cast and obtain its register from DEX instead of assuming v3.
-        val playlistResponseCastIndex = playlistPanelResponseMethod
-            .findInstructionIndicesReversedOrThrow(Opcode.CHECK_CAST)
-            .filter { index ->
-                val reference = playlistPanelResponseMethod
-                    .getInstruction<ReferenceInstruction>(index).reference
-                reference is TypeReference && reference.type == "Lblpa;"
+        val presenterReference =
+            "Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;"
+        val playlistPresenterIndex = playlistPanelResponseMethod
+            .findInstructionIndicesReversedOrThrow(Opcode.INVOKE_STATIC)
+            .firstOrNull { index ->
+                playlistPanelResponseMethod
+                    .getInstruction<ReferenceInstruction>(index).reference.toString() == presenterReference
             }
-            .minOrNull()
-            ?: error("Could not locate the initial Lblpa response payload cast in the UI-ready panel command.")
-        val playlistResponseRegister = playlistPanelResponseMethod
-            .getInstruction<OneRegisterInstruction>(playlistResponseCastIndex).registerA
-        check(playlistResponseRegister < 16) {
-            "Playlist response payload register must fit the 35c invoke encoding: v$playlistResponseRegister"
+            ?: error("Could not locate the common fullscreen engagement-panel presenter call.")
+        check(playlistPresenterIndex + 1 < playlistPanelResponseMethod.instructionCount) {
+            "The fullscreen panel presenter call has no following instruction for a safe bypass target."
         }
-
+        val instructionAfterPresenter = playlistPanelResponseMethod.getInstruction(playlistPresenterIndex + 1)
         playlistPanelResponseMethod.addInstructionsWithLabels(
-            playlistResponseCastIndex + 1,
+            playlistPresenterIndex,
             """
-                iget-boolean v0, v1, Lajur;->f:Z
-                if-eqz v0, :playlist_panel_ui_ready_guard_continue
-                invoke-static { v$playlistResponseRegister }, Lacam;->Z(Lblpa;)Z
-                move-result v0
-                if-eqz v0, :playlist_panel_ui_ready_guard_continue
-                move-object/from16 v4, p2
-                const-string v0, "triggered_on_ui_ready"
-                sget-object v5, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
-                invoke-static { v4, v0, v5 }, Lafhs;->j(Ljava/util/Map;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
-                move-result-object v0
-                check-cast v0, Ljava/lang/Boolean;
-                invoke-virtual {v0}, Ljava/lang/Boolean;->booleanValue()Z
-                move-result v0
-                if-eqz v0, :playlist_panel_ui_ready_guard_continue
-                return-void
-                :playlist_panel_ui_ready_guard_continue
+                if-eqz v7, :playlist_panel_presenter_call
+                const-string v14, "engagement-panel-playlist"
+                invoke-virtual { v14, v6 }, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v14
+                if-eqz v14, :playlist_panel_presenter_call
+                goto :skip_playlist_panel_presenter
+                :playlist_panel_presenter_call
                 nop
             """,
+            ExternalLabel("skip_playlist_panel_presenter", instructionAfterPresenter),
         )
 
         // Lajrl.mk() is an interface method. Invoke it directly on the returned concrete
