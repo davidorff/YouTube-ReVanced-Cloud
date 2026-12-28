@@ -92,6 +92,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: youtube-21.39.525-playlist-autopen-dex-inspection
-          path: playlist-autopen-dex-inspection.txt
+          path: |
+            playlist-autopen-dex-inspection.txt
+            playlist-autopen-dispatch-graph.txt
           if-no-files-found: error
           retention-days: 1
