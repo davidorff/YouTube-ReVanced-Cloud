@@ -7699,7 +7699,7 @@ if (-not $engagementMethodMatch.Success -or
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
 
 # Verify the playlist UI-ready event bypasses only the fullscreen presenter call.
-# The command handler continues all original bookkeeping and post-presenter work.
+# Inspect generic DEX-disassembly branch labels: symbolic patch labels are not retained in DEX.
 $playlistPanelCommandFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajur.smali' })
 if ($playlistPanelCommandFiles.Count -ne 1) {
     throw "Expected exactly one Lajur Show Engagement Panel command Smali file; found $($playlistPanelCommandFiles.Count)."
@@ -7711,36 +7711,101 @@ if (-not $playlistPanelCommandMatch.Success) {
     throw 'Final Lajur.b(...) Show Engagement Panel command handler is missing.'
 }
 $playlistPanelCommandBody = $playlistPanelCommandMatch.Groups[1].Value
-$playlistUiReadyBranchIndex = $playlistPanelCommandBody.IndexOf('if-eqz v7, :playlist_panel_presenter_call',[StringComparison]::Ordinal)
-$playlistIdConstantIndex = $playlistPanelCommandBody.IndexOf('const-string v14, "engagement-panel-playlist"',[StringComparison]::Ordinal)
-$playlistIdEqualsPattern = 'invoke-virtual\s+\{\s*v14,\s*v6\s*\},\s+Ljava/lang/String;->equals\(Ljava/lang/Object;\)Z'
-$playlistIdEqualsMatch = [regex]::Match($playlistPanelCommandBody,$playlistIdEqualsPattern)
-$playlistIdEqualsIndex = if ($playlistIdEqualsMatch.Success) { $playlistIdEqualsMatch.Index } else { -1 }
-$playlistIdResultIndex = $playlistPanelCommandBody.IndexOf('move-result v14',[Math]::Max(0,$playlistIdEqualsIndex),[StringComparison]::Ordinal)
-$playlistFallbackBranchIndex = $playlistPanelCommandBody.IndexOf('if-eqz v14, :playlist_panel_presenter_call',[Math]::Max(0,$playlistIdResultIndex),[StringComparison]::Ordinal)
-$playlistSkipBranchIndex = $playlistPanelCommandBody.IndexOf('goto :skip_playlist_panel_presenter',[Math]::Max(0,$playlistFallbackBranchIndex),[StringComparison]::Ordinal)
-$playlistPresenterLabelIndex = $playlistPanelCommandBody.IndexOf(':playlist_panel_presenter_call',[Math]::Max(0,$playlistSkipBranchIndex),[StringComparison]::Ordinal)
+$playlistSmaliLines = @(
+    $playlistPanelCommandBody -split '\r?\n' |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and $_ -notmatch '^(?:\.line\b|#)' }
+)
+$playlistCallBranchIndex = -1
+$playlistCallLabel = ''
+for ($i = 0; $i -lt ($playlistSmaliLines.Count - 1); $i++) {
+    if ($playlistSmaliLines[$i] -match '^if-eqz\s+v7,\s*(?<label>:\S+)$' -and
+        $playlistSmaliLines[$i + 1] -eq 'const-string v14, "engagement-panel-playlist"') {
+        $playlistCallBranchIndex = $i
+        $playlistCallLabel = $Matches['label']
+        break
+    }
+}
+$playlistIdEqualsIndex = -1
+for ($i = [Math]::Max(0,$playlistCallBranchIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
+    if ($playlistSmaliLines[$i] -match '^invoke-virtual\s+\{\s*v14,\s*v6\s*\},\s+Ljava/lang/String;->equals\(Ljava/lang/Object;\)Z$') {
+        $playlistIdEqualsIndex = $i
+        break
+    }
+}
+$playlistIdResultIndex = -1
+if ($playlistIdEqualsIndex -ge 0 -and
+    $playlistIdEqualsIndex + 1 -lt $playlistSmaliLines.Count -and
+    $playlistSmaliLines[$playlistIdEqualsIndex + 1] -eq 'move-result v14') {
+    $playlistIdResultIndex = $playlistIdEqualsIndex + 1
+}
+$playlistFallbackBranchIndex = -1
+$playlistFallbackLabel = ''
+for ($i = [Math]::Max(0,$playlistIdResultIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
+    if ($playlistSmaliLines[$i] -match '^if-eqz\s+v14,\s*(?<label>:\S+)$') {
+        $playlistFallbackBranchIndex = $i
+        $playlistFallbackLabel = $Matches['label']
+        break
+    }
+}
+$playlistSkipBranchIndex = -1
+$playlistSkipLabel = ''
+for ($i = [Math]::Max(0,$playlistFallbackBranchIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
+    if ($playlistSmaliLines[$i] -match '^goto(?:/16|/32)?\s+(?<label>:\S+)$') {
+        $playlistSkipBranchIndex = $i
+        $playlistSkipLabel = $Matches['label']
+        break
+    }
+}
 $playlistPresenterReference = 'Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;'
-$playlistPanelPresenterIndex = $playlistPanelCommandBody.IndexOf($playlistPresenterReference,[StringComparison]::Ordinal)
-$playlistSkipTargetIndex = $playlistPanelCommandBody.IndexOf(':skip_playlist_panel_presenter',[Math]::Max(0,$playlistPanelPresenterIndex),[StringComparison]::Ordinal)
-$playlistGuardEndIndex = if ($playlistSkipTargetIndex -gt $playlistPanelPresenterIndex) { $playlistSkipTargetIndex } else { -1 }
-$playlistGuardText = if ($playlistGuardEndIndex -gt $playlistUiReadyBranchIndex) {
-    $playlistPanelCommandBody.Substring($playlistUiReadyBranchIndex,$playlistGuardEndIndex - $playlistUiReadyBranchIndex)
+$playlistCallLabelIndex = -1
+for ($i = [Math]::Max(0,$playlistSkipBranchIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
+    if ($playlistSmaliLines[$i] -eq $playlistCallLabel) {
+        $playlistCallLabelIndex = $i
+        break
+    }
+}
+$playlistPanelPresenterLineIndex = -1
+for ($i = [Math]::Max(0,$playlistCallLabelIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
+    if ($playlistSmaliLines[$i].Contains($playlistPresenterReference)) {
+        $playlistPanelPresenterLineIndex = $i
+        break
+    }
+}
+$playlistSkipLabelIndex = -1
+for ($i = [Math]::Max(0,$playlistPanelPresenterLineIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
+    if ($playlistSmaliLines[$i] -eq $playlistSkipLabel) {
+        $playlistSkipLabelIndex = $i
+        break
+    }
+}
+$playlistGuardText = if ($playlistCallBranchIndex -ge 0 -and $playlistSkipLabelIndex -gt $playlistCallBranchIndex) {
+    $playlistSmaliLines[$playlistCallBranchIndex..$playlistSkipLabelIndex] -join [Environment]::NewLine
 } else { '' }
-if ($playlistUiReadyBranchIndex -lt 0 -or
-    $playlistIdConstantIndex -lt $playlistUiReadyBranchIndex -or
-    $playlistIdEqualsIndex -lt $playlistIdConstantIndex -or
-    $playlistIdResultIndex -lt $playlistIdEqualsIndex -or
-    $playlistFallbackBranchIndex -lt $playlistIdResultIndex -or
-    $playlistSkipBranchIndex -lt $playlistFallbackBranchIndex -or
-    $playlistPresenterLabelIndex -lt $playlistSkipBranchIndex -or
-    $playlistPanelPresenterIndex -lt $playlistPresenterLabelIndex -or
-    $playlistSkipTargetIndex -le $playlistPanelPresenterIndex -or
+$playlistV14PostSkipUse = @()
+if ($playlistSkipLabelIndex -ge 0) {
+    $playlistV14PostSkipUse = @(
+        $playlistSmaliLines | Select-Object -Skip ($playlistSkipLabelIndex + 1) |
+            Where-Object { $_ -match '\bv14\b' }
+    )
+}
+if ($playlistCallBranchIndex -lt 0 -or
+    $playlistIdEqualsIndex -le $playlistCallBranchIndex -or
+    $playlistIdResultIndex -le $playlistIdEqualsIndex -or
+    $playlistFallbackBranchIndex -le $playlistIdResultIndex -or
+    $playlistFallbackLabel -ne $playlistCallLabel -or
+    $playlistSkipBranchIndex -le $playlistFallbackBranchIndex -or
+    [string]::IsNullOrWhiteSpace($playlistSkipLabel) -or
+    $playlistCallLabelIndex -le $playlistSkipBranchIndex -or
+    $playlistPanelPresenterLineIndex -le $playlistCallLabelIndex -or
+    $playlistSkipLabelIndex -le $playlistPanelPresenterLineIndex -or
+    $playlistV14PostSkipUse.Count -gt 0 -or
     $playlistGuardText -match '(?m)^\s*(?:iget-boolean v0|move-result(?:-object)? v0|return-void)\b') {
-    throw 'Final playlist UI-ready guard does not safely bypass only Lanzb.bU(...) with isolated v14 state.'
+    throw 'Final playlist UI-ready guard does not safely bypass only Lanzb.bU(...) with isolated, non-live v14 scratch state.'
 }
 Add-Report 'FINAL_DEX_PLAYLIST_UI_READY_PANEL_PRESENTER_SKIP=VERIFIED'
 Add-Report 'FINAL_DEX_PLAYLIST_COMMAND_HANDLER_ORIGINAL_FLOW_PRESERVED=VERIFIED'
+Add-Report 'FINAL_DEX_PLAYLIST_GUARD_GENERIC_BRANCH_LABELS=VERIFIED'
 
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
