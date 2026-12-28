@@ -1,7 +1,6 @@
 package app.revanced.patches.youtube.layout.hide.player.popup
 
 import app.revanced.patcher.extensions.addInstructionsWithLabels
-import app.revanced.patcher.patch.BytecodePatchContext
 import app.revanced.patcher.patch.bytecodePatch
 import app.revanced.patches.all.misc.resources.addResources
 import app.revanced.patches.all.misc.resources.addResourcesPatch
@@ -71,14 +70,18 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
                 invoke-static { v14 }, Lbapc;->-$$Nest$smcheckIsLite(Lbaol;)Lbapa;
                 move-result-object v14
                 invoke-virtual { v1, v14 }, Lbaox;->d(Lbapa;)V
-                iget-object v15, p1, Lbaox;->l:Lbaop;
-                iget-object v44, v14, Lbapa;->b:Ljava/lang/Object;
+                iget-object v15, v1, Lbaox;->l:Lbaop;
+                iget-object v2, v14, Lbapa;->b:Ljava/lang/Object;
                 iget-object v14, v14, Lbapa;->d:Lbaoz;
                 invoke-virtual { v15, v14 }, Lbaop;->k(Lbaoz;)Ljava/lang/Object;
                 move-result-object v15
-                if-nez v15, :playlist_autopen_has_payload
-                move-object/from16 v15, v44
-                :playlist_autopen_has_payload
+                if-nez v15, :playlist_autopen_payload_present
+                move-object v15, v2
+                goto :playlist_autopen_payload_resolved
+                :playlist_autopen_payload_present
+                invoke-virtual { v14, v15 }, Lbapa;->d(Ljava/lang/Object;)Ljava/lang/Object;
+                move-result-object v15
+                :playlist_autopen_payload_resolved
                 check-cast v15, Lblpa;
                 invoke-static { v15 }, Lanzb;->bS(Lblpa;)Ljava/lang/String;
                 move-result-object v15

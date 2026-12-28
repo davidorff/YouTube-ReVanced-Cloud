@@ -7702,10 +7702,15 @@ $engagementMethodBody = $engagementMethodMatch.Groups[1].Value
 $playlistControllerGuardTokens = @(
     'if-eqz p3, :playlist_autopen_continue',
     'if-eqz p4, :playlist_autopen_continue',
+    'move-object/from16 v1, p1',
     'sget-object v14, Lblpa;->b:Lbapa;',
     'invoke-virtual {v1, v14}, Lbaox;->d(Lbapa;)V',
+    'iget-object v15, v1, Lbaox;->l:Lbaop;',
+    'iget-object v2, v14, Lbapa;->b:Ljava/lang/Object;',
+    'iget-object v14, v14, Lbapa;->d:Lbaoz;',
     'Lbaop;->k(Lbaoz;)Ljava/lang/Object;',
-    'move-object/from16 v15, v44',
+    'move-object v15, v2',
+    'Lbapa;->d(Ljava/lang/Object;)Ljava/lang/Object;',
     'check-cast v15, Lblpa',
     'Lanzb;->bS(Lblpa;)Ljava/lang/String;',
     'const-string v14, "engagement-panel-playlist"',
@@ -7726,10 +7731,15 @@ if ($guardP3Index -lt 0 -or
     $guardP4Index -le $guardP3Index -or
     $guardPayloadIndex -le $guardP4Index -or
     $guardIdIndex -le $guardPayloadIndex -or
-    $guardReturnIndex -le $guardIdIndex) {
-    throw 'Playlist autopen controller guard is not in the required new-panel/UI-ready/panel-ID order.'
+    $guardReturnIndex -le $guardIdIndex -or
+    $engagementMethodBody.Contains('iget-object v15, p1, Lbaox;->l:Lbaop;') -or
+    $engagementMethodBody.Contains('iget-object v44, v14, Lbapa;->b:Ljava/lang/Object;') -or
+    $engagementMethodBody.Contains('move-object/from16 v15, v44')) {
+    throw 'Playlist autopen controller guard is not in the required new-panel/UI-ready/panel-ID order, or uses invalid scratch-register forms.'
 }
 Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_REQUIRES_NEW_PANEL_AND_UI_READY=VERIFIED'
+Add-Report 'FINAL_DEX_PLAYLIST_PROTO_EXTENSION_FALLBACK=VERIFIED'
+
 Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_BLOCKED_AT_CONTROLLER_ENTRY=VERIFIED'
 
 # Preserve the stock f() route. Manual/new requests with UI-ready false pass
