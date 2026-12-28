@@ -1389,6 +1389,7 @@ Add-Report "LOG=$log"
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 
 
+$playlistHelperPattern = '(?ms)^\s*\.method[^\r\n]*\bhidePlaylistPanelIfNeeded\(Landroid/view/View;\)V\s*\r?\n(.*?)^\s*\.end method\s*'
 $playlistHelperMatch = [regex]::Match($minimalExtensionText,$playlistHelperPattern)
 if (-not $playlistHelperMatch.Success -or
     -not $playlistHelperMatch.Groups[1].Value.Contains('hidePlaylistPanelIfNeeded(Landroid/view/View;I)V') -or
