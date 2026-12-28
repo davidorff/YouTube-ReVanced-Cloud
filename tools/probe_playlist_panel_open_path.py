@@ -37,6 +37,7 @@ def main():
     class_rows=[]
     method_rows=[]
     token_files=[]
+    global_callsite_rows=[]
     for path in files:
         try: lines=path.read_text(encoding="utf-8",errors="replace").splitlines()
         except OSError: continue
@@ -74,6 +75,29 @@ def main():
                 if sm:
                     strings.append(sm.group(1))
             joined="\n".join(body)
+            joined = "\\n".join(body)
+            special_patterns = (
+                "Lauyj;->d:Lauyj;",
+                "Lauyl;->d:Lauyl;",
+                "Lacam;->Z(Lblpa;)Z",
+                "Lacam;->aa(Lbelj;)Z",
+                "Lajrz;->N(Lblpa;)Z",
+                "Lajrz;->B(Lbelj;Lbgqv;ZLbcxo;ZLauak;)V",
+                "Lajrz;->U(Lbcxo;Lajrj;ZZ)Lajrl;",
+                "engagement-panel-playlist",
+            )
+            matched_special = [ref for ref in special_patterns if ref in joined]
+            if matched_special:
+                global_callsite_rows.append({
+                    "signature": class_desc + "->" + name + desc,
+                    "path": str(path.relative_to(root)),
+                    "matches": matched_special,
+                    "resources": resources,
+                    "strings": strings[:80],
+                    "invokes": invokes,
+                    "body": body[:1800],
+                    "body_truncated": len(body) > 1800,
+                })
             target=(
                 any(("Lajrz;->"+x+"(") in inv for inv in invokes for x in ("U","e","f","E","B"))
                 or any("Lajsd;->a(Ljava/lang/String;)Lajsb;" in inv for inv in invokes)
@@ -101,6 +125,7 @@ def main():
         "target_classes":class_rows,
         "target_methods":method_rows,
         "token_files":token_files,
+        "global_callsite_rows":global_callsite_rows,
     }
     jp=a.output_dir/"v10001-playlist-panel-open-path-probe.json"
     mp=a.output_dir/"v10001-playlist-panel-open-path-probe.md"
@@ -129,6 +154,7 @@ def main():
     print(f"PLAYLIST_OPEN_PATH_PROBE_FILES={len(files)}")
     print(f"PLAYLIST_OPEN_PATH_TARGET_CLASSES={len(class_rows)}")
     print(f"PLAYLIST_OPEN_PATH_TARGET_METHODS={len(method_rows)}")
+    print(f"PLAYLIST_OPEN_PATH_GLOBAL_CALLSITES={len(global_callsite_rows)}")
     print(f"PLAYLIST_OPEN_PATH_JSON={jp}")
     print(f"PLAYLIST_OPEN_PATH_MARKDOWN={mp}")
     return 0
