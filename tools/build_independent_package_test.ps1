@@ -7671,9 +7671,8 @@ if (-not $engagementMethodMatch.Success -or
 }
 Add-Report 'FINAL_DEX_GENERIC_ENGAGEMENT_PANEL_FILTER_ABSENT=VERIFIED'
 
-# Verify that only the playlist UI-ready boolean is cleared for the presenter call.
-# The presenter remains active on both branches; comments and information panels retain
-# the original call and original UI-ready state.
+# Verify the ordinary Show Engagement Panel command still calls the original shared Presenter exactly once.
+# The targeted suppression is now inside Lajrz.U; no Presenter arguments or command-handler flow are rewritten.
 $playlistPanelCommandFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajur.smali' })
 if ($playlistPanelCommandFiles.Count -ne 1) {
     throw "Expected exactly one Lajur Show Engagement Panel command Smali file; found $($playlistPanelCommandFiles.Count)."
@@ -7685,139 +7684,72 @@ if (-not $playlistPanelCommandMatch.Success) {
     throw 'Final Lajur.b(...) Show Engagement Panel command handler is missing.'
 }
 $playlistPanelCommandBody = $playlistPanelCommandMatch.Groups[1].Value
-$playlistSmaliLines = @(
-    $playlistPanelCommandBody -split '\r?\n' |
-        ForEach-Object { $_.Trim() } |
-        Where-Object { $_ -and $_ -notmatch '^(?:\.line\b|#)' }
-)
 $playlistPresenterReference = 'Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;'
-$playlistPresenterIndexes = @()
-for ($i = 0; $i -lt $playlistSmaliLines.Count; $i++) {
-    if ($playlistSmaliLines[$i].StartsWith('invoke-static/range') -and
-        $playlistSmaliLines[$i].Contains($playlistPresenterReference)) {
-        $playlistPresenterIndexes += $i
+$playlistPresenterCallCount = ([regex]::Matches(
+    $playlistPanelCommandBody,
+    [regex]::Escape($playlistPresenterReference)
+)).Count
+if ($playlistPresenterCallCount -ne 1 -or
+    $playlistPanelCommandBody.Contains('const-string v14, "engagement-panel-playlist"')) {
+    throw 'The original Show Engagement Panel command-to-Presenter call was changed or a stale v10003 argument-only guard remains.'
+}
+Add-Report 'FINAL_DEX_PLAYLIST_COMMAND_HANDLER_ORIGINAL_FLOW_PRESERVED=VERIFIED'
+Add-Report 'FINAL_DEX_PLAYLIST_PRESENTER_CALL_RETAINED=VERIFIED'
+
+# The shared controller guard must be narrow: a new-panel request (p3),
+# marked UI-ready (p4), and carrying the exact playlist panel ID only.
+$engagementMethodBody = $engagementMethodMatch.Groups[1].Value
+$playlistControllerGuardTokens = @(
+    'if-eqz p3, :playlist_autopen_continue',
+    'if-eqz p4, :playlist_autopen_continue',
+    'sget-object v14, Lblpa;->b:Lbapa;',
+    'invoke-virtual { p1, v14 }, Lbaox;->d(Lbapa;)V',
+    'Lbaop;->k(Lbaoz;)Ljava/lang/Object;',
+    'move-object/from16 v15, v44',
+    'check-cast v15, Lblpa',
+    'Lanzb;->bS(Lblpa;)Ljava/lang/String;',
+    'const-string v14, "engagement-panel-playlist"',
+    'Ljava/lang/String;->equals(Ljava/lang/Object;)Z',
+    'return-object v14'
+)
+foreach ($guardToken in $playlistControllerGuardTokens) {
+    if (-not $engagementMethodBody.Contains($guardToken)) {
+        throw "Playlist UI-ready-only controller guard is missing token: $guardToken"
     }
 }
-$playlistCallBranchIndex = -1
-$playlistOriginalPresenterLabel = ''
-for ($i = 0; $i -lt ($playlistSmaliLines.Count - 1); $i++) {
-    if ($playlistSmaliLines[$i] -match '^if-eqz\s+v7,\s*(?<label>:\S+)$' -and
-        $playlistSmaliLines[$i + 1] -eq 'const-string v14, "engagement-panel-playlist"') {
-        $playlistCallBranchIndex = $i
-        $playlistOriginalPresenterLabel = $Matches['label']
-        break
-    }
+$guardP3Index = $engagementMethodBody.IndexOf('if-eqz p3, :playlist_autopen_continue')
+$guardP4Index = $engagementMethodBody.IndexOf('if-eqz p4, :playlist_autopen_continue')
+$guardPayloadIndex = $engagementMethodBody.IndexOf('sget-object v14, Lblpa;->b:Lbapa;')
+$guardIdIndex = $engagementMethodBody.IndexOf('const-string v14, "engagement-panel-playlist"')
+$guardReturnIndex = $engagementMethodBody.IndexOf('return-object v14', $guardIdIndex)
+if ($guardP3Index -lt 0 -or
+    $guardP4Index -le $guardP3Index -or
+    $guardPayloadIndex -le $guardP4Index -or
+    $guardIdIndex -le $guardPayloadIndex -or
+    $guardReturnIndex -le $guardIdIndex) {
+    throw 'Playlist autopen controller guard is not in the required new-panel/UI-ready/panel-ID order.'
 }
-$playlistEqualsInvokeIndex = -1
-for ($i = [Math]::Max(0,$playlistCallBranchIndex + 2); $i -lt $playlistSmaliLines.Count; $i++) {
-    if ($playlistSmaliLines[$i].StartsWith('invoke-virtual') -and
-        $playlistSmaliLines[$i].Contains('Ljava/lang/String;->equals(Ljava/lang/Object;)Z')) {
-        $playlistEqualsInvokeIndex = $i
-        break
-    }
+Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_REQUIRES_NEW_PANEL_AND_UI_READY=VERIFIED'
+Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_BLOCKED_AT_CONTROLLER_ENTRY=VERIFIED'
+
+# Preserve the stock f() route. Manual/new requests with UI-ready false pass
+# p3 unchanged to U and therefore do not satisfy the targeted p3 && p4 guard.
+$playlistCreateMethodPattern = '(?ms)^\s*\.method public final f\(Lbcxo;Lajrj;Z\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
+$playlistCreateMethodMatch = [regex]::Match($engagementControllerText,$playlistCreateMethodPattern)
+if (-not $playlistCreateMethodMatch.Success -or
+    -not $playlistCreateMethodMatch.Groups[1].Value.Contains('const/4 v0, 0x1') -or
+    -not $playlistCreateMethodMatch.Groups[1].Value.Contains('invoke-direct { p0, p1, p2, v0, p3 }, Lajrz;->U(Lbcxo;Lajrj;ZZ)Lajrl;')) {
+    throw 'Stock new/manual panel creation route f(..., UI-ready) -> U(..., true, p3) was not preserved.'
 }
-$playlistEqualsResultIndex = if ($playlistEqualsInvokeIndex -ge 0) { $playlistEqualsInvokeIndex + 1 } else { -1 }
-$playlistFallbackBranchIndex = if ($playlistEqualsResultIndex -ge 0 -and
-    $playlistEqualsResultIndex -lt $playlistSmaliLines.Count -and
-    $playlistSmaliLines[$playlistEqualsResultIndex] -eq 'move-result v14') {
-    $playlistEqualsResultIndex + 1
-} else { -1 }
-$playlistFallbackLabel = ''
-if ($playlistFallbackBranchIndex -ge 0 -and
-    $playlistSmaliLines[$playlistFallbackBranchIndex] -match '^if-eqz\s+v14,\s*(?<label>:\S+)$') {
-    $playlistFallbackLabel = $Matches['label']
-}
-$playlistDisableFlagIndex = -1
-for ($i = [Math]::Max(0,$playlistFallbackBranchIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
-    if ($playlistSmaliLines[$i] -match '^const/4\s+v7,\s*0x0$') {
-        $playlistDisableFlagIndex = $i
-        break
-    }
-}
-$playlistFirstResultLine = ''
-if ($playlistPresenterIndexes.Count -ge 1 -and
-    ($playlistPresenterIndexes[0] + 1) -lt $playlistSmaliLines.Count) {
-    $playlistFirstResultLine = $playlistSmaliLines[$playlistPresenterIndexes[0] + 1]
-}
-$playlistHasObjectResult = $playlistFirstResultLine -match '^move-result-object\s+v\d+$'
-$playlistFirstResultValid = $playlistHasObjectResult -or
-    $playlistFirstResultLine -notmatch '^move-result(?:-object|-wide)?\s+v\d+$'
-$playlistResultOffset = if ($playlistHasObjectResult) { 2 } else { 1 }
-$playlistRestoreFlagIndex = if ($playlistPresenterIndexes.Count -ge 1) {
-    $playlistPresenterIndexes[0] + $playlistResultOffset
-} else { -1 }
-$playlistRestoreValid = $playlistRestoreFlagIndex -ge 0 -and
-    $playlistRestoreFlagIndex -lt $playlistSmaliLines.Count -and
-    $playlistSmaliLines[$playlistRestoreFlagIndex] -match '^const/4\s+v7,\s*0x1$'
-$playlistGotoIndex = if ($playlistRestoreValid) { $playlistRestoreFlagIndex + 1 } else { -1 }
-$playlistAfterPresenterLabel = ''
-if ($playlistGotoIndex -ge 0 -and $playlistGotoIndex -lt $playlistSmaliLines.Count -and
-    $playlistSmaliLines[$playlistGotoIndex] -match '^goto(?:/16|/32)?\s+(?<label>:\S+)$') {
-    $playlistAfterPresenterLabel = $Matches['label']
-}
-$playlistOriginalCallIndex = if ($playlistPresenterIndexes.Count -eq 2) { $playlistPresenterIndexes[1] } else { -1 }
-$playlistOriginalLabelIndex = -1
-for ($i = [Math]::Max(0,$playlistGotoIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
-    if ($playlistSmaliLines[$i] -eq $playlistOriginalPresenterLabel) {
-        $playlistOriginalLabelIndex = $i
-        break
-    }
-}
-$playlistOriginalResultLine = ''
-if ($playlistOriginalCallIndex -ge 0 -and
-    ($playlistOriginalCallIndex + 1) -lt $playlistSmaliLines.Count) {
-    $playlistOriginalResultLine = $playlistSmaliLines[$playlistOriginalCallIndex + 1]
-}
-$playlistOriginalHasObjectResult = $playlistOriginalResultLine -match '^move-result-object\s+v\d+$'
-$playlistOriginalResultValid = if ($playlistHasObjectResult) {
-    $playlistOriginalHasObjectResult -and $playlistOriginalResultLine -eq $playlistFirstResultLine
-} else {
-    -not ($playlistOriginalResultLine -match '^move-result(?:-object|-wide)?\s+v\d+$')
-}
-$playlistOriginalFlowValid = $playlistOriginalLabelIndex -gt $playlistGotoIndex -and
-    $playlistOriginalCallIndex -gt $playlistOriginalLabelIndex -and
-    $playlistOriginalResultValid -and
-    $playlistPresenterIndexes.Count -eq 2 -and
-    $playlistSmaliLines[$playlistOriginalCallIndex] -eq $playlistSmaliLines[$playlistPresenterIndexes[0]]
-$playlistAfterPresenterLabelIndex = -1
-$playlistLabelSearchStart = if ($playlistOriginalCallIndex -ge 0) {
-    $playlistOriginalCallIndex + 1 + [int]$playlistHasObjectResult
-} else { 0 }
-for ($i = [Math]::Max(0,$playlistLabelSearchStart); $i -lt $playlistSmaliLines.Count; $i++) {
-    if ($playlistSmaliLines[$i] -eq $playlistAfterPresenterLabel) {
-        $playlistAfterPresenterLabelIndex = $i
-        break
-    }
-}
-$playlistV14PostMergeUse = @()
-if ($playlistAfterPresenterLabelIndex -ge 0) {
-    $playlistV14PostMergeUse = @(
-        $playlistSmaliLines | Select-Object -Skip ($playlistAfterPresenterLabelIndex + 1) |
-            Where-Object { $_ -match '\bv14\b' }
-    )
-}
+Add-Report 'FINAL_DEX_PLAYLIST_MANUAL_OPEN_PATH_PRESERVED=VERIFIED'
+
 $playlistViewFilterInvokeCount = [regex]::Matches(
     $updateSmaliText,
     'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded\(Landroid/view/View;\)V'
 ).Count
-if ($playlistPresenterIndexes.Count -ne 2 -or
-    $playlistCallBranchIndex -lt 0 -or
-    $playlistEqualsInvokeIndex -le $playlistCallBranchIndex -or
-    $playlistFallbackBranchIndex -le $playlistEqualsInvokeIndex -or
-    $playlistFallbackLabel -ne $playlistOriginalPresenterLabel -or
-    $playlistDisableFlagIndex -ne ($playlistFallbackBranchIndex + 1) -or
-    $playlistPresenterIndexes[0] -ne ($playlistDisableFlagIndex + 1) -or
-    -not $playlistFirstResultValid -or
-    -not $playlistRestoreValid -or
-    -not $playlistOriginalFlowValid -or
-    $playlistAfterPresenterLabelIndex -lt ($playlistOriginalCallIndex + 1 + [int]$playlistHasObjectResult) -or
-    $playlistV14PostMergeUse.Count -gt 0 -or
-    $playlistViewFilterInvokeCount -ne 0) {
-    throw 'Playlist auto-open DEX guard is not limited to the playlist UI-ready flag, or it still suppresses shared engagement-panel views.'
+if ($playlistViewFilterInvokeCount -ne 0) {
+    throw 'Final DEX still contains a generic EngagementPanel View suppression call.'
 }
-Add-Report 'FINAL_DEX_PLAYLIST_UI_READY_FLAG_SUPPRESSED_ONLY=VERIFIED'
-Add-Report 'FINAL_DEX_PLAYLIST_PRESENTER_CALL_RETAINED=VERIFIED'
-Add-Report 'FINAL_DEX_PLAYLIST_COMMAND_HANDLER_ORIGINAL_FLOW_PRESERVED=VERIFIED'
 Add-Report 'FINAL_DEX_NO_GENERIC_ENGAGEMENT_PANEL_VIEW_FILTER=VERIFIED'
 
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
