@@ -10,6 +10,8 @@ RESOURCE_RE = re.compile(r"L[^;\s]+/R\$(id|layout|string|dimen);->([A-Za-z0-9_]+
 INVOKE_RE = re.compile(r"^\s*invoke-[^\s]+\s+\{[^}]*\},\s*(L[^;]+;->[^\s]+)")
 CONST_RE = re.compile(r'^\s*const-string(?:/jumbo)?\s+[vp]\d+,\s*"((?:\\.|[^"])*)"\s*$')
 
+SOURCE_CLASSES = {"Lanzb;", "Lrow;", "Libv;", "Libx;", "Lajur;", "Lqwy;", "Lqma;", "Lqly;"}
+
 TARGET_CLASSES = {
     "Lajrz;", "Lajsd;", "Lajsb;", "Lajsc;", "Lajrl;",
     "Lblpa;", "Lbloy;", "Lajwp;", "Lacam;",
@@ -43,7 +45,7 @@ def main():
         except OSError: continue
         class_desc=next((m.group(1) for x in lines if (m:=CLASS_RE.match(x))),"UNKNOWN")
         raw="\n".join(lines)
-        if class_desc in TARGET_CLASSES or any(token in raw for token in TARGET_TOKENS):
+        if class_desc in TARGET_CLASSES or class_desc in SOURCE_CLASSES or any(token in raw for token in TARGET_TOKENS):
             selected=[]
             for line in lines:
                 if any(token in line for token in TARGET_TOKENS):
@@ -84,6 +86,9 @@ def main():
                 "Lajrz;->N(Lblpa;)Z",
                 "Lajrz;->B(Lbelj;Lbgqv;ZLbcxo;ZLauak;)V",
                 "Lajrz;->U(Lbcxo;Lajrj;ZZ)Lajrl;",
+                "Lanzb;->bU(",
+                "Libv;->dW:Lbslj;",
+                "Lrow;->c(Lbuws;Z)Laemh;",
                 "engagement-panel-playlist",
             )
             matched_special = [ref for ref in special_patterns if ref in joined]
