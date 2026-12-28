@@ -67,7 +67,7 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
                 # Read Lblpa from the Show Engagement Panel response and resolve
                 # its panel ID. The guard is limited to engagement-panel-playlist.
                 sget-object v14, Lblpa;->b:Lbapa;
-                invoke-static { v14 }, Lbapc;->-$$Nest$smcheckIsLite(Lbaol;)Lbapa;
+                invoke-static { v14 }, Lbapc;->-${'$'}${'$'}Nest${'$'}smcheckIsLite(Lbaol;)Lbapa;
                 move-result-object v14
                 invoke-virtual { v1, v14 }, Lbaox;->d(Lbapa;)V
                 iget-object v15, v1, Lbaox;->l:Lbaop;
