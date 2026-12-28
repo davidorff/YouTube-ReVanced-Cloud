@@ -1,5 +1,5 @@
 name: YouTube ReVanced 21.39.525 - Cloud Windows 2025 build
-# v10003: keep engagement presenters active; clear only playlist UI-ready auto-open flag.
+# v10004 candidate: block only first-time UI-ready playlist panel creation inside the shared controller.
 
 on:
   push:
@@ -393,7 +393,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//player//popup//PlayerPopupPanelsPatch.kt"
-              GitBlobSha1 = "d0a98eb8aab30b55161095c4bcc55d606f5d80f7"
+              GitBlobSha1 = "5fe9f8ab1caa92968d83ca1166342077f8fa087f"
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
