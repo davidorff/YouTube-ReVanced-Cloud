@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561300000'
+$MinimumInstalledVersionCode = '1561300001'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -7698,8 +7698,8 @@ if (-not $engagementMethodMatch.Success -or
 }
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_INTERFACE_ACCESSOR=VERIFIED'
 
-# Verify the playlist auto-open is blocked in the actual Show Engagement Panel command,
-# before the common presenter can create/update the fullscreen engagement-panel host.
+# Verify the playlist UI-ready event bypasses only the fullscreen presenter call.
+# The command handler continues all original bookkeeping and post-presenter work.
 $playlistPanelCommandFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'ajur.smali' })
 if ($playlistPanelCommandFiles.Count -ne 1) {
     throw "Expected exactly one Lajur Show Engagement Panel command Smali file; found $($playlistPanelCommandFiles.Count)."
@@ -7711,27 +7711,36 @@ if (-not $playlistPanelCommandMatch.Success) {
     throw 'Final Lajur.b(...) Show Engagement Panel command handler is missing.'
 }
 $playlistPanelCommandBody = $playlistPanelCommandMatch.Groups[1].Value
-$playlistPayloadCastIndex = $playlistPanelCommandBody.IndexOf('check-cast v3, Lblpa;',[StringComparison]::Ordinal)
-$playlistUiReadyReceiverIndex = $playlistPanelCommandBody.IndexOf('iget-boolean v0, v1, Lajur;->f:Z',[StringComparison]::Ordinal)
-$playlistEndpointGuardIndex = $playlistPanelCommandBody.IndexOf('Lacam;->Z(Lblpa;)Z',[StringComparison]::Ordinal)
-$playlistMapCopyIndex = $playlistPanelCommandBody.IndexOf('move-object/from16 v4, p2',[StringComparison]::Ordinal)
-$playlistUiReadyKeyIndex = $playlistPanelCommandBody.IndexOf('triggered_on_ui_ready',[StringComparison]::Ordinal)
-$playlistMapReadPattern = 'invoke-static\s+\{\s*v4,\s*v0,\s*v5\s*\},\s+Lafhs;->j\(Ljava/util/Map;Ljava/lang/Object;Ljava/lang/Object;\)Ljava/lang/Object;'
-$playlistMapReadMatch = [regex]::Match($playlistPanelCommandBody,$playlistMapReadPattern)
-$playlistMapReadIndex = if ($playlistMapReadMatch.Success) { $playlistMapReadMatch.Index } else { -1 }
-$playlistGuardEarlyReturnIndex = $playlistPanelCommandBody.IndexOf('return-void',[Math]::Max(0,$playlistUiReadyKeyIndex),[StringComparison]::Ordinal)
-$playlistPanelPresenterIndex = $playlistPanelCommandBody.IndexOf('Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;',[StringComparison]::Ordinal)
-if ($playlistPayloadCastIndex -lt 0 -or
-    $playlistUiReadyReceiverIndex -lt $playlistPayloadCastIndex -or
-    $playlistEndpointGuardIndex -lt $playlistUiReadyReceiverIndex -or
-    $playlistMapCopyIndex -lt $playlistEndpointGuardIndex -or
-    $playlistUiReadyKeyIndex -lt $playlistMapCopyIndex -or
-    $playlistMapReadIndex -lt $playlistUiReadyKeyIndex -or
-    $playlistGuardEarlyReturnIndex -lt $playlistMapReadIndex -or
-    $playlistPanelPresenterIndex -lt $playlistGuardEarlyReturnIndex) {
-    throw 'Final playlist UI-ready response guard has an incorrect payload/receiver/map register order or does not precede the common panel presenter.'
+$playlistUiReadyBranchIndex = $playlistPanelCommandBody.IndexOf('if-eqz v7, :playlist_panel_presenter_call',[StringComparison]::Ordinal)
+$playlistIdConstantIndex = $playlistPanelCommandBody.IndexOf('const-string v14, "engagement-panel-playlist"',[StringComparison]::Ordinal)
+$playlistIdEqualsPattern = 'invoke-virtual\s+\{\s*v14,\s*v6\s*\},\s+Ljava/lang/String;->equals\(Ljava/lang/Object;\)Z'
+$playlistIdEqualsMatch = [regex]::Match($playlistPanelCommandBody,$playlistIdEqualsPattern)
+$playlistIdEqualsIndex = if ($playlistIdEqualsMatch.Success) { $playlistIdEqualsMatch.Index } else { -1 }
+$playlistIdResultIndex = $playlistPanelCommandBody.IndexOf('move-result v14',[Math]::Max(0,$playlistIdEqualsIndex),[StringComparison]::Ordinal)
+$playlistFallbackBranchIndex = $playlistPanelCommandBody.IndexOf('if-eqz v14, :playlist_panel_presenter_call',[Math]::Max(0,$playlistIdResultIndex),[StringComparison]::Ordinal)
+$playlistSkipBranchIndex = $playlistPanelCommandBody.IndexOf('goto :skip_playlist_panel_presenter',[Math]::Max(0,$playlistFallbackBranchIndex),[StringComparison]::Ordinal)
+$playlistPresenterLabelIndex = $playlistPanelCommandBody.IndexOf(':playlist_panel_presenter_call',[Math]::Max(0,$playlistUiReadyBranchIndex + 1),[StringComparison]::Ordinal)
+$playlistPresenterReference = 'Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;'
+$playlistPanelPresenterIndex = $playlistPanelCommandBody.IndexOf($playlistPresenterReference,[StringComparison]::Ordinal)
+$playlistSkipTargetIndex = $playlistPanelCommandBody.IndexOf(':skip_playlist_panel_presenter',[Math]::Max(0,$playlistPanelPresenterIndex),[StringComparison]::Ordinal)
+$playlistGuardEndIndex = if ($playlistSkipTargetIndex -gt $playlistPanelPresenterIndex) { $playlistSkipTargetIndex } else { -1 }
+$playlistGuardText = if ($playlistGuardEndIndex -gt $playlistUiReadyBranchIndex) {
+    $playlistPanelCommandBody.Substring($playlistUiReadyBranchIndex,$playlistGuardEndIndex - $playlistUiReadyBranchIndex)
+} else { '' }
+if ($playlistUiReadyBranchIndex -lt 0 -or
+    $playlistIdConstantIndex -lt $playlistUiReadyBranchIndex -or
+    $playlistIdEqualsIndex -lt $playlistIdConstantIndex -or
+    $playlistIdResultIndex -lt $playlistIdEqualsIndex -or
+    $playlistFallbackBranchIndex -lt $playlistIdResultIndex -or
+    $playlistSkipBranchIndex -lt $playlistFallbackBranchIndex -or
+    $playlistPresenterLabelIndex -lt $playlistSkipBranchIndex -or
+    $playlistPanelPresenterIndex -lt $playlistPresenterLabelIndex -or
+    $playlistSkipTargetIndex -le $playlistPanelPresenterIndex -or
+    $playlistGuardText -match '(?m)^\s*(?:iget-boolean v0|move-result(?:-object)? v0|return-void)\b') {
+    throw 'Final playlist UI-ready guard does not safely bypass only Lanzb.bU(...) with isolated v14 state.'
 }
-Add-Report 'FINAL_DEX_PLAYLIST_UI_READY_PANEL_OPEN_BLOCK=VERIFIED'
+Add-Report 'FINAL_DEX_PLAYLIST_UI_READY_PANEL_PRESENTER_SKIP=VERIFIED'
+Add-Report 'FINAL_DEX_PLAYLIST_COMMAND_HANDLER_ORIGINAL_FLOW_PRESERVED=VERIFIED'
 
 Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
 Add-Report 'FINAL_DEX_COMPACT_PLAYLIST_DIRECT_VIEW_FILTER=VERIFIED'
