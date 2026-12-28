@@ -20,11 +20,11 @@ import app.revanced.util.findInstructionIndicesReversedOrThrow
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 
 private const val EXTENSION_CLASS_DESCRIPTOR =
     "Lapp/revanced/extension/youtube/patches/DisablePlayerPopupPanelsPatch;"
-private const val MINIMAL_EXTENSION_CLASS_DESCRIPTOR =
-    "Lapp/revanced/extension/youtube/patches/MinimalMiniplayerPatch;"
 
 
 /**
@@ -86,68 +86,71 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
             """,
         )
 
-        // Skip only the final fullscreen panel presenter for the playlist's UI-ready
-        // event. The command handler must continue its own bookkeeping, analytics,
-        // controller state and deferred player work after this call.
+        // The UI-ready command automatically opens the playlist engagement panel on the
+        // first playback of a playlist video. Do not suppress the presenter: it owns shared
+        // engagement-panel state and must still process comments, information and playlist data.
         //
-        // In the original 21.39.525 method, v7 is already the combined
-        // (Lajur.f && triggered_on_ui_ready) flag, and v6 is the resolved panel ID.
-        // Use v14 as a temporary register: v0 must remain untouched because the
-        // original method has a later "throw v0" path inside its RuntimeException
-        // handling region. Returning from the whole command handler is unsafe.
+        // For this one endpoint only, call the same presenter with its UI-ready boolean cleared.
+        // Restore the original true value immediately after the result is captured so all later
+        // command-handler bookkeeping, analytics and player work see their original state.
         val playlistPanelResponseMethod = playlistPanelUiReadyResponseMethodMatch.method
         val presenterReference =
             "Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;"
-        // The target method encodes this seven-register call as invoke-static/range.
-        // Support both DEX encodings so a register-allocation change cannot make the
-        // presenter lookup silently miss the intended call.
-        val playlistPresenterIndex = (
-            playlistPanelResponseMethod.findInstructionIndicesReversedOrThrow(Opcode.INVOKE_STATIC_RANGE) +
-                playlistPanelResponseMethod.findInstructionIndicesReversedOrThrow(Opcode.INVOKE_STATIC)
-            ).firstOrNull { index ->
+        val playlistPresenterIndex = playlistPanelResponseMethod
+            .findInstructionIndicesReversedOrThrow(Opcode.INVOKE_STATIC_RANGE)
+            .firstOrNull { index ->
                 playlistPanelResponseMethod
                     .getInstruction<ReferenceInstruction>(index).reference.toString() == presenterReference
-            }
-            ?: error("Could not locate the common fullscreen engagement-panel presenter call.")
-        val instructionAfterPresenter = playlistPanelResponseMethod.getInstruction(playlistPresenterIndex + 1)
+            } ?: error("Could not locate the seven-argument fullscreen engagement-panel presenter call.")
+
+        val presenterRange = playlistPanelResponseMethod
+            .getInstruction<RegisterRangeInstruction>(playlistPresenterIndex)
+        check(presenterRange.registerCount == 7) {
+            "Expected seven contiguous presenter arguments; found ${presenterRange.registerCount}."
+        }
+        val uiReadyRegister = presenterRange.startRegister + 5
+        check(uiReadyRegister == 7) {
+            "Unexpected playlist UI-ready presenter argument register: v$uiReadyRegister (expected v7)."
+        }
+        val panelIdRegister = 6
+        check(presenterRange.startRegister <= panelIdRegister &&
+                panelIdRegister < presenterRange.startRegister + presenterRange.registerCount) {
+            "Resolved panel ID v$panelIdRegister is not part of the presenter argument range."
+        }
+
+        check(playlistPresenterIndex + 2 < playlistPanelResponseMethod.instructionCount) {
+            "Presenter result or continuation instruction is missing."
+        }
+        val presenterResultInstruction = playlistPanelResponseMethod
+            .getInstruction(playlistPresenterIndex + 1)
+        check(presenterResultInstruction.opcode == Opcode.MOVE_RESULT_OBJECT) {
+            "Presenter invoke is not immediately followed by move-result-object."
+        }
+        val presenterResultRegister = playlistPanelResponseMethod
+            .getInstruction<OneRegisterInstruction>(playlistPresenterIndex + 1).registerA
+        val instructionAfterPresenterResult =
+            playlistPanelResponseMethod.getInstruction(playlistPresenterIndex + 2)
+        val rangeStart = presenterRange.startRegister
+        val rangeEnd = rangeStart + presenterRange.registerCount - 1
+
         playlistPanelResponseMethod.addInstructionsWithLabels(
             playlistPresenterIndex,
             """
-                if-eqz v7, :playlist_panel_presenter_call
+                if-eqz v$uiReadyRegister, :playlist_panel_original_presenter
                 const-string v14, "engagement-panel-playlist"
-                invoke-virtual { v14, v6 }, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                invoke-virtual { v14, v$panelIdRegister }, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
                 move-result v14
-                if-eqz v14, :playlist_panel_presenter_call
-                goto :skip_playlist_panel_presenter
-                :playlist_panel_presenter_call
+                if-eqz v14, :playlist_panel_original_presenter
+                const/4 v$uiReadyRegister, 0x0
+                invoke-static/range { v$rangeStart .. v$rangeEnd }, $presenterReference
+                move-result-object v$presenterResultRegister
+                const/4 v$uiReadyRegister, 0x1
+                goto :playlist_panel_presenter_after
+                :playlist_panel_original_presenter
                 nop
             """,
-            ExternalLabel("skip_playlist_panel_presenter", instructionAfterPresenter),
+            ExternalLabel("playlist_panel_presenter_after", instructionAfterPresenterResult),
         )
 
-        // Lajrl.mk() is an interface method. Invoke it directly on the returned concrete
-        // wrapper, then pass its View to the small, layout-specific playlist filter. This
-        // avoids reflective access to an obfuscated, potentially non-public implementation.
-        engagementPanelControllerMethod.findInstructionIndicesReversedOrThrow(Opcode.RETURN_OBJECT)
-            .forEach { index ->
-                val register = engagementPanelControllerMethod
-                    .getInstruction<com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction>(index).registerA
-                check(register < 16) {
-                    "Lajrz.U(...) playlist wrapper register must fit invoke-interface's 35c encoding: v$register"
-                }
-                val scratchRegister = if (register == 0) 1 else 0
-                val returnInstruction = engagementPanelControllerMethod.getInstruction(index)
-                val skipLabel = "skip_compact_playlist_filter_$index"
-                engagementPanelControllerMethod.addInstructionsWithLabels(
-                    index,
-                    """
-                        if-eqz v$register, :$skipLabel
-                        invoke-interface { v$register }, Lajrl;->mk()Landroid/view/View;
-                        move-result-object v$scratchRegister
-                        invoke-static { v$scratchRegister }, $MINIMAL_EXTENSION_CLASS_DESCRIPTOR->hidePlaylistPanelIfNeeded(Landroid/view/View;)V
-                    """,
-                    ExternalLabel(skipLabel, returnInstruction),
-                )
-            }
     }
 }
