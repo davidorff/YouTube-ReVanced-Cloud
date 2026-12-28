@@ -81,7 +81,7 @@ for owner in sorted(owners_wanted):
     if owner == "Lajrz;":
         # Include all methods in this controller class.
         selected = methods
-    elif owner == "Lqwy;":
+    elif owner in {"Lqwy;", "Lanzb;"}:
         selected = methods
     else:
         selected = [m for m in methods if any(t in "\n".join(m[3]) for t in targets)]
