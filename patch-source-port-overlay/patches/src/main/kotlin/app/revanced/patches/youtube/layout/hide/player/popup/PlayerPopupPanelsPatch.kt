@@ -20,8 +20,8 @@ import app.revanced.util.findInstructionIndicesReversedOrThrow
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 
 private const val EXTENSION_CLASS_DESCRIPTOR =
     "Lapp/revanced/extension/youtube/patches/DisablePlayerPopupPanelsPatch;"
@@ -112,10 +112,9 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
         check(uiReadyRegister == 7) {
             "Unexpected playlist UI-ready presenter argument register: v$uiReadyRegister (expected v7)."
         }
-        val panelIdRegister = 6
-        check(presenterRange.startRegister <= panelIdRegister &&
-                panelIdRegister < presenterRange.startRegister + presenterRange.registerCount) {
-            "Resolved panel ID v$panelIdRegister is not part of the presenter argument range."
+        val panelIdRegister = presenterRange.startRegister + 4
+        check(panelIdRegister == 6) {
+            "Unexpected playlist panel ID presenter argument register: v$panelIdRegister (expected v6)."
         }
 
         check(playlistPresenterIndex + 2 < playlistPanelResponseMethod.instructionCount) {
