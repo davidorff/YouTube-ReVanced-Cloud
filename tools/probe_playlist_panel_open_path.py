@@ -80,9 +80,9 @@ def main():
             joined="\n".join(body)
             joined = "\\n".join(body)
             if class_desc == "Libu;":
-                for sw in re.finditer(r"(?m)^\\s*\\.packed-switch\\s+(0x[0-9a-fA-F]+)\\s*\\n(.*?)^\\s*\\.end packed-switch", joined, re.S):
+                for sw in re.finditer(r"(?m)^\s*\.packed-switch\s+(0x[0-9a-fA-F]+)\s*\n(.*?)^\s*\.end packed-switch", joined, re.S):
                     first = int(sw.group(1), 16)
-                    labels = re.findall(r"(?m)^\\s*(:[A-Za-z0-9_]+)\\s*$", sw.group(2))
+                    labels = re.findall(r"(?m)^\s*(:[A-Za-z0-9_]+)\s*$", sw.group(2))
                     target_value = 0x24f
                     if first <= target_value < first + len(labels):
                         label = labels[target_value - first]
@@ -108,8 +108,8 @@ def main():
                             "case_body": case_body[:500],
                             "case_body_truncated": len(case_body) > 500
                         })
-                for sw in re.finditer(r"(?m)^\\s*\\.sparse-switch\\s*\\n(.*?)^\\s*\\.end sparse-switch", joined, re.S):
-                    for key, label in re.findall(r"(?m)^\\s*(0x[0-9a-fA-F]+)\\s*->\\s*(:[A-Za-z0-9_]+)", sw.group(1)):
+                for sw in re.finditer(r"(?m)^\s*\.sparse-switch\s*\n(.*?)^\s*\.end sparse-switch", joined, re.S):
+                    for key, label in re.findall(r"(?m)^\s*(0x[0-9a-fA-F]+)\s*->\s*(:[A-Za-z0-9_]+)", sw.group(1)):
                         if int(key, 16) == 0x24f:
                             dispatch_rows.append({
                                 "signature": class_desc + "->" + name + desc,
