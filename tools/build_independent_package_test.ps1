@@ -7738,7 +7738,7 @@ $playlistCreateMethodPattern = '(?ms)^\s*\.method public final f\(Lbcxo;Lajrj;Z\
 $playlistCreateMethodMatch = [regex]::Match($engagementControllerText,$playlistCreateMethodPattern)
 if (-not $playlistCreateMethodMatch.Success -or
     -not $playlistCreateMethodMatch.Groups[1].Value.Contains('const/4 v0, 0x1') -or
-    -not $playlistCreateMethodMatch.Groups[1].Value.Contains('invoke-direct { p0, p1, p2, v0, p3 }, Lajrz;->U(Lbcxo;Lajrj;ZZ)Lajrl;')) {
+    -not $playlistCreateMethodMatch.Groups[1].Value.Contains('invoke-direct {p0, p1, p2, v0, p3}, Lajrz;->U(Lbcxo;Lajrj;ZZ)Lajrl;')) {
     throw 'Stock new/manual panel creation route f(..., UI-ready) -> U(..., true, p3) was not preserved.'
 }
 Add-Report 'FINAL_DEX_PLAYLIST_MANUAL_OPEN_PATH_PRESERVED=VERIFIED'
