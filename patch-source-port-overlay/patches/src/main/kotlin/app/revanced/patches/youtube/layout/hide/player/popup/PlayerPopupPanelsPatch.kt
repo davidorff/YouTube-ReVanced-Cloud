@@ -63,13 +63,14 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
                 # Manual opens and ordinary panel updates keep the stock path.
                 if-eqz p3, :playlist_autopen_continue
                 if-eqz p4, :playlist_autopen_continue
+                move-object/from16 v1, p1
 
                 # Read Lblpa from the Show Engagement Panel response and resolve
                 # its panel ID. The guard is limited to engagement-panel-playlist.
                 sget-object v14, Lblpa;->b:Lbapa;
                 invoke-static { v14 }, Lbapc;->-$$Nest$smcheckIsLite(Lbaol;)Lbapa;
                 move-result-object v14
-                invoke-virtual { p1, v14 }, Lbaox;->d(Lbapa;)V
+                invoke-virtual { v1, v14 }, Lbaox;->d(Lbapa;)V
                 iget-object v15, p1, Lbaox;->l:Lbaop;
                 iget-object v44, v14, Lbapa;->b:Ljava/lang/Object;
                 iget-object v14, v14, Lbapa;->d:Lbaoz;
