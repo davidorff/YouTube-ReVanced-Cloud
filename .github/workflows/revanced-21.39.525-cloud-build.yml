@@ -1,5 +1,5 @@
 name: YouTube ReVanced 21.39.525 - Cloud Windows 2025 build
-# v10002: skip only the playlist UI-ready fullscreen presenter call; preserve command flow.
+# v10003: keep engagement presenters active; clear only playlist UI-ready auto-open flag.
 
 on:
   push:
@@ -56,6 +56,7 @@ on:
       - work/revanced-v10000-fullscreen-playlist-host-suppress-20261228
       - work/revanced-v10001-playlist-ui-ready-panel-guard-20261228
       - work/revanced-v10002-playlist-panel-presenter-skip-20261228
+      - work/revanced-v10003-playlist-autopen-flag-20261228
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -392,7 +393,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//layout//hide//player//popup//PlayerPopupPanelsPatch.kt"
-              GitBlobSha1 = "c24d8f6035f10a7518d9ca02a20dcfba1cd7d714"
+              GitBlobSha1 = "b8e3008b1a97ea7f5e5b57b8d7115f5266d0160b"
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//vertical-video-swipe-strings.xml"
