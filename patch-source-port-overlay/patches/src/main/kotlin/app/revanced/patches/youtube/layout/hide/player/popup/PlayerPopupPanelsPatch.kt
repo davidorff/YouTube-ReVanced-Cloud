@@ -105,9 +105,6 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
                     .getInstruction<ReferenceInstruction>(index).reference.toString() == presenterReference
             }
             ?: error("Could not locate the common fullscreen engagement-panel presenter call.")
-        check(playlistPresenterIndex + 1 < playlistPanelResponseMethod.instructionCount) {
-            "The fullscreen panel presenter call has no following instruction for a safe bypass target."
-        }
         val instructionAfterPresenter = playlistPanelResponseMethod.getInstruction(playlistPresenterIndex + 1)
         playlistPanelResponseMethod.addInstructionsWithLabels(
             playlistPresenterIndex,
