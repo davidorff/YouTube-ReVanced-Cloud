@@ -7702,7 +7702,13 @@ $playlistSmaliLines = @(
         Where-Object { $_ -and $_ -notmatch '^(?:\.line\b|#)' }
 )
 $playlistPresenterReference = 'Lanzb;->bU(Lbcxo;Lajrz;Lajwf;Lajrj;Ljava/lang/String;ZLjava/util/Map;)Lj$/util/Optional;'
-$playlistPresenterLinePattern = '^invoke-static/range\s+\{[^}]+\},\s*' + [regex]::Escape($playlistPresenterReference) + '\s*
+$playlistPresenterIndexes = @()
+for ($i = 0; $i -lt $playlistSmaliLines.Count; $i++) {
+    if ($playlistSmaliLines[$i].StartsWith('invoke-static/range') -and
+        $playlistSmaliLines[$i].Contains($playlistPresenterReference)) {
+        $playlistPresenterIndexes += $i
+    }
+}
 $playlistCallBranchIndex = -1
 $playlistOriginalPresenterLabel = ''
 for ($i = 0; $i -lt ($playlistSmaliLines.Count - 1); $i++) {
@@ -7715,7 +7721,8 @@ for ($i = 0; $i -lt ($playlistSmaliLines.Count - 1); $i++) {
 }
 $playlistEqualsInvokeIndex = -1
 for ($i = [Math]::Max(0,$playlistCallBranchIndex + 2); $i -lt $playlistSmaliLines.Count; $i++) {
-    if ($playlistSmaliLines[$i] -match '^invoke-virtual\s+\{\s*v14,\s*v6\s*\},\s+Ljava/lang/String;->equals\(Ljava/lang/Object;\)Z$') {
+    if ($playlistSmaliLines[$i].StartsWith('invoke-virtual') -and
+        $playlistSmaliLines[$i].Contains('Ljava/lang/String;->equals(Ljava/lang/Object;)Z')) {
         $playlistEqualsInvokeIndex = $i
         break
     }
@@ -7738,16 +7745,24 @@ for ($i = [Math]::Max(0,$playlistFallbackBranchIndex + 1); $i -lt $playlistSmali
         break
     }
 }
+$playlistFirstResultLine = ''
+if ($playlistPresenterIndexes.Count -ge 1 -and
+    ($playlistPresenterIndexes[0] + 1) -lt $playlistSmaliLines.Count) {
+    $playlistFirstResultLine = $playlistSmaliLines[$playlistPresenterIndexes[0] + 1]
+}
+$playlistFirstResultValid = $playlistFirstResultLine -match '^move-result-object\s+v\d+$'
 $playlistResultIndex = if ($playlistPresenterIndexes.Count -ge 1) { $playlistPresenterIndexes[0] + 1 } else { -1 }
-$playlistFirstResultRegister = -1
-if ($playlistResultIndex -ge 0 -and $playlistResultIndex -lt $playlistSmaliLines.Count -and
-    $playlistSmaliLines[$playlistResultIndex] -match '^move-result-object\s+v(?<register>\d+)
+$playlistRestoreFlagIndex = if ($playlistFirstResultValid) { $playlistResultIndex + 1 } else { -1 }
+$playlistRestoreValid = $playlistRestoreFlagIndex -ge 0 -and
+    $playlistRestoreFlagIndex -lt $playlistSmaliLines.Count -and
+    $playlistSmaliLines[$playlistRestoreFlagIndex] -match '^const/4\s+v7,\s*0x1$'
 $playlistGotoIndex = if ($playlistRestoreValid) { $playlistRestoreFlagIndex + 1 } else { -1 }
 $playlistAfterPresenterLabel = ''
 if ($playlistGotoIndex -ge 0 -and $playlistGotoIndex -lt $playlistSmaliLines.Count -and
     $playlistSmaliLines[$playlistGotoIndex] -match '^goto(?:/16|/32)?\s+(?<label>:\S+)$') {
     $playlistAfterPresenterLabel = $Matches['label']
 }
+$playlistOriginalCallIndex = if ($playlistPresenterIndexes.Count -eq 2) { $playlistPresenterIndexes[1] } else { -1 }
 $playlistOriginalLabelIndex = -1
 for ($i = [Math]::Max(0,$playlistGotoIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
     if ($playlistSmaliLines[$i] -eq $playlistOriginalPresenterLabel) {
@@ -7755,13 +7770,20 @@ for ($i = [Math]::Max(0,$playlistGotoIndex + 1); $i -lt $playlistSmaliLines.Coun
         break
     }
 }
-$playlistOriginalCallIndex = if ($playlistPresenterIndexes.Count -eq 2) { $playlistPresenterIndexes[1] } else { -1 }
-$playlistOriginalResultIndex = if ($playlistOriginalCallIndex -ge 0) { $playlistOriginalCallIndex + 1 } else { -1 }
-$playlistOriginalResultRegister = -1
-if ($playlistOriginalResultIndex -ge 0 -and $playlistOriginalResultIndex -lt $playlistSmaliLines.Count -and
-    $playlistSmaliLines[$playlistOriginalResultIndex] -match '^move-result-object\s+v(?<register>\d+)
+$playlistOriginalResultLine = ''
+if ($playlistOriginalCallIndex -ge 0 -and
+    ($playlistOriginalCallIndex + 1) -lt $playlistSmaliLines.Count) {
+    $playlistOriginalResultLine = $playlistSmaliLines[$playlistOriginalCallIndex + 1]
+}
+$playlistOriginalResultValid = $playlistOriginalResultLine -match '^move-result-object\s+v\d+$' -and
+    $playlistOriginalResultLine -eq $playlistFirstResultLine
+$playlistOriginalFlowValid = $playlistOriginalLabelIndex -gt $playlistGotoIndex -and
+    $playlistOriginalCallIndex -gt $playlistOriginalLabelIndex -and
+    $playlistOriginalResultValid -and
+    $playlistPresenterIndexes.Count -eq 2 -and
+    $playlistSmaliLines[$playlistOriginalCallIndex] -eq $playlistSmaliLines[$playlistPresenterIndexes[0]]
 $playlistAfterPresenterLabelIndex = -1
-for ($i = [Math]::Max(0,$playlistOriginalResultIndex + 1); $i -lt $playlistSmaliLines.Count; $i++) {
+for ($i = [Math]::Max(0,$playlistOriginalCallIndex + 2); $i -lt $playlistSmaliLines.Count; $i++) {
     if ($playlistSmaliLines[$i] -eq $playlistAfterPresenterLabel) {
         $playlistAfterPresenterLabelIndex = $i
         break
@@ -7785,10 +7807,10 @@ if ($playlistPresenterIndexes.Count -ne 2 -or
     $playlistFallbackLabel -ne $playlistOriginalPresenterLabel -or
     $playlistDisableFlagIndex -ne ($playlistFallbackBranchIndex + 1) -or
     $playlistPresenterIndexes[0] -ne ($playlistDisableFlagIndex + 1) -or
-    $playlistResultIndex -le $playlistPresenterIndexes[0] -or
+    -not $playlistFirstResultValid -or
     -not $playlistRestoreValid -or
     -not $playlistOriginalFlowValid -or
-    $playlistAfterPresenterLabelIndex -le $playlistOriginalResultIndex -or
+    $playlistAfterPresenterLabelIndex -le ($playlistOriginalCallIndex + 1) -or
     $playlistV14PostMergeUse.Count -gt 0 -or
     $playlistViewFilterInvokeCount -ne 0) {
     throw 'Playlist auto-open DEX guard is not limited to the playlist UI-ready flag, or it still suppresses shared engagement-panel views.'
