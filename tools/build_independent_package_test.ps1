@@ -7700,8 +7700,6 @@ Add-Report 'FINAL_DEX_PLAYLIST_PRESENTER_CALL_RETAINED=VERIFIED'
 # marked UI-ready (p4), and carrying the exact playlist panel ID only.
 $engagementMethodBody = $engagementMethodMatch.Groups[1].Value
 $playlistControllerGuardTokens = @(
-    'if-eqz p3, :playlist_autopen_continue',
-    'if-eqz p4, :playlist_autopen_continue',
     'move-object/from16 v1, p1',
     'sget-object v14, Lblpa;->b:Lbapa;',
     'invoke-virtual {v1, v14}, Lbaox;->d(Lbapa;)V',
@@ -7722,16 +7720,47 @@ foreach ($guardToken in $playlistControllerGuardTokens) {
         throw "Playlist UI-ready-only controller guard is missing token: $guardToken"
     }
 }
-$guardP3Index = $engagementMethodBody.IndexOf('if-eqz p3, :playlist_autopen_continue')
-$guardP4Index = $engagementMethodBody.IndexOf('if-eqz p4, :playlist_autopen_continue')
+
+# Apktool/baksmali assigns normalized labels when DEX is decoded again.
+# Check that both request flags branch to the same continuation target.
+$guardP3Line = ''
+$guardP4Line = ''
+foreach ($controllerLine in $engagementMethodBody.Split([char]10)) {
+    $normalizedControllerLine = $controllerLine.Trim().Replace(',', ' ')
+    $controllerParts = @($normalizedControllerLine.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
+    if ($controllerParts.Count -ge 3 -and $controllerParts[0] -eq 'if-eqz') {
+        if ($controllerParts[1] -eq 'p3' -and -not $guardP3Line) {
+            $guardP3Line = $controllerLine
+        } elseif ($controllerParts[1] -eq 'p4' -and -not $guardP4Line) {
+            $guardP4Line = $controllerLine
+        }
+    }
+}
+$guardP3Parts = @($guardP3Line.Trim().Replace(',', ' ').Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
+$guardP4Parts = @($guardP4Line.Trim().Replace(',', ' ').Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
+$guardP3Target = ''
+$guardP4Target = ''
+if ($guardP3Parts.Count -ge 3) { $guardP3Target = $guardP3Parts[2] }
+if ($guardP4Parts.Count -ge 3) { $guardP4Target = $guardP4Parts[2] }
+$guardP3Index = -1
+$guardP4Index = -1
+if ($guardP3Line) { $guardP3Index = $engagementMethodBody.IndexOf($guardP3Line) }
+if ($guardP4Line) { $guardP4Index = $engagementMethodBody.IndexOf($guardP4Line) }
 $guardPayloadIndex = $engagementMethodBody.IndexOf('sget-object v14, Lblpa;->b:Lbapa;')
 $guardIdIndex = $engagementMethodBody.IndexOf('const-string v14, "engagement-panel-playlist"')
 $guardReturnIndex = $engagementMethodBody.IndexOf('return-object v14', $guardIdIndex)
-if ($guardP3Index -lt 0 -or
+$guardContinueIndex = -1
+if ($guardP3Target -and $guardReturnIndex -ge 0) {
+    $guardContinueIndex = $engagementMethodBody.IndexOf($guardP3Target, $guardReturnIndex)
+}
+if (-not $guardP3Line -or
+    -not $guardP4Line -or
+    $guardP3Target -ne $guardP4Target -or
     $guardP4Index -le $guardP3Index -or
     $guardPayloadIndex -le $guardP4Index -or
     $guardIdIndex -le $guardPayloadIndex -or
     $guardReturnIndex -le $guardIdIndex -or
+    $guardContinueIndex -le $guardReturnIndex -or
     $engagementMethodBody.Contains('iget-object v15, p1, Lbaox;->l:Lbaop;') -or
     $engagementMethodBody.Contains('iget-object v44, v14, Lbapa;->b:Ljava/lang/Object;') -or
     $engagementMethodBody.Contains('move-object/from16 v15, v44')) {
