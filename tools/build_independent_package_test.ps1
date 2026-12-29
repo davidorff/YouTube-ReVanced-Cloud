@@ -8331,10 +8331,6 @@ Add-Report "LOG=$log"
 [IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 
-)
-$guardP4Match = [regex]::Match(
-    $engagementMethodBody,
-    '(?m)^\s*if-eqz\s+p4\s*,\s*(?<target>:[A-Za-z0-9_]+)\s*Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_REQUIRES_NEW_PANEL_AND_UI_READY=VERIFIED'
 Add-Report 'FINAL_DEX_PLAYLIST_PROTO_EXTENSION_FALLBACK=VERIFIED'
 
 Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_BLOCKED_AT_CONTROLLER_ENTRY=VERIFIED'
