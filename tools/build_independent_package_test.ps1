@@ -7724,32 +7724,38 @@ foreach ($guardToken in $playlistControllerGuardTokens) {
 # Apktool/baksmali rewrites symbolic branch labels during DEX round-trip.
 # Verify both parameter guards target the same continuation label instead of
 # requiring the source-only :playlist_autopen_continue spelling.
-$guardP3Match = [regex]::Match(
-    $engagementMethodBody,
-    '(?m)^[ \t]*if-eqz[ \t]+p3[ \t]*,[ \t]*(?<target>:[A-Za-z0-9_]+)'
-)
-$guardP4Match = [regex]::Match(
-    $engagementMethodBody,
-    '(?m)^[ \t]*if-eqz[ \t]+p4[ \t]*,[ \t]*(?<target>:[A-Za-z0-9_]+)'
-)
-$guardP3Target = if ($guardP3Match.Success) { $guardP3Match.Groups['target'].Value } else { '' }
-$guardP4Target = if ($guardP4Match.Success) { $guardP4Match.Groups['target'].Value } else { '' }
-$guardContinueLabelMatch = if ($guardP3Target) {
-    [regex]::Match(
-        $engagementMethodBody,
-        '(?m)^[ \t]*' + [regex]::Escape($guardP3Target) + '(?![^\r\n])'
-    )
-} else {
-    [regex]::Match('', '(?!)')
+$guardP3Line = ''
+$guardP4Line = ''
+foreach ($controllerLine in $engagementMethodBody.Split([char]10)) {
+    $normalizedControllerLine = $controllerLine.Trim().Replace(',', ' ')
+    $controllerParts = @($normalizedControllerLine.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
+    if ($controllerParts.Count -ge 3 -and $controllerParts[0] -eq 'if-eqz') {
+        if ($controllerParts[1] -eq 'p3' -and -not $guardP3Line) {
+            $guardP3Line = $controllerLine
+        } elseif ($controllerParts[1] -eq 'p4' -and -not $guardP4Line) {
+            $guardP4Line = $controllerLine
+        }
+    }
 }
-$guardP3Index = if ($guardP3Match.Success) { $guardP3Match.Index } else { -1 }
-$guardP4Index = if ($guardP4Match.Success) { $guardP4Match.Index } else { -1 }
+$guardP3Parts = @($guardP3Line.Trim().Replace(',', ' ').Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
+$guardP4Parts = @($guardP4Line.Trim().Replace(',', ' ').Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
+$guardP3Target = ''
+$guardP4Target = ''
+if ($guardP3Parts.Count -ge 3) { $guardP3Target = $guardP3Parts[2] }
+if ($guardP4Parts.Count -ge 3) { $guardP4Target = $guardP4Parts[2] }
+$guardP3Index = -1
+$guardP4Index = -1
+if ($guardP3Line) { $guardP3Index = $engagementMethodBody.IndexOf($guardP3Line) }
+if ($guardP4Line) { $guardP4Index = $engagementMethodBody.IndexOf($guardP4Line) }
 $guardPayloadIndex = $engagementMethodBody.IndexOf('sget-object v14, Lblpa;->b:Lbapa;')
 $guardIdIndex = $engagementMethodBody.IndexOf('const-string v14, "engagement-panel-playlist"')
 $guardReturnIndex = $engagementMethodBody.IndexOf('return-object v14', $guardIdIndex)
-$guardContinueIndex = if ($guardContinueLabelMatch.Success) { $guardContinueLabelMatch.Index } else { -1 }
-if (-not $guardP3Match.Success -or
-    -not $guardP4Match.Success -or
+$guardContinueIndex = -1
+if ($guardP3Target -and $guardReturnIndex -ge 0) {
+    $guardContinueIndex = $engagementMethodBody.IndexOf($guardP3Target, $guardReturnIndex)
+}
+if (-not $guardP3Line -or
+    -not $guardP4Line -or
     $guardP3Target -ne $guardP4Target -or
     $guardP4Index -le $guardP3Index -or
     $guardPayloadIndex -le $guardP4Index -or
