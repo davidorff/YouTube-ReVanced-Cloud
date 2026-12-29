@@ -7707,8 +7707,9 @@ $playlistControllerGuardTokens = @(
     'iget-object v2, v14, Lbapa;->b:Ljava/lang/Object;',
     'iget-object v14, v14, Lbapa;->d:Lbaoz;',
     'Lbaop;->k(Lbaoz;)Ljava/lang/Object;',
+    'move-object v3, v14',
     'move-object v15, v2',
-    'Lbapa;->d(Ljava/lang/Object;)Ljava/lang/Object;',
+    'invoke-virtual {v3, v15}, Lbapa;->d(Ljava/lang/Object;)Ljava/lang/Object;',
     'check-cast v15, Lblpa',
     'Lanzb;->bS(Lblpa;)Ljava/lang/String;',
     'const-string v14, "engagement-panel-playlist"',
@@ -7720,6 +7721,643 @@ foreach ($guardToken in $playlistControllerGuardTokens) {
         throw "Playlist UI-ready-only controller guard is missing token: $guardToken"
     }
 }
+
+$engagementRegistersMatch = [regex]::Match(
+    $engagementMethodMatch.Value,
+    '(?m)^\s*\.registers\s+(?<count>\d+)\s*
+# Apktool/baksmali assigns normalized labels when DEX is decoded again.
+# Anchor the checks to the payload handoff, not the first p3/p4 branches in the
+# method. The controller's existing popup-preference guard uses p4 earlier.
+$guardMoveIndex = $engagementMethodBody.IndexOf('move-object/from16 v1, p1')
+$guardP3Line = ''
+$guardP4Line = ''
+$guardP3Target = ''
+$guardP4Target = ''
+$guardP3Index = -1
+$guardP4Index = -1
+if ($guardMoveIndex -ge 0) {
+    $guardPrefixBody = $engagementMethodBody.Substring(0, $guardMoveIndex)
+    $guardPrefixOffset = 0
+    foreach ($controllerLine in $guardPrefixBody.Split([char]10)) {
+        $normalizedControllerLine = $controllerLine.Trim().Replace(',', ' ')
+        $controllerParts = @($normalizedControllerLine.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
+        if ($controllerParts.Count -ge 3 -and $controllerParts[0] -eq 'if-eqz') {
+            if ($controllerParts[1] -eq 'p3') {
+                # Keep the last p3 branch before the payload handoff. This is
+                # the playlist-specific guard, not an unrelated earlier branch.
+                $guardP3Line = $controllerLine
+                $guardP3Target = $controllerParts[2]
+                $guardP3Index = $guardPrefixOffset
+            } elseif ($controllerParts[1] -eq 'p4') {
+                # The last p4 branch before the payload handoff belongs to the
+                # adjacent playlist-specific pair; the earlier popup-setting
+                # p4 branch targets a different label and is intentionally ignored.
+                $guardP4Line = $controllerLine
+                $guardP4Target = $controllerParts[2]
+                $guardP4Index = $guardPrefixOffset
+            }
+        }
+        $guardPrefixOffset += $controllerLine.Length + 1
+    }
+}
+$guardPayloadIndex = $engagementMethodBody.IndexOf('sget-object v14, Lblpa;->b:Lbapa;')
+$guardIdIndex = $engagementMethodBody.IndexOf('const-string v14, "engagement-panel-playlist"')
+$guardReturnIndex = $engagementMethodBody.IndexOf('return-object v14', $guardIdIndex)
+$guardContinueIndex = -1
+if ($guardP3Target -and $guardReturnIndex -ge 0) {
+    $guardContinueIndex = $engagementMethodBody.IndexOf($guardP3Target, $guardReturnIndex)
+}
+if (-not $guardP3Line -or
+    -not $guardP4Line -or
+    $guardP3Target -ne $guardP4Target -or
+    $guardP3Index -lt 0 -or
+    $guardP4Index -le $guardP3Index -or
+    $guardMoveIndex -le $guardP4Index -or
+    $guardPayloadIndex -le $guardMoveIndex -or
+    $guardIdIndex -le $guardPayloadIndex -or
+    $guardReturnIndex -le $guardIdIndex -or
+    $guardContinueIndex -le $guardReturnIndex -or
+    $engagementMethodBody.Contains('iget-object v15, p1, Lbaox;->l:Lbaop;') -or
+    $engagementMethodBody.Contains('iget-object v44, v14, Lbapa;->b:Ljava/lang/Object;') -or
+    $engagementMethodBody.Contains('move-object/from16 v15, v44')) {
+    throw 'Playlist autopen controller guard is not in the required new-panel/UI-ready/panel-ID order, or uses invalid scratch-register forms.'
+}
+Add-Report ("PLAYLIST_AUTOPEN_P3_BRANCH=" + $guardP3Line.Trim())
+Add-Report ("PLAYLIST_AUTOPEN_P4_BRANCH=" + $guardP4Line.Trim())
+Add-Report ("PLAYLIST_AUTOPEN_SHARED_CONTINUE_TARGET=" + $guardP3Target)
+Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_REQUIRES_NEW_PANEL_AND_UI_READY=VERIFIED'
+Add-Report 'FINAL_DEX_PLAYLIST_PROTO_EXTENSION_FALLBACK=VERIFIED'
+
+Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_BLOCKED_AT_CONTROLLER_ENTRY=VERIFIED'
+
+# Preserve the stock f() route. Manual/new requests with UI-ready false pass
+# p3 unchanged to U and therefore do not satisfy the targeted p3 && p4 guard.
+$playlistCreateMethodPattern = '(?ms)^\s*\.method public final f\(Lbcxo;Lajrj;Z\)Lajrl;\s*\r?\n(.*?)^\s*\.end method\s*$'
+$playlistCreateMethodMatch = [regex]::Match($engagementControllerText,$playlistCreateMethodPattern)
+if (-not $playlistCreateMethodMatch.Success -or
+    -not $playlistCreateMethodMatch.Groups[1].Value.Contains('const/4 v0, 0x1') -or
+    -not $playlistCreateMethodMatch.Groups[1].Value.Contains('invoke-direct {p0, p1, p2, v0, p3}, Lajrz;->U(Lbcxo;Lajrj;ZZ)Lajrl;')) {
+    throw 'Stock new/manual panel creation route f(..., UI-ready) -> U(..., true, p3) was not preserved.'
+}
+Add-Report 'FINAL_DEX_PLAYLIST_MANUAL_OPEN_PATH_PRESERVED=VERIFIED'
+
+$playlistViewFilterInvokeCount = [regex]::Matches(
+    $updateSmaliText,
+    'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/MinimalMiniplayerPatch;->hidePlaylistPanelIfNeeded\(Landroid/view/View;\)V'
+).Count
+if ($playlistViewFilterInvokeCount -ne 0) {
+    throw 'Final DEX still contains a generic EngagementPanel View suppression call.'
+}
+Add-Report 'FINAL_DEX_NO_GENERIC_ENGAGEMENT_PANEL_VIEW_FILTER=VERIFIED'
+
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
+
+# Reject invalid DEX move-result consumers before signing or distributing the update.
+$pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
+if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
+    throw 'Final DEX move-result verifier is missing.'
+}
+$python = Get-Command python.exe -ErrorAction Stop
+$pairingAudit = Invoke-Captured 'VERIFY FINAL DEX MOVE-RESULT PAIRING AND OFG AUTOPLAY REGISTER LIVENESS' $python.Source @(
+    $pairingVerifier,
+    $dexDecodeRoot,
+    '--require-player-overlay-hook',
+    '--require-ofg-autoplay-free-registers',
+    '--require-related-overlay-safe-receiver'
+)
+if ($pairingAudit.ExitCode -ne 0) {
+    throw 'Final DEX move-result and player-background hook validation failed.'
+}
+Add-Report 'FINAL_DEX_MOVE_RESULT_PAIRING=VERIFIED'
+Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_DEFERRED_HIDE=VERIFIED'
+Add-Report 'FINAL_DEX_OFG_HIDE_PLAYER_BACKGROUND_HOOK_ORDER=VERIFIED'
+Add-Report 'FINAL_DEX_OFG_AUTOPLAY_FREE_REGISTER_LIVENESS=VERIFIED'
+foreach ($marker in @(
+    'VerticalVideoSwipeController;->registerNavigationCallbacks(Ljava/lang/Object;)V',
+    'VerticalVideoSwipeController;->dispatchTouchEventOrContinue(Landroid/app/Activity;Landroid/view/MotionEvent;)Landroid/view/MotionEvent;',
+    'cancelTouchGestures(Landroid/view/MotionEvent;)V',
+    'dispatchDownstreamTouchEvent(Landroid/view/MotionEvent;)Z',
+    'GmsCoreSupport;->checkGmsCore(Landroid/app/Activity;)V',
+    'blockInitPlaybackRequest(Ljava/lang/String;)Ljava/lang/String;',
+    'blockGetWatchRequest(Landroid/net/Uri;)Landroid/net/Uri;',
+    'blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;',
+    'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V',
+    'DisableAutoCaptionsPatch;->disableAutoCaptions()Z',
+    'DisableAutoCaptionsPatch;->setCaptionsButtonStatus(Z)V',
+    'VideoAdsPatch;->shouldShowAds()Z',
+
+
+    'AdsFilter;->hideGetPremiumView()Z',
+    'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
+    'AdsFilter;->hideAdAttributionView(Landroid/view/View;)V',
+    'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z',
+    'SpoofAppVersionPatch;->getYouTubeVersionOverride(Ljava/lang/String;)Ljava/lang/String;'
+)) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a required official Spoof/GmsCore/vertical-swipe hook: $marker"
+    }
+    Add-Report "FINAL_DEX_HOOK_VERIFIED=$marker"
+}
+# The Shorts feed OS-name rewrite is not yet ported to the 21.39.525
+# ClientContext request pipeline. Keep main video-ad gating and AdsFilter hooks mandatory.
+Add-Report 'FINAL_DEX_SHORTS_REQUEST_OS_NAME_HOOK=NOT_INCLUDED_PENDING_21_39_525_CLIENT_CONTEXT_ADAPTER'
+$verticalControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'VerticalVideoSwipeController.smali' })
+if ($verticalControllerFiles.Count -ne 1) {
+    throw "Expected exactly one VerticalVideoSwipeController DEX class; found $($verticalControllerFiles.Count)."
+}
+$verticalControllerText = [IO.File]::ReadAllText($verticalControllerFiles[0].FullName)
+foreach ($marker in @('setTranslationY','scheduleNavigationSettle','invokeStockNavigationCallbacks','findScrollablePanelAtPoint','isVerticalScrollableContainer','isPointInsideView','iL','iM')) {
+    if (-not $verticalControllerText.Contains($marker)) {
+        throw "Final vertical swipe controller is missing required animation/navigation marker: $marker"
+    }
+}
+$fetchStreamsInvokeCount = [regex]::Matches(
+    $updateSmaliText,
+    '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->fetchStreams\(Ljava/lang/String;Ljava/util/Map;\)V\s*$'
+).Count
+if ($fetchStreamsInvokeCount -ne 1) {
+    throw "Expected exactly one official URI-builder Spoof fetchStreams hook; found $fetchStreamsInvokeCount."
+}
+$nativePlayerSmaliFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'Lakpz.smali' })
+if ($nativePlayerSmaliFiles.Count -gt 0 -and
+    [IO.File]::ReadAllText($nativePlayerSmaliFiles[0].FullName).Contains('SpoofVideoStreamsPatch;->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V')) {
+    throw 'A custom native Player Spoof prefetch callsite is present in the final update.'
+}
+if (-not $updateSmaliText.Contains('->blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;')) {
+    throw 'Final DEX is missing the final Chromium get_watch URL rewrite call.'
+}
+Add-Report 'FINAL_DEX_GET_WATCH_FINAL_URL_HOOK=VERIFIED'
+Add-Report 'FINAL_DEX_OFFICIAL_SPOOF_URI_BUILDER_HOOK=VERIFIED'
+Add-Report 'FINAL_DEX_NATIVE_PLAYER_PREFETCH_HOOK=ABSENT'
+
+# Verify the actual runtime handoff: helper entry, parsed streamingData field
+# assignment, and privacy-safe media datasource diagnostics must be in the APK.
+$sharedSpoofDescriptor = 'Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;'
+$sharedSpoofFiles = @($updateSmaliFiles | Where-Object {
+    $fileText = [IO.File]::ReadAllText($_.FullName)
+    $fileText -match ('(?m)^\s*\.class\b[^\r\n]*\s' + [regex]::Escape($sharedSpoofDescriptor) + '\s*$')
+})
+if ($sharedSpoofFiles.Count -ne 1) {
+    throw "Expected exactly one shared SpoofVideoStreamsPatch DEX class; found $($sharedSpoofFiles.Count)."
+}
+$sharedSpoofText = [IO.File]::ReadAllText($sharedSpoofFiles[0].FullName)
+foreach ($methodName in @('logStreamingDataHook','logStreamingDataApplied')) {
+    $methodPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\(\)V\s*$'
+    $methodMatch = [regex]::Match($sharedSpoofText,$methodPattern)
+    if (-not $methodMatch.Success -or $methodMatch.Groups['flags'].Value -notmatch '\bstatic\b') {
+        throw "Final DEX is missing static runtime marker method: $methodName"
+    }
+    Add-Report "FINAL_DEX_SPOOF_RUNTIME_MARKER_METHOD=$methodName STATIC=True"
+}
+$helperPattern = '(?ms)^\s*\.method[^\r\n]*\bpatch_setStreamingData\([^\r\n]*\r?\n.*?^\s*\.end method\s*$'
+$helperMatches = [regex]::Matches($updateSmaliText,$helperPattern)
+if ($helperMatches.Count -ne 1) {
+    throw "Expected exactly one final patch_setStreamingData helper; found $($helperMatches.Count)."
+}
+$helperText = $helperMatches[0].Value
+$hookCallPattern = 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($sharedSpoofDescriptor) + '->logStreamingDataHook\(\)V'
+$getStreamCallPattern = 'invoke-static\s+\{[^}]+\},\s+' + [regex]::Escape($sharedSpoofDescriptor) + '->getStreamingData\(Ljava/lang/String;\)\[B'
+$fieldStorePattern = '(?m)^\s*iput-object\s+v\d+,\s*p0,\s+'
+$appliedCallPattern = 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($sharedSpoofDescriptor) + '->logStreamingDataApplied\(\)V'
+$hookMatch = [regex]::Match($helperText,$hookCallPattern)
+$getStreamMatch = [regex]::Match($helperText,$getStreamCallPattern)
+$fieldStoreMatch = [regex]::Match($helperText,$fieldStorePattern)
+$appliedMatch = [regex]::Match($helperText,$appliedCallPattern)
+$hookPosition = if ($hookMatch.Success) { $hookMatch.Index } else { -1 }
+$appliedPosition = if ($appliedMatch.Success) { $appliedMatch.Index } else { -1 }
+if (-not $hookMatch.Success -or -not $getStreamMatch.Success -or -not $fieldStoreMatch.Success -or -not $appliedMatch.Success -or
+    -not ($hookPosition -lt $getStreamMatch.Index -and $getStreamMatch.Index -lt $fieldStoreMatch.Index -and $fieldStoreMatch.Index -lt $appliedPosition)) {
+    throw 'Final DEX does not preserve helper entry -> getStreamingData -> protobuf field assignment -> applied marker order.'
+}
+Add-Report 'FINAL_DEX_SPOOF_STREAMING_DATA_HELPER_ENTRY=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_STREAMING_DATA_FIELD_ASSIGNMENT=VERIFIED'
+foreach ($marker in @(
+    'PlaybackDiag event=spoof_format_summary',
+    'PlaybackDiag event=media_datasource_request',
+    'PlaybackDiag event=videoplayback_post_body_removed',
+    'PlaybackDiag event=playback_start_flag_forced_off',
+    'PlaybackDiag event=initplayback_blocked_for_get_watch_fallback',
+    'PlaybackDiag event=get_watch_blocked_at_final_url',
+    'Spoof stream get_watch route: intercepted for Player fallback',
+    'PlaybackDiag event=stream_cache_registration_wait result=',
+    'PlaybackDiag event=stream_cache_miss unauthenticated_retry=skipped'
+)) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a required playback runtime diagnostic marker: $marker"
+    }
+    Add-Report "FINAL_DEX_PLAYBACK_DIAGNOSTIC_MARKER=$marker"
+}
+Add-Report 'FINAL_DEX_PLAYBACK_START_FLAG_OVERRIDE=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_INITPLAYBACK_FALLBACK_TRIGGER=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_GET_WATCH_PLAYER_FALLBACK=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_CACHE_REGISTRATION_WAIT=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_CACHE_MISS_UNAUTHENTICATED_RETRY=DISABLED'
+
+$debuggingResourceFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.xml' -File -Recurse)
+$debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+$autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
+$autoCaptionsButtonStatusCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->setCaptionsButtonStatus\(Z\)V\s*$').Count
+if ($autoCaptionsDisableCallCount -lt 1 -or $autoCaptionsButtonStatusCallCount -lt 2) {
+    throw "Final DEX is missing auto-caption runtime hooks: disable_calls=$autoCaptionsDisableCallCount button_status_calls=$autoCaptionsButtonStatusCallCount"
+}
+if (-not $debuggingResourceText.Contains('revanced_disable_auto_captions') -and -not $updateSmaliText.Contains('revanced_disable_auto_captions')) {
+    throw 'Final update is missing the Disable auto captions preference resource.'
+}
+Add-Report "FINAL_DEX_AUTO_CAPTIONS_DISABLE_CALLS=$autoCaptionsDisableCallCount"
+Add-Report "FINAL_DEX_AUTO_CAPTIONS_BUTTON_STATUS_CALLS=$autoCaptionsButtonStatusCallCount"
+Add-Report 'FINAL_AUTO_CAPTIONS_PREFERENCE_RESOURCE=VERIFIED'
+
+foreach ($appVersionKey in @('revanced_spoof_app_version','revanced_spoof_app_version_target')) {
+    if (-not $debuggingResourceText.Contains($appVersionKey) -and -not $updateSmaliText.Contains($appVersionKey)) {
+        throw "Final update is missing the Spoof app version preference: $appVersionKey"
+    }
+    Add-Report "FINAL_SPOOF_APP_VERSION_PREFERENCE_VERIFIED=$appVersionKey"
+}
+if ($updateSmaliText -notmatch 'SpoofAppVersionPatch;->getYouTubeVersionOverride\(Ljava/lang/String;\)Ljava/lang/String;') {
+    throw 'Final update DEX is missing the Spoof app version runtime override call.'
+}
+Add-Report 'FINAL_DEX_SPOOF_APP_VERSION_OVERRIDE=VERIFIED'
+$requiredAdPreferenceKeys = @(
+    'revanced_hide_general_ads',
+    'revanced_hide_video_ads',
+    'revanced_hide_fullscreen_ads',
+    'revanced_hide_player_popup_ads',
+    'revanced_hide_end_screen_store_banner',
+    'revanced_hide_merchandise_banners',
+    'revanced_hide_paid_promotion_label',
+    'revanced_hide_self_sponsor_ads',
+    'revanced_hide_shopping_links',
+    'revanced_hide_view_products_banner',
+    'revanced_hide_youtube_premium_promotions'
+)
+foreach ($key in $requiredAdPreferenceKeys) {
+    if (-not $debuggingResourceText.Contains($key) -and -not $updateSmaliText.Contains($key)) {
+        throw "Final update is missing a required ad-blocking preference resource: $key"
+    }
+    Add-Report "FINAL_AD_PREFERENCE_RESOURCE_VERIFIED=$key"
+}
+foreach ($marker in @(
+    'VideoAdsPatch;->shouldShowAds()Z',
+
+
+    'AdsFilter;->hideGetPremiumView()Z',
+    'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
+    'AdsFilter;->hideAdAttributionView(Landroid/view/View;)V',
+    'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z'
+)) {
+    $count = ([regex]::Matches($updateSmaliText, [regex]::Escape($marker))).Count
+    if ($count -lt 1) {
+        throw "Final update DEX is missing required ad-blocking hook: $marker"
+    }
+    Add-Report "FINAL_AD_DEX_HOOK_VERIFIED=$marker COUNT=$count"
+}
+$fullscreenDialogCloseInvokeCount = [regex]::Matches(
+    $updateSmaliText,
+    '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/litho/AdsFilter;->closeFullscreenAd\(Ljava/lang/Object;\[B\)V\s*$'
+).Count
+if ($fullscreenDialogCloseInvokeCount -ne 0) {
+    throw "Unsafe fullscreen-dialog auto-close callsite remains in final DEX: $fullscreenDialogCloseInvokeCount"
+}
+Add-Report 'FINAL_AD_FULLSCREEN_DIALOG_AUTOCLOSE=OMITTED_VERIFYERROR_AVOIDANCE'
+$adsFilterClassCount = ([regex]::Matches($updateSmaliText, '(?m)^\s*\.class\s+[^\r\n]*\sLapp/revanced/extension/youtube/patches/litho/AdsFilter;\s*$')).Count
+if ($adsFilterClassCount -ne 1) {
+    throw "Expected exactly one final AdsFilter DEX class; found $adsFilterClassCount."
+}
+Add-Report 'FINAL_ADS_FILTER_CLASS=VERIFIED'
+$debugHelperNames = @(
+    'patch_getBooleanFeatureFlag',
+    'patch_getDoubleFeatureFlag',
+    'patch_getLongFeatureFlag',
+    'patch_getStringFeatureFlag'
+)
+foreach ($methodName in $debugHelperNames) {
+    $invokePattern = '(?m)^\s*invoke-virtual/range\s+\{[^}]+\},\s+Lxig;->' + [regex]::Escape($methodName) + '\('
+    $invokeCount = [regex]::Matches($updateSmaliText,$invokePattern).Count
+    $declarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\('
+    $declaration = [regex]::Match($updateSmaliText,$declarationPattern)
+    if ($invokeCount -lt 1 -or -not $declaration.Success -or $declaration.Groups['flags'].Value -match '\bstatic\b') {
+        throw "Enable debugging instance helper failed final DEX verification: $methodName invoke_count=$invokeCount"
+    }
+    Add-Report "FINAL_DEX_DEBUG_HELPER_VERIFIED=$methodName invoke_virtual_range_count=$invokeCount non_static=True"
+}
+foreach ($resourceMarker in @(
+    'revanced_debug',
+    'revanced_debug_protocolbuffer',
+    'revanced_debug_stacktrace',
+    'revanced_debug_toast_on_error',
+    'revanced_debug_export_logs_to_clipboard',
+    'revanced_debug_logs_clear_buffer',
+    'revanced_debug_feature_flags_manager'
+)) {
+    if (-not $debuggingResourceText.Contains($resourceMarker) -and -not $updateSmaliText.Contains($resourceMarker)) {
+        throw "Final update is missing Enable debugging settings resource: $resourceMarker"
+    }
+    Add-Report "FINAL_DEBUGGING_RESOURCE_VERIFIED=$resourceMarker"
+}
+Add-Report 'FINAL_DEX_ENABLE_DEBUGGING_INSTANCE_HOOKS=VERIFIED'
+Add-Report 'FINAL_DEBUGGING_LOG_EXPORT_CONTROLS=VERIFIED'
+Add-Report 'FINAL_DEX_VERTICAL_SWIPE_ANIMATION_AND_NAVIGATION=VERIFIED'
+Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
+
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
+
+Assert-CompactPlaylistHelpers -ExtensionSmali $minimalExtensionText
+Add-Report 'FINAL_DEX_LEGACY_PLAYLIST_HELPER_SOURCE_PRESENT=VERIFIED'
+
+# Reject invalid DEX move-result consumers before signing or distributing the update.
+$pairingVerifier = Join-Path $PSScriptRoot 'verify_dex_move_result_pairing.py'
+if (-not (Test-Path -LiteralPath $pairingVerifier -PathType Leaf)) {
+    throw 'Final DEX move-result verifier is missing.'
+}
+$python = Get-Command python.exe -ErrorAction Stop
+$pairingAudit = Invoke-Captured 'VERIFY FINAL DEX MOVE-RESULT PAIRING AND OFG AUTOPLAY REGISTER LIVENESS' $python.Source @(
+    $pairingVerifier,
+    $dexDecodeRoot,
+    '--require-player-overlay-hook',
+    '--require-ofg-autoplay-free-registers',
+    '--require-related-overlay-safe-receiver'
+)
+if ($pairingAudit.ExitCode -ne 0) {
+    throw 'Final DEX move-result and player-background hook validation failed.'
+}
+Add-Report 'FINAL_DEX_MOVE_RESULT_PAIRING=VERIFIED'
+Add-Report 'FINAL_DEX_RELATED_VIDEO_OVERLAY_DEFERRED_HIDE=VERIFIED'
+Add-Report 'FINAL_DEX_OFG_HIDE_PLAYER_BACKGROUND_HOOK_ORDER=VERIFIED'
+Add-Report 'FINAL_DEX_OFG_AUTOPLAY_FREE_REGISTER_LIVENESS=VERIFIED'
+foreach ($marker in @(
+    'VerticalVideoSwipeController;->registerNavigationCallbacks(Ljava/lang/Object;)V',
+    'VerticalVideoSwipeController;->dispatchTouchEventOrContinue(Landroid/app/Activity;Landroid/view/MotionEvent;)Landroid/view/MotionEvent;',
+    'cancelTouchGestures(Landroid/view/MotionEvent;)V',
+    'dispatchDownstreamTouchEvent(Landroid/view/MotionEvent;)Z',
+    'GmsCoreSupport;->checkGmsCore(Landroid/app/Activity;)V',
+    'blockInitPlaybackRequest(Ljava/lang/String;)Ljava/lang/String;',
+    'blockGetWatchRequest(Landroid/net/Uri;)Landroid/net/Uri;',
+    'blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;',
+    'fetchStreams(Ljava/lang/String;Ljava/util/Map;)V',
+    'DisableAutoCaptionsPatch;->disableAutoCaptions()Z',
+    'DisableAutoCaptionsPatch;->setCaptionsButtonStatus(Z)V',
+    'VideoAdsPatch;->shouldShowAds()Z',
+
+
+    'AdsFilter;->hideGetPremiumView()Z',
+    'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
+    'AdsFilter;->hideAdAttributionView(Landroid/view/View;)V',
+    'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z',
+    'SpoofAppVersionPatch;->getYouTubeVersionOverride(Ljava/lang/String;)Ljava/lang/String;'
+)) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a required official Spoof/GmsCore/vertical-swipe hook: $marker"
+    }
+    Add-Report "FINAL_DEX_HOOK_VERIFIED=$marker"
+}
+# The Shorts feed OS-name rewrite is not yet ported to the 21.39.525
+# ClientContext request pipeline. Keep main video-ad gating and AdsFilter hooks mandatory.
+Add-Report 'FINAL_DEX_SHORTS_REQUEST_OS_NAME_HOOK=NOT_INCLUDED_PENDING_21_39_525_CLIENT_CONTEXT_ADAPTER'
+$verticalControllerFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'VerticalVideoSwipeController.smali' })
+if ($verticalControllerFiles.Count -ne 1) {
+    throw "Expected exactly one VerticalVideoSwipeController DEX class; found $($verticalControllerFiles.Count)."
+}
+$verticalControllerText = [IO.File]::ReadAllText($verticalControllerFiles[0].FullName)
+foreach ($marker in @('setTranslationY','scheduleNavigationSettle','invokeStockNavigationCallbacks','findScrollablePanelAtPoint','isVerticalScrollableContainer','isPointInsideView','iL','iM')) {
+    if (-not $verticalControllerText.Contains($marker)) {
+        throw "Final vertical swipe controller is missing required animation/navigation marker: $marker"
+    }
+}
+$fetchStreamsInvokeCount = [regex]::Matches(
+    $updateSmaliText,
+    '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;->fetchStreams\(Ljava/lang/String;Ljava/util/Map;\)V\s*$'
+).Count
+if ($fetchStreamsInvokeCount -ne 1) {
+    throw "Expected exactly one official URI-builder Spoof fetchStreams hook; found $fetchStreamsInvokeCount."
+}
+$nativePlayerSmaliFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'Lakpz.smali' })
+if ($nativePlayerSmaliFiles.Count -gt 0 -and
+    [IO.File]::ReadAllText($nativePlayerSmaliFiles[0].FullName).Contains('SpoofVideoStreamsPatch;->fetchStreams(Ljava/lang/String;Ljava/util/Map;)V')) {
+    throw 'A custom native Player Spoof prefetch callsite is present in the final update.'
+}
+if (-not $updateSmaliText.Contains('->blockGetWatchRequestAtFinalUrl(Ljava/lang/String;)Ljava/lang/String;')) {
+    throw 'Final DEX is missing the final Chromium get_watch URL rewrite call.'
+}
+Add-Report 'FINAL_DEX_GET_WATCH_FINAL_URL_HOOK=VERIFIED'
+Add-Report 'FINAL_DEX_OFFICIAL_SPOOF_URI_BUILDER_HOOK=VERIFIED'
+Add-Report 'FINAL_DEX_NATIVE_PLAYER_PREFETCH_HOOK=ABSENT'
+
+# Verify the actual runtime handoff: helper entry, parsed streamingData field
+# assignment, and privacy-safe media datasource diagnostics must be in the APK.
+$sharedSpoofDescriptor = 'Lapp/revanced/extension/shared/spoof/SpoofVideoStreamsPatch;'
+$sharedSpoofFiles = @($updateSmaliFiles | Where-Object {
+    $fileText = [IO.File]::ReadAllText($_.FullName)
+    $fileText -match ('(?m)^\s*\.class\b[^\r\n]*\s' + [regex]::Escape($sharedSpoofDescriptor) + '\s*$')
+})
+if ($sharedSpoofFiles.Count -ne 1) {
+    throw "Expected exactly one shared SpoofVideoStreamsPatch DEX class; found $($sharedSpoofFiles.Count)."
+}
+$sharedSpoofText = [IO.File]::ReadAllText($sharedSpoofFiles[0].FullName)
+foreach ($methodName in @('logStreamingDataHook','logStreamingDataApplied')) {
+    $methodPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\(\)V\s*$'
+    $methodMatch = [regex]::Match($sharedSpoofText,$methodPattern)
+    if (-not $methodMatch.Success -or $methodMatch.Groups['flags'].Value -notmatch '\bstatic\b') {
+        throw "Final DEX is missing static runtime marker method: $methodName"
+    }
+    Add-Report "FINAL_DEX_SPOOF_RUNTIME_MARKER_METHOD=$methodName STATIC=True"
+}
+$helperPattern = '(?ms)^\s*\.method[^\r\n]*\bpatch_setStreamingData\([^\r\n]*\r?\n.*?^\s*\.end method\s*$'
+$helperMatches = [regex]::Matches($updateSmaliText,$helperPattern)
+if ($helperMatches.Count -ne 1) {
+    throw "Expected exactly one final patch_setStreamingData helper; found $($helperMatches.Count)."
+}
+$helperText = $helperMatches[0].Value
+$hookCallPattern = 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($sharedSpoofDescriptor) + '->logStreamingDataHook\(\)V'
+$getStreamCallPattern = 'invoke-static\s+\{[^}]+\},\s+' + [regex]::Escape($sharedSpoofDescriptor) + '->getStreamingData\(Ljava/lang/String;\)\[B'
+$fieldStorePattern = '(?m)^\s*iput-object\s+v\d+,\s*p0,\s+'
+$appliedCallPattern = 'invoke-static\s+\{\s*\}\s*,\s*' + [regex]::Escape($sharedSpoofDescriptor) + '->logStreamingDataApplied\(\)V'
+$hookMatch = [regex]::Match($helperText,$hookCallPattern)
+$getStreamMatch = [regex]::Match($helperText,$getStreamCallPattern)
+$fieldStoreMatch = [regex]::Match($helperText,$fieldStorePattern)
+$appliedMatch = [regex]::Match($helperText,$appliedCallPattern)
+$hookPosition = if ($hookMatch.Success) { $hookMatch.Index } else { -1 }
+$appliedPosition = if ($appliedMatch.Success) { $appliedMatch.Index } else { -1 }
+if (-not $hookMatch.Success -or -not $getStreamMatch.Success -or -not $fieldStoreMatch.Success -or -not $appliedMatch.Success -or
+    -not ($hookPosition -lt $getStreamMatch.Index -and $getStreamMatch.Index -lt $fieldStoreMatch.Index -and $fieldStoreMatch.Index -lt $appliedPosition)) {
+    throw 'Final DEX does not preserve helper entry -> getStreamingData -> protobuf field assignment -> applied marker order.'
+}
+Add-Report 'FINAL_DEX_SPOOF_STREAMING_DATA_HELPER_ENTRY=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_STREAMING_DATA_FIELD_ASSIGNMENT=VERIFIED'
+foreach ($marker in @(
+    'PlaybackDiag event=spoof_format_summary',
+    'PlaybackDiag event=media_datasource_request',
+    'PlaybackDiag event=videoplayback_post_body_removed',
+    'PlaybackDiag event=playback_start_flag_forced_off',
+    'PlaybackDiag event=initplayback_blocked_for_get_watch_fallback',
+    'PlaybackDiag event=get_watch_blocked_at_final_url',
+    'Spoof stream get_watch route: intercepted for Player fallback',
+    'PlaybackDiag event=stream_cache_registration_wait result=',
+    'PlaybackDiag event=stream_cache_miss unauthenticated_retry=skipped'
+)) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a required playback runtime diagnostic marker: $marker"
+    }
+    Add-Report "FINAL_DEX_PLAYBACK_DIAGNOSTIC_MARKER=$marker"
+}
+Add-Report 'FINAL_DEX_PLAYBACK_START_FLAG_OVERRIDE=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_INITPLAYBACK_FALLBACK_TRIGGER=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_GET_WATCH_PLAYER_FALLBACK=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_CACHE_REGISTRATION_WAIT=VERIFIED'
+Add-Report 'FINAL_DEX_SPOOF_CACHE_MISS_UNAUTHENTICATED_RETRY=DISABLED'
+
+$debuggingResourceFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.xml' -File -Recurse)
+$debuggingResourceText = ($debuggingResourceFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+$autoCaptionsDisableCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->disableAutoCaptions\(\)Z\s*$').Count
+$autoCaptionsButtonStatusCallCount = [regex]::Matches($updateSmaliText, '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/DisableAutoCaptionsPatch;->setCaptionsButtonStatus\(Z\)V\s*$').Count
+if ($autoCaptionsDisableCallCount -lt 1 -or $autoCaptionsButtonStatusCallCount -lt 2) {
+    throw "Final DEX is missing auto-caption runtime hooks: disable_calls=$autoCaptionsDisableCallCount button_status_calls=$autoCaptionsButtonStatusCallCount"
+}
+if (-not $debuggingResourceText.Contains('revanced_disable_auto_captions') -and -not $updateSmaliText.Contains('revanced_disable_auto_captions')) {
+    throw 'Final update is missing the Disable auto captions preference resource.'
+}
+Add-Report "FINAL_DEX_AUTO_CAPTIONS_DISABLE_CALLS=$autoCaptionsDisableCallCount"
+Add-Report "FINAL_DEX_AUTO_CAPTIONS_BUTTON_STATUS_CALLS=$autoCaptionsButtonStatusCallCount"
+Add-Report 'FINAL_AUTO_CAPTIONS_PREFERENCE_RESOURCE=VERIFIED'
+
+foreach ($appVersionKey in @('revanced_spoof_app_version','revanced_spoof_app_version_target')) {
+    if (-not $debuggingResourceText.Contains($appVersionKey) -and -not $updateSmaliText.Contains($appVersionKey)) {
+        throw "Final update is missing the Spoof app version preference: $appVersionKey"
+    }
+    Add-Report "FINAL_SPOOF_APP_VERSION_PREFERENCE_VERIFIED=$appVersionKey"
+}
+if ($updateSmaliText -notmatch 'SpoofAppVersionPatch;->getYouTubeVersionOverride\(Ljava/lang/String;\)Ljava/lang/String;') {
+    throw 'Final update DEX is missing the Spoof app version runtime override call.'
+}
+Add-Report 'FINAL_DEX_SPOOF_APP_VERSION_OVERRIDE=VERIFIED'
+$requiredAdPreferenceKeys = @(
+    'revanced_hide_general_ads',
+    'revanced_hide_video_ads',
+    'revanced_hide_fullscreen_ads',
+    'revanced_hide_player_popup_ads',
+    'revanced_hide_end_screen_store_banner',
+    'revanced_hide_merchandise_banners',
+    'revanced_hide_paid_promotion_label',
+    'revanced_hide_self_sponsor_ads',
+    'revanced_hide_shopping_links',
+    'revanced_hide_view_products_banner',
+    'revanced_hide_youtube_premium_promotions'
+)
+foreach ($key in $requiredAdPreferenceKeys) {
+    if (-not $debuggingResourceText.Contains($key) -and -not $updateSmaliText.Contains($key)) {
+        throw "Final update is missing a required ad-blocking preference resource: $key"
+    }
+    Add-Report "FINAL_AD_PREFERENCE_RESOURCE_VERIFIED=$key"
+}
+foreach ($marker in @(
+    'VideoAdsPatch;->shouldShowAds()Z',
+
+
+    'AdsFilter;->hideGetPremiumView()Z',
+    'AdsFilter;->hideEndScreenStoreBanner(Ljava/util/List;Ljava/lang/Object;)V',
+    'AdsFilter;->hideAdAttributionView(Landroid/view/View;)V',
+    'AdsFilter;->hidePlayerPopupAds(Ljava/lang/String;)Z'
+)) {
+    $count = ([regex]::Matches($updateSmaliText, [regex]::Escape($marker))).Count
+    if ($count -lt 1) {
+        throw "Final update DEX is missing required ad-blocking hook: $marker"
+    }
+    Add-Report "FINAL_AD_DEX_HOOK_VERIFIED=$marker COUNT=$count"
+}
+$fullscreenDialogCloseInvokeCount = [regex]::Matches(
+    $updateSmaliText,
+    '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/litho/AdsFilter;->closeFullscreenAd\(Ljava/lang/Object;\[B\)V\s*$'
+).Count
+if ($fullscreenDialogCloseInvokeCount -ne 0) {
+    throw "Unsafe fullscreen-dialog auto-close callsite remains in final DEX: $fullscreenDialogCloseInvokeCount"
+}
+Add-Report 'FINAL_AD_FULLSCREEN_DIALOG_AUTOCLOSE=OMITTED_VERIFYERROR_AVOIDANCE'
+$adsFilterClassCount = ([regex]::Matches($updateSmaliText, '(?m)^\s*\.class\s+[^\r\n]*\sLapp/revanced/extension/youtube/patches/litho/AdsFilter;\s*$')).Count
+if ($adsFilterClassCount -ne 1) {
+    throw "Expected exactly one final AdsFilter DEX class; found $adsFilterClassCount."
+}
+Add-Report 'FINAL_ADS_FILTER_CLASS=VERIFIED'
+$debugHelperNames = @(
+    'patch_getBooleanFeatureFlag',
+    'patch_getDoubleFeatureFlag',
+    'patch_getLongFeatureFlag',
+    'patch_getStringFeatureFlag'
+)
+foreach ($methodName in $debugHelperNames) {
+    $invokePattern = '(?m)^\s*invoke-virtual/range\s+\{[^}]+\},\s+Lxig;->' + [regex]::Escape($methodName) + '\('
+    $invokeCount = [regex]::Matches($updateSmaliText,$invokePattern).Count
+    $declarationPattern = '(?m)^\s*\.method\s+(?<flags>[^\r\n]*)\b' + [regex]::Escape($methodName) + '\('
+    $declaration = [regex]::Match($updateSmaliText,$declarationPattern)
+    if ($invokeCount -lt 1 -or -not $declaration.Success -or $declaration.Groups['flags'].Value -match '\bstatic\b') {
+        throw "Enable debugging instance helper failed final DEX verification: $methodName invoke_count=$invokeCount"
+    }
+    Add-Report "FINAL_DEX_DEBUG_HELPER_VERIFIED=$methodName invoke_virtual_range_count=$invokeCount non_static=True"
+}
+foreach ($resourceMarker in @(
+    'revanced_debug',
+    'revanced_debug_protocolbuffer',
+    'revanced_debug_stacktrace',
+    'revanced_debug_toast_on_error',
+    'revanced_debug_export_logs_to_clipboard',
+    'revanced_debug_logs_clear_buffer',
+    'revanced_debug_feature_flags_manager'
+)) {
+    if (-not $debuggingResourceText.Contains($resourceMarker) -and -not $updateSmaliText.Contains($resourceMarker)) {
+        throw "Final update is missing Enable debugging settings resource: $resourceMarker"
+    }
+    Add-Report "FINAL_DEBUGGING_RESOURCE_VERIFIED=$resourceMarker"
+}
+Add-Report 'FINAL_DEX_ENABLE_DEBUGGING_INSTANCE_HOOKS=VERIFIED'
+Add-Report 'FINAL_DEBUGGING_LOG_EXPORT_CONTROLS=VERIFIED'
+Add-Report 'FINAL_DEX_VERTICAL_SWIPE_ANIMATION_AND_NAVIGATION=VERIFIED'
+Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
+
+Add-Report "UPDATE_CANDIDATE_APK_SHA256=$((Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash.ToLowerInvariant())"
+$desktopUpdateApk = Join-Path $DesktopRoot ([IO.Path]::GetFileName($updateApk))
+if (Test-Path -LiteralPath $desktopUpdateApk) {
+    if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+        throw "Existing desktop update candidate differs from the verified source APK: $desktopUpdateApk"
+    }
+} else {
+    Copy-Item -LiteralPath $updateApk -Destination $desktopUpdateApk
+}
+if ((Get-FileHash -LiteralPath $desktopUpdateApk -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $updateApk -Algorithm SHA256).Hash) {
+    throw 'Desktop update candidate copy hash mismatch.'
+}
+Add-Report "DESKTOP_UPDATE_CANDIDATE_APK=$desktopUpdateApk"
+Add-Report "REPORT=$report"
+Add-Report "LOG=$log"
+[IO.File]::WriteAllLines($report,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+[IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
+Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
+
+)
+$engagementRegisterCount = 0
+if ($engagementRegistersMatch.Success) {
+    $engagementRegisterCount = [int]$engagementRegistersMatch.Groups['count'].Value
+}
+if (-not $engagementRegistersMatch.Success -or $engagementRegisterCount -le 8 -or
+    $engagementMethodBody.Contains('invoke-virtual {v14, v15}, Lbapa;->d(Ljava/lang/Object;)Ljava/lang/Object;')) {
+    throw 'Playlist proto-extension resolver has an invalid receiver register or no safe local scratch register v3.'
+}
+Add-Report 'FINAL_DEX_PLAYLIST_PROTO_EXTENSION_RECEIVER_TYPE=VERIFIED'
 
 # Apktool/baksmali assigns normalized labels when DEX is decoded again.
 # Anchor the checks to the payload handoff, not the first p3/p4 branches in the

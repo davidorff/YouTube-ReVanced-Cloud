@@ -69,6 +69,7 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
                 sget-object v14, Lblpa;->b:Lbapa;
                 invoke-static { v14 }, Lbapc;->-${'$'}${'$'}Nest${'$'}smcheckIsLite(Lbaol;)Lbapa;
                 move-result-object v14
+                move-object v3, v14
                 invoke-virtual { v1, v14 }, Lbaox;->d(Lbapa;)V
                 iget-object v15, v1, Lbaox;->l:Lbaop;
                 iget-object v2, v14, Lbapa;->b:Ljava/lang/Object;
@@ -79,7 +80,7 @@ val disablePlayerPopupPanelsPatch = bytecodePatch(
                 move-object v15, v2
                 goto :playlist_autopen_payload_resolved
                 :playlist_autopen_payload_present
-                invoke-virtual { v14, v15 }, Lbapa;->d(Ljava/lang/Object;)Ljava/lang/Object;
+                invoke-virtual { v3, v15 }, Lbapa;->d(Ljava/lang/Object;)Ljava/lang/Object;
                 move-result-object v15
                 :playlist_autopen_payload_resolved
                 check-cast v15, Lblpa;
