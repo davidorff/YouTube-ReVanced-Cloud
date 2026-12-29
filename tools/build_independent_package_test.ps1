@@ -7726,7 +7726,43 @@ foreach ($guardToken in $playlistControllerGuardTokens) {
 # requiring the source-only :playlist_autopen_continue spelling.
 $guardP3Match = [regex]::Match(
     $engagementMethodBody,
-    '(?m)^\s*if-eqz\s+p3\s*,\s*(?<target>:[A-Za-z0-9_]+)\s*Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_REQUIRES_NEW_PANEL_AND_UI_READY=VERIFIED'
+    '(?m)^[ \t]*if-eqz[ \t]+p3[ \t]*,[ \t]*(?<target>:[A-Za-z0-9_]+)'
+)
+$guardP4Match = [regex]::Match(
+    $engagementMethodBody,
+    '(?m)^[ \t]*if-eqz[ \t]+p4[ \t]*,[ \t]*(?<target>:[A-Za-z0-9_]+)'
+)
+$guardP3Target = if ($guardP3Match.Success) { $guardP3Match.Groups['target'].Value } else { '' }
+$guardP4Target = if ($guardP4Match.Success) { $guardP4Match.Groups['target'].Value } else { '' }
+$guardContinueLabelMatch = if ($guardP3Target) {
+    [regex]::Match(
+        $engagementMethodBody,
+        '(?m)^[ \t]*' + [regex]::Escape($guardP3Target) + '(?![^\r\n])'
+    )
+} else {
+    [regex]::Match('', '(?!)')
+}
+$guardP3Index = if ($guardP3Match.Success) { $guardP3Match.Index } else { -1 }
+$guardP4Index = if ($guardP4Match.Success) { $guardP4Match.Index } else { -1 }
+$guardPayloadIndex = $engagementMethodBody.IndexOf('sget-object v14, Lblpa;->b:Lbapa;')
+$guardIdIndex = $engagementMethodBody.IndexOf('const-string v14, "engagement-panel-playlist"')
+$guardReturnIndex = $engagementMethodBody.IndexOf('return-object v14', $guardIdIndex)
+$guardContinueIndex = if ($guardContinueLabelMatch.Success) { $guardContinueLabelMatch.Index } else { -1 }
+if (-not $guardP3Match.Success -or
+    -not $guardP4Match.Success -or
+    $guardP3Target -ne $guardP4Target -or
+    $guardP4Index -le $guardP3Index -or
+    $guardPayloadIndex -le $guardP4Index -or
+    $guardIdIndex -le $guardPayloadIndex -or
+    $guardReturnIndex -le $guardIdIndex -or
+    $guardContinueIndex -le $guardReturnIndex -or
+    $engagementMethodBody.Contains('iget-object v15, p1, Lbaox;->l:Lbaop;') -or
+    $engagementMethodBody.Contains('iget-object v44, v14, Lbapa;->b:Ljava/lang/Object;') -or
+    $engagementMethodBody.Contains('move-object/from16 v15, v44')) {
+    throw 'Playlist autopen controller guard is not in the required new-panel/UI-ready/panel-ID order, or uses invalid scratch-register forms.'
+}
+
+Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_REQUIRES_NEW_PANEL_AND_UI_READY=VERIFIED'
 Add-Report 'FINAL_DEX_PLAYLIST_PROTO_EXTENSION_FALLBACK=VERIFIED'
 
 Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_BLOCKED_AT_CONTROLLER_ENTRY=VERIFIED'
