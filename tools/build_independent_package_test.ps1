@@ -7724,7 +7724,7 @@ foreach ($guardToken in $playlistControllerGuardTokens) {
 
 $engagementRegistersMatch = [regex]::Match(
     $engagementMethodMatch.Value,
-    '(?m)^\s*\.registers\s+(?<count>\d+)\s*$'
+    '(?m)^\s*\.(?<kind>registers|locals)\s+(?<count>\d+)\s*$'
 )
 # Anchor the checks to the payload handoff, not the first p3/p4 branches in the
 # method. The controller's existing popup-preference guard uses p4 earlier.
@@ -8351,6 +8351,11 @@ Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 $engagementRegisterCount = 0
 if ($engagementRegistersMatch.Success) {
     $engagementRegisterCount = [int]$engagementRegistersMatch.Groups['count'].Value
+    if ($engagementRegistersMatch.Groups['kind'].Value -eq 'locals') {
+        # U(Lbcxo;Lajrj;ZZ)Lajrl; is an instance method with five incoming registers.
+        # Convert .locals to the equivalent total .registers count before checking v3.
+        $engagementRegisterCount += 5
+    }
 }
 $playlistGuardSegmentInvalid = $true
 if ($guardMoveIndex -ge 0 -and
@@ -9632,6 +9637,11 @@ Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 $engagementRegisterCount = 0
 if ($engagementRegistersMatch.Success) {
     $engagementRegisterCount = [int]$engagementRegistersMatch.Groups['count'].Value
+    if ($engagementRegistersMatch.Groups['kind'].Value -eq 'locals') {
+        # U(Lbcxo;Lajrj;ZZ)Lajrl; is an instance method with five incoming registers.
+        # Convert .locals to the equivalent total .registers count before checking v3.
+        $engagementRegisterCount += 5
+    }
 }
 $playlistGuardSegmentInvalid = $true
 if ($guardMoveIndex -ge 0 -and
