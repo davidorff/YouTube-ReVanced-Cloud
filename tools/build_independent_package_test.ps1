@@ -7722,30 +7722,40 @@ foreach ($guardToken in $playlistControllerGuardTokens) {
 }
 
 # Apktool/baksmali assigns normalized labels when DEX is decoded again.
-# Check that both request flags branch to the same continuation target.
+# Anchor the checks to the payload handoff, not the first p3/p4 branches in the
+# method. The controller's existing popup-preference guard uses p4 earlier.
+$guardMoveIndex = $engagementMethodBody.IndexOf('move-object/from16 v1, p1')
 $guardP3Line = ''
 $guardP4Line = ''
-foreach ($controllerLine in $engagementMethodBody.Split([char]10)) {
-    $normalizedControllerLine = $controllerLine.Trim().Replace(',', ' ')
-    $controllerParts = @($normalizedControllerLine.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
-    if ($controllerParts.Count -ge 3 -and $controllerParts[0] -eq 'if-eqz') {
-        if ($controllerParts[1] -eq 'p3' -and -not $guardP3Line) {
-            $guardP3Line = $controllerLine
-        } elseif ($controllerParts[1] -eq 'p4' -and -not $guardP4Line) {
-            $guardP4Line = $controllerLine
-        }
-    }
-}
-$guardP3Parts = @($guardP3Line.Trim().Replace(',', ' ').Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
-$guardP4Parts = @($guardP4Line.Trim().Replace(',', ' ').Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
 $guardP3Target = ''
 $guardP4Target = ''
-if ($guardP3Parts.Count -ge 3) { $guardP3Target = $guardP3Parts[2] }
-if ($guardP4Parts.Count -ge 3) { $guardP4Target = $guardP4Parts[2] }
 $guardP3Index = -1
 $guardP4Index = -1
-if ($guardP3Line) { $guardP3Index = $engagementMethodBody.IndexOf($guardP3Line) }
-if ($guardP4Line) { $guardP4Index = $engagementMethodBody.IndexOf($guardP4Line) }
+if ($guardMoveIndex -ge 0) {
+    $guardPrefixBody = $engagementMethodBody.Substring(0, $guardMoveIndex)
+    $guardPrefixOffset = 0
+    foreach ($controllerLine in $guardPrefixBody.Split([char]10)) {
+        $normalizedControllerLine = $controllerLine.Trim().Replace(',', ' ')
+        $controllerParts = @($normalizedControllerLine.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries))
+        if ($controllerParts.Count -ge 3 -and $controllerParts[0] -eq 'if-eqz') {
+            if ($controllerParts[1] -eq 'p3') {
+                # Keep the last p3 branch before the payload handoff. This is
+                # the playlist-specific guard, not an unrelated earlier branch.
+                $guardP3Line = $controllerLine
+                $guardP3Target = $controllerParts[2]
+                $guardP3Index = $guardPrefixOffset
+            } elseif ($controllerParts[1] -eq 'p4') {
+                # The last p4 branch before the payload handoff belongs to the
+                # adjacent playlist-specific pair; the earlier popup-setting
+                # p4 branch targets a different label and is intentionally ignored.
+                $guardP4Line = $controllerLine
+                $guardP4Target = $controllerParts[2]
+                $guardP4Index = $guardPrefixOffset
+            }
+        }
+        $guardPrefixOffset += $controllerLine.Length + 1
+    }
+}
 $guardPayloadIndex = $engagementMethodBody.IndexOf('sget-object v14, Lblpa;->b:Lbapa;')
 $guardIdIndex = $engagementMethodBody.IndexOf('const-string v14, "engagement-panel-playlist"')
 $guardReturnIndex = $engagementMethodBody.IndexOf('return-object v14', $guardIdIndex)
@@ -7756,8 +7766,10 @@ if ($guardP3Target -and $guardReturnIndex -ge 0) {
 if (-not $guardP3Line -or
     -not $guardP4Line -or
     $guardP3Target -ne $guardP4Target -or
+    $guardP3Index -lt 0 -or
     $guardP4Index -le $guardP3Index -or
-    $guardPayloadIndex -le $guardP4Index -or
+    $guardMoveIndex -le $guardP4Index -or
+    $guardPayloadIndex -le $guardMoveIndex -or
     $guardIdIndex -le $guardPayloadIndex -or
     $guardReturnIndex -le $guardIdIndex -or
     $guardContinueIndex -le $guardReturnIndex -or
@@ -7766,6 +7778,9 @@ if (-not $guardP3Line -or
     $engagementMethodBody.Contains('move-object/from16 v15, v44')) {
     throw 'Playlist autopen controller guard is not in the required new-panel/UI-ready/panel-ID order, or uses invalid scratch-register forms.'
 }
+Add-Report ("PLAYLIST_AUTOPEN_P3_BRANCH=" + $guardP3Line.Trim())
+Add-Report ("PLAYLIST_AUTOPEN_P4_BRANCH=" + $guardP4Line.Trim())
+Add-Report ("PLAYLIST_AUTOPEN_SHARED_CONTINUE_TARGET=" + $guardP3Target)
 Add-Report 'FINAL_DEX_PLAYLIST_AUTOPEN_REQUIRES_NEW_PANEL_AND_UI_READY=VERIFIED'
 Add-Report 'FINAL_DEX_PLAYLIST_PROTO_EXTENSION_FALLBACK=VERIFIED'
 
