@@ -1,5 +1,5 @@
 name: YouTube ReVanced 21.39.525 - Cloud Windows 2025 build
-# v10004 candidate: block only first-time UI-ready playlist panel creation inside the shared controller.
+# v10004 candidate: preserve the protobuf receiver type while blocking first-time UI-ready playlist panel creation.
 
 on:
   push:
