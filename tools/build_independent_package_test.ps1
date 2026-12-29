@@ -8352,9 +8352,34 @@ $engagementRegisterCount = 0
 if ($engagementRegistersMatch.Success) {
     $engagementRegisterCount = [int]$engagementRegistersMatch.Groups['count'].Value
 }
-if (-not $engagementRegistersMatch.Success -or $engagementRegisterCount -le 8 -or
-    $engagementMethodBody.Contains('invoke-virtual {v14, v15}, Lbapa;->d(Ljava/lang/Object;)Ljava/lang/Object;')) {
-    throw 'Playlist proto-extension resolver has an invalid receiver register or no safe local scratch register v3.'
+$playlistGuardSegmentInvalid = $true
+if ($guardMoveIndex -ge 0 -and
+    $guardContinueIndex -gt $guardMoveIndex -and
+    -not [string]::IsNullOrWhiteSpace($guardP3Target)) {
+    $playlistGuardSegmentEnd = $guardContinueIndex + $guardP3Target.Length
+    $playlistGuardSegmentLength = $playlistGuardSegmentEnd - $guardMoveIndex
+    if ($playlistGuardSegmentLength -gt 0 -and $playlistGuardSegmentEnd -le $engagementMethodBody.Length) {
+        $playlistGuardSegment = $engagementMethodBody.Substring($guardMoveIndex,$playlistGuardSegmentLength)
+        $receiverSaveIndex = $playlistGuardSegment.IndexOf('move-object v3, v14')
+        $safeResolverInvoke = [regex]::Match(
+            $playlistGuardSegment,
+            '(?m)^\s*invoke-virtual\s+\{\s*v3\s*,\s*v15\s*\},\s*Lbapa;->d\(Ljava/lang/Object;\)Ljava/lang/Object;\s*$'
+        )
+        $unsafeResolverInvoke = [regex]::IsMatch(
+            $playlistGuardSegment,
+            '(?m)^\s*invoke-virtual\s+\{\s*v14\s*,\s*v15\s*\},\s*Lbapa;->d\(Ljava/lang/Object;\)Ljava/lang/Object;\s*$'
+        )
+        $playlistGuardSegmentInvalid = ($receiverSaveIndex -lt 0 -or
+            -not $safeResolverInvoke.Success -or
+            $safeResolverInvoke.Index -le $receiverSaveIndex -or
+            $unsafeResolverInvoke)
+    }
+}
+if (-not $engagementRegistersMatch.Success -or
+    $engagementRegisterCount -le 8 -or
+    $playlistGuardSegmentInvalid) {
+    throw ("Playlist proto-extension resolver validation failed: registers_match={0} register_count={1} scoped_guard_invalid={2}." -f
+        $engagementRegistersMatch.Success,$engagementRegisterCount,$playlistGuardSegmentInvalid)
 }
 Add-Report 'FINAL_DEX_PLAYLIST_PROTO_EXTENSION_RECEIVER_TYPE=VERIFIED'
 
@@ -9608,9 +9633,34 @@ $engagementRegisterCount = 0
 if ($engagementRegistersMatch.Success) {
     $engagementRegisterCount = [int]$engagementRegistersMatch.Groups['count'].Value
 }
-if (-not $engagementRegistersMatch.Success -or $engagementRegisterCount -le 8 -or
-    $engagementMethodBody.Contains('invoke-virtual {v14, v15}, Lbapa;->d(Ljava/lang/Object;)Ljava/lang/Object;')) {
-    throw 'Playlist proto-extension resolver has an invalid receiver register or no safe local scratch register v3.'
+$playlistGuardSegmentInvalid = $true
+if ($guardMoveIndex -ge 0 -and
+    $guardContinueIndex -gt $guardMoveIndex -and
+    -not [string]::IsNullOrWhiteSpace($guardP3Target)) {
+    $playlistGuardSegmentEnd = $guardContinueIndex + $guardP3Target.Length
+    $playlistGuardSegmentLength = $playlistGuardSegmentEnd - $guardMoveIndex
+    if ($playlistGuardSegmentLength -gt 0 -and $playlistGuardSegmentEnd -le $engagementMethodBody.Length) {
+        $playlistGuardSegment = $engagementMethodBody.Substring($guardMoveIndex,$playlistGuardSegmentLength)
+        $receiverSaveIndex = $playlistGuardSegment.IndexOf('move-object v3, v14')
+        $safeResolverInvoke = [regex]::Match(
+            $playlistGuardSegment,
+            '(?m)^\s*invoke-virtual\s+\{\s*v3\s*,\s*v15\s*\},\s*Lbapa;->d\(Ljava/lang/Object;\)Ljava/lang/Object;\s*$'
+        )
+        $unsafeResolverInvoke = [regex]::IsMatch(
+            $playlistGuardSegment,
+            '(?m)^\s*invoke-virtual\s+\{\s*v14\s*,\s*v15\s*\},\s*Lbapa;->d\(Ljava/lang/Object;\)Ljava/lang/Object;\s*$'
+        )
+        $playlistGuardSegmentInvalid = ($receiverSaveIndex -lt 0 -or
+            -not $safeResolverInvoke.Success -or
+            $safeResolverInvoke.Index -le $receiverSaveIndex -or
+            $unsafeResolverInvoke)
+    }
+}
+if (-not $engagementRegistersMatch.Success -or
+    $engagementRegisterCount -le 8 -or
+    $playlistGuardSegmentInvalid) {
+    throw ("Playlist proto-extension resolver validation failed: registers_match={0} register_count={1} scoped_guard_invalid={2}." -f
+        $engagementRegistersMatch.Success,$engagementRegisterCount,$playlistGuardSegmentInvalid)
 }
 Add-Report 'FINAL_DEX_PLAYLIST_PROTO_EXTENSION_RECEIVER_TYPE=VERIFIED'
 
