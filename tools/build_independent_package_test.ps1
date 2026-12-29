@@ -8348,7 +8348,6 @@ Add-Report "LOG=$log"
 [IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 
-)
 $engagementRegisterCount = 0
 if ($engagementRegistersMatch.Success) {
     $engagementRegisterCount = [int]$engagementRegistersMatch.Groups['count'].Value
@@ -8982,7 +8981,6 @@ Add-Report "LOG=$log"
 [IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 
-)
 # Apktool/baksmali assigns normalized labels when DEX is decoded again.
 # Anchor the checks to the payload handoff, not the first p3/p4 branches in the
 # method. The controller's existing popup-preference guard uses p4 earlier.
@@ -9606,7 +9604,6 @@ Add-Report "LOG=$log"
 [IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 
-)
 $engagementRegisterCount = 0
 if ($engagementRegistersMatch.Success) {
     $engagementRegisterCount = [int]$engagementRegistersMatch.Groups['count'].Value
