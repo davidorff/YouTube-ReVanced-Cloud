@@ -150,6 +150,11 @@ def main():
         "quality_resolution_setter_calls": [],
         "quality_modern_object_setter_calls": [],
         "quality_option_array_field_accesses": [],
+        "quality_backend_setter_calls": [],
+        "quality_player_interface_calls": [],
+        "quality_source_constructor_calls": [],
+        "quality_source_factory_calls": [],
+        "quality_array_creation_candidates": [],
     }
     for method in methods:
         # Materialize the method body and instruction list once. The stock APK
@@ -225,6 +230,55 @@ def main():
                     "instruction_index": index,
                     "instruction": instruction,
                     "surrounding_instructions": instructions[max(0,index-12):min(len(instructions),index+18)],
+                })
+
+            # Capture actual video-quality backend command calls and the player
+            # controller interface methods that issue them.
+            if "Laoga;->z(ILbnqm;Layee;Ljava/lang/String;)V" in instruction:
+                fingerprint_diagnostics["quality_backend_setter_calls"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "surrounding_instructions": instructions[max(0,index-20):min(len(instructions),index+26)],
+                })
+            if ("Lasby;->Y(I)V" in instruction or "Lasby;->Z(Laknd;)V" in instruction or
+                "Lascd;->Y(I)V" in instruction or "Lascd;->Z(Laknd;)V" in instruction):
+                fingerprint_diagnostics["quality_player_interface_calls"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "surrounding_instructions": instructions[max(0,index-18):min(len(instructions),index+22)],
+                })
+            if "Laoih;-><init>" in instruction:
+                fingerprint_diagnostics["quality_source_constructor_calls"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "surrounding_instructions": instructions[max(0,index-24):min(len(instructions),index+25)],
+                })
+            if "Lanzz;->n(" in instruction or "Lanzz;->o()[Laknd;" in instruction:
+                fingerprint_diagnostics["quality_source_factory_calls"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "surrounding_instructions": instructions[max(0,index-20):min(len(instructions),index+26)],
+                })
+            if ("new-array" in instruction and "[Laknd;" in instruction) or "filled-new-array" in instruction and "[Laknd;" in instruction:
+                fingerprint_diagnostics["quality_array_creation_candidates"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "surrounding_instructions": instructions[max(0,index-12):min(len(instructions),index+28)],
                 })
 
             # Record all exact float setter calls made by current modern menu handlers.
@@ -432,6 +486,11 @@ def main():
     deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["quality_resolution_setter_calls"])
     deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["quality_modern_object_setter_calls"])
     deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["quality_option_array_field_accesses"])
+    deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["quality_backend_setter_calls"])
+    deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["quality_player_interface_calls"])
+    deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["quality_source_constructor_calls"])
+    deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["quality_source_factory_calls"])
+    deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["quality_array_creation_candidates"])
     owner_class_headers = {}
     for method in methods:
         if method.owner not in deep_inspect_owners:
@@ -570,6 +629,14 @@ def main():
         md.extend(["  " + ins for ins in row["snippet"][:100]])
     md.extend(["", "## Modern video quality data-flow evidence"])
     for label in ("quality_resolution_setter_calls", "quality_modern_object_setter_calls", "quality_option_array_field_accesses"):
+        rows = fingerprint_diagnostics[label]
+        md.extend(["", "### " + label + " (" + str(len(rows)) + ")"])
+        for row in rows[:100]:
+            md.append("- " + row.get("caller_owner", "") + "->" + row.get("caller", "") + " :: " + row.get("instruction", ""))
+            for ins in row.get("surrounding_instructions", []):
+                md.append("  " + ins)
+    md.extend(["", "## Quality backend and player-controller data flow"])
+    for label in ("quality_backend_setter_calls", "quality_player_interface_calls", "quality_source_constructor_calls", "quality_source_factory_calls", "quality_array_creation_candidates"):
         rows = fingerprint_diagnostics[label]
         md.extend(["", "### " + label + " (" + str(len(rows)) + ")"])
         for row in rows[:100]:
