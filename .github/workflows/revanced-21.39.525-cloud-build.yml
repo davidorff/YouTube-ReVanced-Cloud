@@ -434,11 +434,11 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//misc//quic//QUICProtocolFingerprints.kt"
-              GitBlobSha1 = "28794cc28d8f37ac7879bc2e4bb6eac8debd45c1"
+              GitBlobSha1 = "3938831821ce45a2d76bb9f73efd99f1e9470269"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//misc//quic//QUICProtocolPatch.kt"
-              GitBlobSha1 = "3c4f17e57fafcc75dfbb84513a40e907ba3beabe"
+              GitBlobSha1 = "8cc6117b2cf794f4c77dd9c59d27ef14b878992b"
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//v10004-quic-strings.xml"
