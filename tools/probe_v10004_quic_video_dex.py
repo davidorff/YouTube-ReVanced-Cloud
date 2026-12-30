@@ -18,7 +18,14 @@ LONG_CONST_RE = re.compile(r"^\s*const-wide(?:/\w+)?\s+[vp]\d+,\s+(0x[0-9a-fA-F]
 QUIC_REF_RE = re.compile(r"(L[^;\s]+;)->enableQuic\(Z\)(L[^;\s]+;)")
 HDR_REF = "Landroid/view/Display$HdrCapabilities;->getSupportedHdrTypes()[I"
 RESOURCE_GROUPS = {
-    "video_quality": {"video_quality_quick_menu_advanced_menu_description", "video_quality_bottom_sheet_list_fragment_title"},
+    "video_quality": {
+        "video_quality_quick_menu_advanced_menu_description",
+        "video_quality_bottom_sheet_list_fragment_title",
+        "menu_item_video_quality",
+        "video_quality",
+        "video_quality_menu",
+        "video_quality_dialog_title",
+    },
     "playback_speed": {"menu_item_playback_speed", "varispeed_unavailable_message"},
 }
 CODEC_TERMS = ("video/avc", "video/x-vnd.on2.vp9", "video/hevc", "vp9", "avc", "h264", "hdr", "getSupportedHdrTypes", "isFeatureSupported")
@@ -34,7 +41,8 @@ DEEP_INSPECT_OWNERS = {
     "Lqjf;", "Laqoe;", "Larbx;", "Larhv;", "Lasco;", "Lasbe;",
     "Lobe;", "Loek;", "Lanfl;", "Lafua;", "Lafuc;", "Larso;", "Larbg;",
     # Player controller interface and the methods used for live speed state.
-    "Larst;",
+    "Larst;", "Lascd;", "Lbnkj;", "Laknd;", "Lbpdz;",
+    "Lqie;", "Lqiz;", "Lqjp;", "Lqjm;", "Lqjo;",
 }
 
 @dataclass
@@ -137,6 +145,8 @@ def main():
         "video_id_key_field_assignments": [],
         "playback_speed_value_setter_calls": [],
         "player_init_marker_candidates": [],
+        "video_quality_selected_handler_candidates": [],
+        "video_quality_setter_definition_candidates": [],
     }
     for method in methods:
         # Materialize the method body and instruction list once. The stock APK
@@ -193,6 +203,16 @@ def main():
                     "instruction_index": index,
                     "instruction": instruction,
                     "surrounding_instructions": instructions[max(0,index-24):min(len(instructions),index+25)],
+                })
+
+            if "Larso;->W(Laknd;)V" in instruction:
+                fingerprint_diagnostics["video_quality_selected_handler_candidates"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "surrounding_instructions": instructions[max(0,index-60):min(len(instructions),index+30)],
                 })
 
             q = QUIC_REF_RE.search(instruction)
@@ -397,10 +417,21 @@ def main():
             "flags": sorted(method.flags),
             "line_count": len(method.lines),
             "class_header": owner_class_headers[method.owner],
-            "body": method.lines[:180],
+            "body": method.lines[:500],
         })
     for owner in deep_inspection:
         deep_inspection[owner].sort(key=lambda row: (row["declaration"], row["path"]))
+
+    # Retain exact definition evidence for the modern video-quality engine setter.
+    for method in methods:
+        if method.owner == "Larso;" and method.name == "W" and method.descriptor == "(Laknd;)V":
+            fingerprint_diagnostics["video_quality_setter_definition_candidates"].append({
+                "owner": method.owner,
+                "path": method.path,
+                "declaration": method.declaration,
+                "flags": sorted(method.flags),
+                "snippet": method.instructions[:100],
+            })
 
     # Resolve child methods after the complete parent-owner set is known. DEX
     # method order is not guaranteed to place the parent before its child.
@@ -493,6 +524,13 @@ def main():
     md.extend(["", "## Player initialization / default speed candidates"])
     for row in fingerprint_diagnostics["player_init_marker_candidates"]:
         md.append("- " + row["owner"] + "->" + row["declaration"] + " (" + str(row["class_method_count"]) + " methods)")
+        md.extend(["  " + ins for ins in row["snippet"][:100]])
+    md.extend(["", "## Video quality selected-handler callsites"])
+    for row in fingerprint_diagnostics["video_quality_selected_handler_candidates"]:
+        md.append("- " + row["caller_owner"] + "->" + row["caller"] + " :: " + row["instruction"])
+        md.extend(["  " + ins for ins in row["surrounding_instructions"][:100]])
+    for row in fingerprint_diagnostics["video_quality_setter_definition_candidates"]:
+        md.append("- Setter: " + row["owner"] + "->" + row["declaration"])
         md.extend(["  " + ins for ins in row["snippet"][:100]])
     md.extend(["", "## VideoId and playback-speed callsite evidence"])
     for label in ("video_id_key_write_call_sites", "video_id_key_field_assignments", "playback_speed_value_setter_calls"):
