@@ -314,6 +314,7 @@ jobs:
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityInstrumentationPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt
 
@@ -391,7 +392,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//VideoInformationPatch.kt"
-              GitBlobSha1 = "6e4509a5ad44f4dc82d7aae8025267ad75a4d444"
+              GitBlobSha1 = "7bd205b60e79c742c14982a1190746910531423b"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//Fingerprints.kt"
@@ -474,8 +475,12 @@ jobs:
               GitBlobSha1 = "12565c4e496f972d95731bd2672344faa1a17530"
             },
             @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//quality//VideoQualityInstrumentationPatch.kt"
+              GitBlobSha1 = "fcfe2e304f7eef8dc18f4debd25b9b8cb3877f38"
+            },
+            @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//quality//RememberVideoQualityPatch.kt"
-              GitBlobSha1 = "aa3ba7e19440375ce34a1111ab7480d44bd2030e"
+              GitBlobSha1 = "22398b9bb5d786555f8d83a6efaf21649fb3c639"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//speed//custom//CustomPlaybackSpeedPatch.kt"
@@ -510,7 +515,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "1cabf9d495cf282ecdf5cb12b1f0e82683ef7b86"
+          $expectedSourceBuilderBlob = "400580e658cd874255657d0a44953c2204047e52"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }
