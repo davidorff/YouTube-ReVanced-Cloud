@@ -418,7 +418,7 @@ foreach ($playerPatchName in $playerPatchCandidates) {
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
 
-    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Settings file backup','Disable QUIC protocol') -and
+    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Playback speed','Video quality','Disable video codecs','Settings file backup','Disable QUIC protocol') -and
         -not $playerPatchNames.Contains($playerPatchName)) {
         throw "Required player patch failed its independent probe: $playerPatchName. Stopping before optional player patch probes."
     }
@@ -444,7 +444,7 @@ if ($missingRequiredUserPlayerPatches.Count -gt 0) {
 
 $requiredUserSettingsPatches = @('Settings file backup','Disable QUIC protocol')
 
-$requiredUserVideoPatches = @('Video quality','Disable video codecs')
+$requiredUserVideoPatches = @('Playback speed','Video quality','Disable video codecs')
 $missingRequiredUserVideoPatches = @($requiredUserVideoPatches | Where-Object { -not $playerPatchNames.Contains($_) })
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_REQUIRED=$($requiredUserVideoPatches -join ';')"
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_MISSING=$($missingRequiredUserVideoPatches -join ';')"

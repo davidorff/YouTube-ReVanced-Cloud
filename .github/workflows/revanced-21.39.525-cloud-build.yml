@@ -311,6 +311,11 @@ jobs:
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt
+            /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java
+            /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -459,6 +464,26 @@ jobs:
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//codecs//DisableVideoCodecsPatch.kt"
               GitBlobSha1 = "5740273fe64258e8520ccca0812810f28b65bd74"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//VideoInformation.java"
+              GitBlobSha1 = "6707c96d48650f270ac4ef2f3aee99745150ab90"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//playback//speed//CustomPlaybackSpeedPatch.java"
+              GitBlobSha1 = "12565c4e496f972d95731bd2672344faa1a17530"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//quality//RememberVideoQualityPatch.kt"
+              GitBlobSha1 = "aa3ba7e19440375ce34a1111ab7480d44bd2030e"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//speed//custom//CustomPlaybackSpeedPatch.kt"
+              GitBlobSha1 = "4bbae54d4b2335d0d2af57e8bc22ae3733c5586b"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//speed//remember//RememberPlaybackSpeedPatch.kt"
+              GitBlobSha1 = "a4af39379116258392caa12e3ca24ecfd01b7aa4"
             }
           )
           foreach ($overlay in $overlayFiles) {
@@ -485,7 +510,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "74fdc0f95bc30b38b5870854922abd6a20d49bc1"
+          $expectedSourceBuilderBlob = "09e9cad664ce34e41518d4b419c86033bbc0519a"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }

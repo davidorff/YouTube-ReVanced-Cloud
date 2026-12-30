@@ -153,6 +153,11 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
                 'extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/QUICProtocolPatch.java',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt',
+                $RelativeLegacyVideoInformation,
+                'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java',
+                'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt',
+                'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt',
+                'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt'
@@ -218,6 +223,7 @@ try {
         'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java',
         'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/YouTubeActivityHook.java',
         'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/PlayerControlsPatch.java',
+        'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java',
         'patches/src/main/resources/addresources/values-ko-rKR/strings.xml',
         'patches/src/main/kotlin/app/revanced/patches/youtube/ad/general/HideAdsPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt',
@@ -364,6 +370,11 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java' $RelativeLegacyVideoInformation
+    Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt'
 
     # Extended 540's Minimal 1 reads title/channel metadata from VideoInformation.
     # Restore the same data path on the pinned YouTube 21.39.525 patch source.
@@ -441,6 +452,8 @@ try {
         'public static String getChannelId()',
         'public static String getChannelName()',
         'public static String getVideoTitle()',
+        'public static int setVideoQualityFromPlayer(',
+        'playerController instanceof VideoQualityMenuInterface',
         'public static void setChannelName(@Nullable String value)',
         'public static void setVideoTitle(@Nullable String value)'
     )) {
@@ -449,6 +462,11 @@ try {
         }
     }
     Write-Utf8NoBom $videoInformationPath $videoInformationText
+    if (-not $videoInformationText.Contains('setVideoQualityFromPlayer(') -or
+        -not $videoInformationText.Contains('playerController instanceof VideoQualityMenuInterface')) {
+        throw 'VideoInformation modern player quality bridge was not applied.'
+    }
+    Write-Log 'VIDEO_INFORMATION_21_39_525_QUALITY_BRIDGE=VERIFIED'
     Write-Log 'MINIMAL_1_VIDEO_INFORMATION_EXTENSION_SOURCE=VERIFIED'
 
     # Resolve the same 21.29+ response getters used by Extended 540:
@@ -505,6 +523,67 @@ import app.revanced.patches.youtube.video.videoid.hookPlayerResponseVideoId
     }
     Write-Log 'VIDEO_INFORMATION_21_39_525_LEGACY_DIRECT_VIDEO_ID_HOOKS=OMITTED'
     Write-Log 'VIDEO_INFORMATION_PLAYER_RESPONSE_VIDEO_ID_HOOK=RETAINED'
+
+    $playerInitQualityBridgeAnchor = @'
+            addSeekInterfaceMethods(
+                playerInitMethod.classDef,
+                classDef.getSeekMethod(),
+                classDef.getSeekRelativeMethod(),
+            )
+'@
+    $playerInitQualityBridgeAddition = @'
+            addSeekInterfaceMethods(
+                playerInitMethod.classDef,
+                classDef.getSeekMethod(),
+                classDef.getSeekRelativeMethod(),
+            )
+
+            // YouTube 21.39.525 applies video quality through this player controller.
+            val qualityControllerClass = playerInitMethod.classDef
+            val qualityCommandCandidates = qualityControllerClass.methods.filter { method ->
+                method.name == "Z" &&
+                    method.returnType == "V" &&
+                    method.parameterTypes == listOf("Laknd;") &&
+                    (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
+                    (method.accessFlags and AccessFlags.FINAL.value) != 0
+            }
+            if (qualityCommandCandidates.size != 1) {
+                throw PatchException(
+                    "Expected one modern player quality command Z(Laknd;)V; found ${qualityCommandCandidates.size}.",
+                )
+            }
+            val qualityCommand = qualityCommandCandidates.single()
+            if (!qualityControllerClass.interfaces.contains(EXTENSION_VIDEO_QUALITY_MENU_INTERFACE)) {
+                qualityControllerClass.interfaces.add(EXTENSION_VIDEO_QUALITY_MENU_INTERFACE)
+            }
+            val qualityBridge = ImmutableMethod(
+                qualityControllerClass.type,
+                "patch_setQuality",
+                listOf(ImmutableMethodParameter(EXTENSION_VIDEO_QUALITY_INTERFACE, null, "quality")),
+                "V",
+                AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
+                null,
+                null,
+                MutableMethodImplementation(2),
+            ).toMutable().apply {
+                addInstructions(
+                    0,
+                    """
+                        check-cast p1, Laknd;
+                        invoke-virtual { p0, p1 }, ${qualityCommand.definingClass}->${qualityCommand.name}(Laknd;)V
+                        return-void
+                    """,
+                )
+            }
+            qualityControllerClass.methods.add(qualityBridge)
+            println("VIDEO_QUALITY_PLAYER_BRIDGE=${qualityControllerClass.type}->patch_setQuality")
+'@
+    $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $playerInitQualityBridgeAnchor $playerInitQualityBridgeAddition 'Expose the 21.39.525 player quality command'
+    if (-not $videoInformationPatchText.Contains('patch_setQuality') -or
+        -not $videoInformationPatchText.Contains('qualityCommandCandidates')) {
+        throw 'Modern player quality bridge insertion failed.'
+    }
+    Write-Log 'VIDEO_INFORMATION_21_39_525_PLAYER_QUALITY_BRIDGE=APPLIED'
 
     $legacySeekbarLengthBlock = @'
         with(createVideoPlayerSeekbarMethod) {
@@ -642,6 +721,20 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
     Write-Utf8NoBom $videoInformationFingerprintsPath $videoInformationFingerprintsText
     Write-Log 'VIDEO_INFORMATION_21_39_525_TIME_FINGERPRINT=APPLIED'
 
+    $videoInformationExtensionDescriptorAnchor = @'
+private const val EXTENSION_CLASS_DESCRIPTOR =
+    "Lapp/revanced/extension/youtube/patches/VideoInformation;"
+'@
+    $videoInformationExtensionDescriptorWithRememberSpeed = @'
+private const val EXTENSION_CLASS_DESCRIPTOR =
+    "Lapp/revanced/extension/youtube/patches/VideoInformation;"
+private const val REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR =
+    "Lapp/revanced/extension/youtube/patches/playback/speed/RememberPlaybackSpeedPatch;"
+'@
+    if (-not $videoInformationPatchText.Contains('REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR')) {
+        $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $videoInformationExtensionDescriptorAnchor $videoInformationExtensionDescriptorWithRememberSpeed 'Add remembered-speed extension descriptor'
+    }
+
     $legacyTimeHookBlock = @'
         timeMethod = navigate(playerControllerSetTimeReferenceMethodMatch.immutableMethod)
             .to(playerControllerSetTimeReferenceMethodMatch[0]).stop()
@@ -718,47 +811,174 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
         throw 'YouTube 21.39.525 progress-data constructor resolver was not applied exactly.'
     }
     Write-Log 'VIDEO_INFORMATION_21_39_525_TIME_HOOK=PROGRESS_DATA_CONSTRUCTOR'
-    # Target workflow uses playback at x1 only. ReVanced's menu fingerprints for
-    # the legacy and bottom-sheet speed controls do not match YouTube 21.39.525.
-    # Minimal Miniplayer needs video time/seek/metadata, not speed-menu mutation hooks.
+    # Use the real 21.39.525 Larso speed setter instead of the removed list menu.
     $playbackSpeedHooksPattern = '(?s)        /\*\r?\n         \* Hook the user playback speed selection\.\r?\n         \*/.*?(?=        val videoQualityClassType\s*:)'
+    $modernPlaybackSpeedHookBlock = @'
+        val modernSpeedClass = firstClassDef("Larso;")
+        val modernSpeedSetterCandidates = modernSpeedClass.methods.filter { method ->
+            method.name == "S" &&
+                method.returnType == "V" &&
+                method.parameterTypes == listOf("F") &&
+                (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
+                (method.accessFlags and AccessFlags.FINAL.value) != 0
+        }
+        if (modernSpeedSetterCandidates.size != 1) {
+            throw PatchException(
+                "Expected one modern Larso.S(F)V setter; found ${modernSpeedSetterCandidates.size}.",
+            )
+        }
+        setPlaybackSpeedMethod = modernSpeedSetterCandidates.single()
+        setPlaybackSpeedMethodIndex = 8
+        addStaticFieldToExtension(
+            EXTENSION_CLASS_DESCRIPTOR,
+            "overridePlaybackSpeed",
+            "playbackSpeedClass",
+            "Larso;",
+            """
+                if-eqz v0, :ignore
+                invoke-virtual { v0, p0 }, Larso;->S(F)V
+                return-void
+                :ignore
+                return-void
+            """,
+        )
+        setPlaybackSpeedMethod.addInstructions(
+            0,
+            """
+                sput-object p0, $EXTENSION_CLASS_DESCRIPTOR->playbackSpeedClass:Larso;
+                invoke-static {}, $REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR->getPlaybackSpeedOverride()F
+                move-result v0
+                const/4 v1, 0x0
+                cmpg-float v1, v0, v1
+                if-lez v1, :continuePlaybackSpeed
+                invoke-static { v0 }, $EXTENSION_CLASS_DESCRIPTOR->overridePlaybackSpeed(F)V
+                return-void
+                :continuePlaybackSpeed
+            """,
+        )
+        videoQualityChangedMethodMatch.immutableClassDef.playbackSpeedMenuSpeedChangedMethodMatch.let {
+            it.method.apply {
+                val index = it[0]
+                speedSelectionInsertMethod = this
+                speedSelectionInsertIndex = index + 1
+                speedSelectionValueRegister =
+                    getInstruction<TwoRegisterInstruction>(index).registerA
+            }
+        }
+        println("VIDEO_SPEED_MODERN_TARGET=Larso;->S(F)V")
+'@
     $playbackSpeedHooksMatches = [regex]::Matches($videoInformationPatchText, $playbackSpeedHooksPattern)
     if ($playbackSpeedHooksMatches.Count -ne 1) {
-        throw "Expected exactly one legacy playback-speed hook section; found $($playbackSpeedHooksMatches.Count)."
+        throw "Expected exactly one original speed-hook section; found $($playbackSpeedHooksMatches.Count)."
     }
     $videoInformationPatchText = [regex]::Replace(
         $videoInformationPatchText,
         $playbackSpeedHooksPattern,
-        ('        // v9989: playback-speed menu hooks omitted; x1 playback does not require them.' + [Environment]::NewLine + [Environment]::NewLine)
+        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $modernPlaybackSpeedHookBlock },
+        [System.Text.RegularExpressions.RegexOptions]::Singleline
     )
-
-    $legacyPlaybackSpeedHookCalls = @'
-        onCreateHook(EXTENSION_CLASS_DESCRIPTOR, "initialize")
-        videoSpeedChangedHook(EXTENSION_CLASS_DESCRIPTOR, "videoSpeedChanged")
-        userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")
-'@
-    $x1OnlyPlaybackSpeedHookCalls = @'
-        onCreateHook(EXTENSION_CLASS_DESCRIPTOR, "initialize")
-        // v9989: retain player initialization; omit playback-speed mutation callbacks.
-'@
-    $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $legacyPlaybackSpeedHookCalls $x1OnlyPlaybackSpeedHookCalls 'Omit playback-speed hooks for x1-only target'
-    foreach ($forbiddenSpeedHook in @(
-        'onPlaybackSpeedItemClickParentMethod.immutableClassDef.getOnPlaybackSpeedItemClickMethod()',
-        'playbackSpeedClassMethod.apply',
-        'playbackSpeedMenuSpeedChangedMethodMatch.let',
-        'videoSpeedChangedHook(EXTENSION_CLASS_DESCRIPTOR',
-        'userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR'
-    )) {
-        if ($videoInformationPatchText.Contains($forbiddenSpeedHook)) {
-            throw "Playback-speed menu hook was not removed: $forbiddenSpeedHook"
-        }
+    if (-not $videoInformationPatchText.Contains('Larso;->S(F)V') -or
+        -not $videoInformationPatchText.Contains('getPlaybackSpeedOverride()F') -or
+        -not $videoInformationPatchText.Contains('setPlaybackSpeedMethodIndex = 8')) {
+        throw 'Modern playback-speed setter injection is incomplete.'
     }
-    Write-Log 'VIDEO_INFORMATION_21_39_525_PLAYBACK_SPEED_HOOKS=OMITTED_X1_ONLY'
+    Write-Log 'VIDEO_INFORMATION_21_39_525_PLAYBACK_SPEED_HOOK=MODERN_LARSO'
 
+
+
+    $modernVideoQualityHookBlock = @'
+        val modernQualityOwner = firstClassDef("Larde;")
+        val modernQualityMethodCandidates = modernQualityOwner.methods.filter { method ->
+            method.name == "jN" &&
+                method.returnType == "V" &&
+                method.parameterTypes == listOf("Laoih;")
+        }
+        if (modernQualityMethodCandidates.size != 1) {
+            throw PatchException(
+                "Expected one modern Larde.jN(Laoih;)V quality builder; found ${modernQualityMethodCandidates.size}.",
+            )
+        }
+        val modernQualityMethod = modernQualityMethodCandidates.single()
+        val modernQualityInstructions = modernQualityMethod.implementation?.instructions
+            ?: throw PatchException("Modern Larde.jN quality builder has no implementation.")
+        val qualityCallbackIndices = modernQualityInstructions.mapIndexedNotNull { index, instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+            if (
+                instruction.opcode == Opcode.INVOKE_INTERFACE &&
+                reference != null &&
+                reference.definingClass == "Lardc;" &&
+                reference.name == "l" &&
+                reference.parameterTypes == listOf("[Laknd;", "I", "Z") &&
+                reference.returnType == "V"
+            ) index else null
+        }
+        if (qualityCallbackIndices.size != 1) {
+            throw PatchException(
+                "Expected one Lardc.l([Laknd;IZ)V quality callback; found ${qualityCallbackIndices.size}.",
+            )
+        }
+        val qualityCallbackIndex = qualityCallbackIndices.single()
+        val qualityCallbackRegisters = modernQualityMethod.getInstruction<FiveRegisterInstruction>(qualityCallbackIndex)
+        val qualityArrayRegister = qualityCallbackRegisters.registerD
+        val selectedQualityIndexRegister = qualityCallbackRegisters.registerE
+        modernQualityMethod.addInstructions(
+            qualityCallbackIndex,
+            """
+                check-cast v$qualityArrayRegister, [$EXTENSION_VIDEO_QUALITY_INTERFACE
+                invoke-static { v$qualityArrayRegister, v$selectedQualityIndexRegister }, $EXTENSION_CLASS_DESCRIPTOR->setVideoQualityFromPlayer([${EXTENSION_VIDEO_QUALITY_INTERFACE}I)I
+                move-result v$selectedQualityIndexRegister
+            """,
+        )
+        println("VIDEO_QUALITY_MODERN_TARGET=Larde.jN->Lardc.l")
+'@
+    $legacyVideoQualityHookPattern = '(?s)        // Detect video quality changes and override the current quality\..*?(?=        onCreateHook\(EXTENSION_CLASS_DESCRIPTOR, "initialize"\))'
+    $legacyVideoQualityHookMatches = [regex]::Matches($videoInformationPatchText, $legacyVideoQualityHookPattern)
+    if ($legacyVideoQualityHookMatches.Count -ne 1) {
+        throw "Expected exactly one legacy video-quality handler; found $($legacyVideoQualityHookMatches.Count)."
+    }
+    $videoInformationPatchText = [regex]::Replace(
+        $videoInformationPatchText,
+        $legacyVideoQualityHookPattern,
+        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $modernVideoQualityHookBlock },
+        [System.Text.RegularExpressions.RegexOptions]::Singleline
+    )
+    if (-not $videoInformationPatchText.Contains('setVideoQualityFromPlayer') -or
+        -not $videoInformationPatchText.Contains('modernQualityMethodCandidates') -or
+        $videoInformationPatchText.Contains('videoQualitySetterMethod.immutableClassDef')) {
+        throw 'Modern video-quality hook did not replace the legacy menu resource hook.'
+    }
+    Write-Log 'VIDEO_INFORMATION_21_39_525_VIDEO_QUALITY_HOOK=MODERN_LARDE_ARRAY'
 
     if (-not $videoInformationPatchText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
         $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata resolver'
     }
+    $legacyPlaybackSpeedSelectionHelper = @'
+fun userSelectedPlaybackSpeedHook(targetMethodClass: String, targetMethodName: String) {
+    legacySpeedSelectionInsertMethod.addInstruction(
+        legacySpeedSelectionInsertIndex++,
+        "invoke-static { v$legacySpeedSelectionValueRegister }, $targetMethodClass->$targetMethodName(F)V",
+    )
+
+    speedSelectionInsertMethod.addInstruction(
+        speedSelectionInsertIndex++,
+        "invoke-static { v$speedSelectionValueRegister }, $targetMethodClass->$targetMethodName(F)V",
+    )
+}
+'@
+    $modernPlaybackSpeedSelectionHelper = @'
+fun userSelectedPlaybackSpeedHook(targetMethodClass: String, targetMethodName: String) {
+    speedSelectionInsertMethod.addInstruction(
+        speedSelectionInsertIndex++,
+        "invoke-static { v$speedSelectionValueRegister }, $targetMethodClass->$targetMethodName(F)V",
+    )
+}
+'@
+    $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $legacyPlaybackSpeedSelectionHelper $modernPlaybackSpeedSelectionHelper 'Remove absent legacy speed selection menu callback'
+    if ($videoInformationPatchText.Contains('legacySpeedSelectionInsertMethod.addInstruction(')) {
+        throw 'Legacy playback-speed callback helper remains.'
+    }
+    Write-Log 'VIDEO_INFORMATION_21_39_525_USER_SPEED_CALLBACK=MODERN_ONLY'
+
     $metadataHookMarker = 'MINIMAL_1_VIDEO_METADATA_HOOK=APPLIED'
     if (-not $videoInformationPatchText.Contains($metadataHookMarker)) {
         $metadataHook = @'
