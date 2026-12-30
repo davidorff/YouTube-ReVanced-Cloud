@@ -411,13 +411,18 @@ foreach ($playerPatchName in $playerPatchCandidates) {
         Add-Report "PLAYER_PATCH_PROBE=PASS NAME=$playerPatchName"
     } else {
         Add-Report "PLAYER_PATCH_PROBE=BLOCKED NAME=$playerPatchName EXIT=$probeExit"
-        $detailHeaders = @($probeOutput | ForEach-Object { [string]$_ } | Where-Object {
+        $probeLines = @($probeOutput | ForEach-Object { [string]$_ })
+        # Preserve the real exception text, not only generic compatibility warnings
+        # and stack frames. The first/last windows make the failure diagnosable
+        # even when the CLI emits a long list of unrelated patch warnings.
+        $detailHeaders = @($probeLines | Where-Object {
             $_ -match 'SEVERE:|failed\s*:|incompatible|fingerprint|Required value|not found|Exception|ERROR|Caused by:'
         } | Select-Object -First 16)
-        $detailFrames = @($probeOutput | ForEach-Object { [string]$_ } | Where-Object {
+        $detailFrames = @($probeLines | Where-Object {
             $_ -match '^\s*at app\.revanced|^\s*at java\.'
         } | Select-Object -First 16)
-        $detail = @($detailHeaders + $detailFrames | Select-Object -Unique)
+        $detailWindow = @($probeLines | Select-Object -First 40) + @($probeLines | Select-Object -Last 40)
+        $detail = @($detailHeaders + $detailFrames + $detailWindow | Select-Object -Unique)
         foreach ($detailLine in $detail) { Add-Report "PLAYER_PATCH_PROBE_DETAIL=$detailLine" }
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
