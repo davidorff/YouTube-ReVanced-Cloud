@@ -147,6 +147,9 @@ def main():
         "player_init_marker_candidates": [],
         "video_quality_selected_handler_candidates": [],
         "video_quality_setter_definition_candidates": [],
+        "quality_resolution_setter_calls": [],
+        "quality_modern_object_setter_calls": [],
+        "quality_option_array_field_accesses": [],
     }
     for method in methods:
         # Materialize the method body and instruction list once. The stock APK
@@ -192,6 +195,36 @@ def main():
                     "instruction_index": index,
                     "instruction": instruction,
                     "surrounding_instructions": instructions[max(0,index-8):min(len(instructions),index+8)],
+                })
+
+            # Trace modern video-quality setter and option-array paths independently
+            # from old menu resource based fingerprints.
+            if "Larso;->V(I)V" in instruction:
+                fingerprint_diagnostics["quality_resolution_setter_calls"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "surrounding_instructions": instructions[max(0,index-16):min(len(instructions),index+20)],
+                })
+            if "Larso;->W(Laknd;)V" in instruction:
+                fingerprint_diagnostics["quality_modern_object_setter_calls"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "surrounding_instructions": instructions[max(0,index-20):min(len(instructions),index+24)],
+                })
+            if "[Laknd;" in instruction and instruction.startswith(("iget-object", "iput-object", "sget-object", "sput-object")):
+                fingerprint_diagnostics["quality_option_array_field_accesses"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "surrounding_instructions": instructions[max(0,index-12):min(len(instructions),index+18)],
                 })
 
             # Record all exact float setter calls made by current modern menu handlers.
@@ -396,6 +429,9 @@ def main():
     deep_inspect_owners = set(DEEP_INSPECT_OWNERS)
     deep_inspect_owners.update(row["owner"] for row in fingerprint_diagnostics["player_init_marker_candidates"])
     deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["playback_speed_value_setter_calls"])
+    deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["quality_resolution_setter_calls"])
+    deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["quality_modern_object_setter_calls"])
+    deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["quality_option_array_field_accesses"])
     owner_class_headers = {}
     for method in methods:
         if method.owner not in deep_inspect_owners:
@@ -532,6 +568,14 @@ def main():
     for row in fingerprint_diagnostics["video_quality_setter_definition_candidates"]:
         md.append("- Setter: " + row["owner"] + "->" + row["declaration"])
         md.extend(["  " + ins for ins in row["snippet"][:100]])
+    md.extend(["", "## Modern video quality data-flow evidence"])
+    for label in ("quality_resolution_setter_calls", "quality_modern_object_setter_calls", "quality_option_array_field_accesses"):
+        rows = fingerprint_diagnostics[label]
+        md.extend(["", "### " + label + " (" + str(len(rows)) + ")"])
+        for row in rows[:100]:
+            md.append("- " + row.get("caller_owner", "") + "->" + row.get("caller", "") + " :: " + row.get("instruction", ""))
+            for ins in row.get("surrounding_instructions", []):
+                md.append("  " + ins)
     md.extend(["", "## VideoId and playback-speed callsite evidence"])
     for label in ("video_id_key_write_call_sites", "video_id_key_field_assignments", "playback_speed_value_setter_calls"):
         rows = fingerprint_diagnostics[label]
