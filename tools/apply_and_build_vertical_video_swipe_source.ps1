@@ -152,7 +152,10 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
                 'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/BaseSettings.java',
                 'extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/QUICProtocolPatch.java',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt',
-                'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt'
+                'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt',
+                'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt',
+                'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt',
+                'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt'
             )
             if ($DestinationRelative -notin $approvedFeatureOverlayDestinations) {
                 throw "Refusing to overwrite a differing existing source file: $destination"
@@ -227,6 +230,9 @@ try {
         'extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/QUICProtocolPatch.java',
         'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/fullscreen/ExitFullscreenPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/fullscreen/OpenVideosFullscreenPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/overlay/CustomPlayerOverlayOpacityPatch.kt',
@@ -355,6 +361,9 @@ try {
     Copy-NewSource 'patch-source-port-overlay/extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/QUICProtocolPatch.java' 'extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/QUICProtocolPatch.java'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt'
 
     # Extended 540's Minimal 1 reads title/channel metadata from VideoInformation.
     # Restore the same data path on the pinned YouTube 21.39.525 patch source.
