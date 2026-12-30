@@ -896,7 +896,7 @@ private const val REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR =
     # Strip the upstream legacy quality callback from the shared information patch.
     # It is reintroduced only by the optional VideoQualityInstrumentationPatch
     # dependency when the Video quality patch itself is selected.
-    $legacyVideoQualityHookPattern = '(?s)        // Detect video quality changes and override the current quality\\..*?(?=        onCreateHook\\(EXTENSION_CLASS_DESCRIPTOR, "initialize"\\))'
+    $legacyVideoQualityHookPattern = '(?s)        // Detect video quality changes and override the current quality\..*?(?=        onCreateHook\(EXTENSION_CLASS_DESCRIPTOR, "initialize"\))'
     $legacyVideoQualityHookMatches = [regex]::Matches($videoInformationPatchText, $legacyVideoQualityHookPattern)
     if ($legacyVideoQualityHookMatches.Count -ne 1) {
         throw "Expected exactly one legacy video-quality handler to isolate; found $($legacyVideoQualityHookMatches.Count)."
