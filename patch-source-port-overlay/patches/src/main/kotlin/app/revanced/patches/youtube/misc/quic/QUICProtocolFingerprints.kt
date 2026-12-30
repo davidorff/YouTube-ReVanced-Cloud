@@ -10,22 +10,15 @@ import app.revanced.patcher.patch.BytecodePatchContext
 import com.android.tools.smali.dexlib2.AccessFlags
 
 /**
- * Both Cronet Builder APIs are verified in the pinned stock 21.39.525 DEX.
- * The Experimental builder's concrete covariant override calls super.enableQuic,
- * while its compiler bridge delegates to that concrete override.
+ * Both public Cronet builder APIs share this base method. The 21.39.525
+ * ExperimentalCronetEngine.Builder concrete override calls this method via
+ * invoke-super, and its synthetic bridge delegates to that override.
+ * Hooking the base method once covers both APIs and avoids ambiguous bridge matching.
  */
 internal val BytecodePatchContext.cronetBuilderEnableQuicMethod by gettingFirstMethodDeclaratively {
     definingClass("Lorg/chromium/net/CronetEngine\$Builder;")
     name("enableQuic")
     accessFlags(AccessFlags.PUBLIC)
     returnType("Lorg/chromium/net/CronetEngine\$Builder;")
-    parameterTypes("Z")
-}
-
-internal val BytecodePatchContext.experimentalCronetBuilderEnableQuicMethod by gettingFirstMethodDeclaratively {
-    definingClass("Lorg/chromium/net/ExperimentalCronetEngine\$Builder;")
-    name("enableQuic")
-    accessFlags(AccessFlags.PUBLIC)
-    returnType("Lorg/chromium/net/ExperimentalCronetEngine\$Builder;")
     parameterTypes("Z")
 }
