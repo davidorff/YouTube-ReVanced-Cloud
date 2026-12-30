@@ -195,6 +195,14 @@ def main():
                     "surrounding_instructions": instructions[max(0,index-24):min(len(instructions),index+25)],
                 })
 
+            q = QUIC_REF_RE.search(instruction)
+            if q:
+                for suffix in suffixes:
+                    if q.group(1).endswith("/" + suffix + ";"):
+                        quic[suffix]["call_sites"].append({"caller_owner": method.owner, "caller": method.declaration, "target": q.group(0), "instruction": instruction})
+            if HDR_REF in instruction:
+                hdr_calls.append({"caller_owner": method.owner, "caller": method.declaration, "instruction": instruction})
+
         # Identify the exact player-controller class that VideoInformationPatch
         # passes into VideoInformation.initialize(). Include it in deep inspection
         # so its implemented interfaces and speed-controller accessors can be audited.
@@ -206,14 +214,6 @@ def main():
                 "class_method_count": owner_method_counts.get(method.owner, 0),
                 "snippet": instructions[:120],
             })
-
-            q = QUIC_REF_RE.search(instruction)
-            if q:
-                for suffix in suffixes:
-                    if q.group(1).endswith("/" + suffix + ";"):
-                        quic[suffix]["call_sites"].append({"caller_owner": method.owner, "caller": method.declaration, "target": q.group(0), "instruction": instruction})
-            if HDR_REF in instruction:
-                hdr_calls.append({"caller_owner": method.owner, "caller": method.declaration, "instruction": instruction})
 
         terms = [CODEC_TERMS[i] for i, term in enumerate(LOWER_CODEC_TERMS) if term in body_lower]
         if terms: codec_rows.append(record(method, terms))
