@@ -30,6 +30,11 @@ DEEP_INSPECT_OWNERS = {
     "Ldwg;", "Larca;", "Laqoe;", "Lakkz;", "Lqjf;", "Lqjo;", "Lqie;", "Lqiz;",
     "Lqjm;", "Lqjp;", "Lqiy;", "Lqiv;", "Laoga;", "Laqkg;",
     "Lnun;", "Laoih;", "Laotl;", "Laepw;", "Lanpl;", "Lcvf;", "Lczp;",
+    # Exact modern speed setter and lifecycle call owners observed in 21.39.525.
+    "Lqjf;", "Laqoe;", "Larbx;", "Larhv;", "Lasco;", "Lasbe;",
+    "Lobe;", "Loek;", "Lanfl;", "Lafua;", "Lafuc;", "Larso;", "Larbg;",
+    # Player controller interface and the methods used for live speed state.
+    "Larst;",
 }
 
 @dataclass
@@ -131,6 +136,7 @@ def main():
         "video_id_key_write_call_sites": [],
         "video_id_key_field_assignments": [],
         "playback_speed_value_setter_calls": [],
+        "player_init_marker_candidates": [],
     }
     for method in methods:
         # Materialize the method body and instruction list once. The stock APK
@@ -186,8 +192,20 @@ def main():
                     "path": method.path,
                     "instruction_index": index,
                     "instruction": instruction,
-                    "surrounding_instructions": instructions[max(0,index-8):min(len(instructions),index+8)],
+                    "surrounding_instructions": instructions[max(0,index-24):min(len(instructions),index+25)],
                 })
+
+        # Identify the exact player-controller class that VideoInformationPatch
+        # passes into VideoInformation.initialize(). Include it in deep inspection
+        # so its implemented interfaces and speed-controller accessors can be audited.
+        if "playVideo called on player response with no videoStreamingData" in body:
+            fingerprint_diagnostics["player_init_marker_candidates"].append({
+                "owner": method.owner,
+                "path": method.path,
+                "declaration": method.declaration,
+                "class_method_count": owner_method_counts.get(method.owner, 0),
+                "snippet": instructions[:120],
+            })
 
             q = QUIC_REF_RE.search(instruction)
             if q:
@@ -355,15 +373,32 @@ def main():
     # This is read-only evidence used to port exact fingerprints and distinguish
     # bridge methods from concrete implementations without broad string heuristics.
     deep_inspection = {}
+    deep_inspect_owners = set(DEEP_INSPECT_OWNERS)
+    deep_inspect_owners.update(row["owner"] for row in fingerprint_diagnostics["player_init_marker_candidates"])
+    deep_inspect_owners.update(row["caller_owner"] for row in fingerprint_diagnostics["playback_speed_value_setter_calls"])
+    owner_class_headers = {}
     for method in methods:
-        if method.owner in DEEP_INSPECT_OWNERS:
-            deep_inspection.setdefault(method.owner, []).append({
-                "path": method.path,
-                "declaration": method.declaration,
-                "flags": sorted(method.flags),
-                "line_count": len(method.lines),
-                "body": method.lines[:180],
-            })
+        if method.owner not in deep_inspect_owners:
+            continue
+        owner_class_headers.setdefault(method.owner, [])
+        if not owner_class_headers[method.owner]:
+            class_path = root / method.path
+            try:
+                class_lines = class_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                owner_class_headers[method.owner] = [
+                    line.strip() for line in class_lines
+                    if line.strip().startswith((".class ", ".super ", ".implements ", ".field "))
+                ]
+            except OSError:
+                owner_class_headers[method.owner] = []
+        deep_inspection.setdefault(method.owner, []).append({
+            "path": method.path,
+            "declaration": method.declaration,
+            "flags": sorted(method.flags),
+            "line_count": len(method.lines),
+            "class_header": owner_class_headers[method.owner],
+            "body": method.lines[:180],
+        })
     for owner in deep_inspection:
         deep_inspection[owner].sort(key=lambda row: (row["declaration"], row["path"]))
 
@@ -455,6 +490,10 @@ def main():
             md.append("- " + row.get("owner", "") + "->" + row.get("declaration", "") + " — " + row.get("path", ""))
             if "exact_prefix_match" in row:
                 md.append("  exact_opcode_prefix_match=" + str(row["exact_prefix_match"]))
+    md.extend(["", "## Player initialization / default speed candidates"])
+    for row in fingerprint_diagnostics["player_init_marker_candidates"]:
+        md.append("- " + row["owner"] + "->" + row["declaration"] + " (" + str(row["class_method_count"]) + " methods)")
+        md.extend(["  " + ins for ins in row["snippet"][:100]])
     md.extend(["", "## VideoId and playback-speed callsite evidence"])
     for label in ("video_id_key_write_call_sites", "video_id_key_field_assignments", "playback_speed_value_setter_calls"):
         rows = fingerprint_diagnostics[label]
