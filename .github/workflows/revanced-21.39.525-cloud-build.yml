@@ -302,6 +302,11 @@ jobs:
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/YouTubePreferenceFragment.java
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsFileBackupPatch.kt
             /patch-source-port-overlay/resources/addresources/v10004-settings-strings.xml
+            /patch-source-port-overlay/extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/BaseSettings.java
+            /patch-source-port-overlay/extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/QUICProtocolPatch.java
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt
+            /patch-source-port-overlay/resources/addresources/v10004-quic-strings.xml
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -418,6 +423,26 @@ jobs:
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//v10004-settings-strings.xml"
               GitBlobSha1 = "182405fd4293f688e3836f42e1b25acabcdcc779"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//extensions//shared//library//src//main//java//app//revanced//extension//shared//settings//BaseSettings.java"
+              GitBlobSha1 = "6a6836342705047923fbe6d43a05ac96b3b8b446"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//extensions//shared//library//src//main//java//app//revanced//extension//shared//patches//QUICProtocolPatch.java"
+              GitBlobSha1 = "f5ee3aea2f42e94288208d00375894410dc43d33"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//misc//quic//QUICProtocolFingerprints.kt"
+              GitBlobSha1 = "28794cc28d8f37ac7879bc2e4bb6eac8debd45c1"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//misc//quic//QUICProtocolPatch.kt"
+              GitBlobSha1 = "3c4f17e57fafcc75dfbb84513a40e907ba3beabe"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//resources//addresources//v10004-quic-strings.xml"
+              GitBlobSha1 = "93954b32a0890f173671c474da602feac443cfb8"
             }
           )
           foreach ($overlay in $overlayFiles) {
@@ -444,7 +469,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "fb82e7e4875de708f150698219710da82b1ebb11"
+          $expectedSourceBuilderBlob = "63d4eb07704a9554902349d62c4ed27144036bae"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }
