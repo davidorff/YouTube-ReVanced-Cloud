@@ -111,6 +111,9 @@ def main():
         print("ERROR: no DEX methods parsed", file=sys.stderr); return 2
 
     suffixes = ("CronetEngine$Builder", "ExperimentalCronetEngine$Builder")
+    owner_method_counts = {}
+    for item in methods:
+        owner_method_counts[item.owner] = owner_method_counts.get(item.owner, 0) + 1
     quic = {name: {"definitions": [], "call_sites": []} for name in suffixes}
     hdr_calls, codec_rows, quality_rows, speed_rows = [], [], [], []
     fingerprint_diagnostics = {
@@ -184,7 +187,7 @@ def main():
         # (Context, String) -> object; class has exactly eight declared methods.
         if ({"public", "static"}.issubset(flags) and
             re.match(r"^\(L[^;]+;Ljava/lang/String;\)L[^;]+;$", desc) and
-            "getSupportFragmentManager" in body and len([m for m in methods if m.owner == method.owner]) == 8):
+            "getSupportFragmentManager" in body and owner_method_counts.get(method.owner, 0) == 8):
             click_method = next((m for m in methods if m.owner == method.owner and
                 m.name == "onItemClick" and m.descriptor.startswith("(Landroid/widget/AdapterView;Landroid/view/View;IJ)V")), None)
             fingerprint_diagnostics["playback_speed_menu_parent_candidates"].append({
@@ -197,7 +200,7 @@ def main():
 
         # Advanced quality menu upstream fingerprint uses a static array factory
         # whose initial opcodes are const/4, const/4, if-eqz, iget-boolean, if-nez.
-        if ({"static"}.issubset(flags) and desc.startswith("(Landroid/content/Context;L") and desc.endswith(")[L")):
+        if ({"static"}.issubset(flags) and desc.startswith("(Landroid/content/Context;L") and desc.split(")", 1)[-1].startswith("[L")):
             first_ops = [op_at(i) for i in range(min(5, len(instructions)))]
             if first_ops == ["const/4", "const/4", "if-eqz", "iget-boolean", "if-nez"] and "video_quality_quick_menu_advanced_menu_description" in resource_names(method, body, instructions, ids_to_names):
                 fingerprint_diagnostics["video_quality_advanced_menu_candidates"].append({
