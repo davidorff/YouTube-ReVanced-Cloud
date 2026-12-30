@@ -14,6 +14,7 @@ CLASS_RE = re.compile(r"^\.class\s+.*?\s+(L[^\s]+;)")
 METHOD_RE = re.compile(r"^\.method\s+(.*?)\s+([^\s(]+)(\(.*)$")
 RESOURCE_RE = re.compile(r"L[^;\s]+/R\$(?:id|string|layout|array|drawable);->([A-Za-z0-9_]+):I")
 CONST_RE = re.compile(r"^\s*const(?:/\w+)?\s+[vp]\d+,\s+(0x[0-9a-fA-F]+|-?\d+)\s*$")
+LONG_CONST_RE = re.compile(r"^\s*const-wide(?:/\w+)?\s+[vp]\d+,\s+(0x[0-9a-fA-F]+|-?\d+)\s*$")
 QUIC_REF_RE = re.compile(r"(L[^;\s]+;)->enableQuic\(Z\)(L[^;\s]+;)")
 HDR_REF = "Landroid/view/Display$HdrCapabilities;->getSupportedHdrTypes()[I"
 RESOURCE_GROUPS = {
@@ -124,6 +125,9 @@ def main():
         "video_quality_bottom_sheet_inflate_candidates": [],
         "video_quality_item_parent_candidates": [],
         "vp9_capability_candidates": [],
+        "video_id_parent_candidates": [],
+        "video_id_child_candidates": [],
+        "video_id_background_candidates": [],
     }
     for method in methods:
         # Materialize the method body and instruction list once. The stock APK
@@ -197,6 +201,64 @@ def main():
                 "click_handler_snippet": [] if click_method is None else click_method.instructions[:45],
                 "factory_snippet": instructions[:24]
             })
+
+        # VideoIdPatch shared dependency: exact parent, child, and synchronized
+        # background-play fingerprints used by the official VideoIdPatch.
+        long_literals = set()
+        for line in instructions:
+            lm = LONG_CONST_RE.match(line)
+            if lm:
+                try:
+                    long_literals.add(int(lm.group(1), 0))
+                except ValueError:
+                    pass
+        if ({"public", "final"}.issubset(flags) and desc.startswith("(L") and
+            desc.split(")", 1)[-1].startswith("[L") and 524288 in long_literals):
+            fingerprint_diagnostics["video_id_parent_candidates"].append({
+                "owner": method.owner, "path": method.path, "declaration": method.declaration,
+                "flags": sorted(flags), "long_literals": sorted(long_literals),
+                "snippet": instructions[:100]
+            })
+
+        if method.owner in {row["owner"] for row in fingerprint_diagnostics["video_id_parent_candidates"]}:
+            if ({"public", "final"}.issubset(flags) and desc.startswith("(L") and desc.endswith(")V")):
+                child_hit = None
+                for ix, ins in enumerate(instructions):
+                    if not ins.startswith("invoke-interface "):
+                        continue
+                    if not re.search(r"->[^\\s(]+\\([^)]*\\)Ljava/lang/String;", ins):
+                        continue
+                    if ix + 1 >= len(instructions) or not instructions[ix + 1].startswith("move-result-object "):
+                        continue
+                    map_put = next((j for j in range(ix + 2, min(ix + 9, len(instructions)))
+                                    if "Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" in instructions[j]), None)
+                    if map_put is not None:
+                        return_void = next((j for j in range(map_put + 1, min(map_put + 3, len(instructions)))
+                                            if instructions[j].startswith("return-void")), None)
+                        if return_void is not None:
+                            child_hit = {"invoke_index": ix, "map_put_index": map_put, "return_index": return_void}
+                            break
+                if child_hit:
+                    fingerprint_diagnostics["video_id_child_candidates"].append({
+                        "owner": method.owner, "path": method.path, "declaration": method.declaration,
+                        "flags": sorted(flags), "match": child_hit, "snippet": instructions[:120]
+                    })
+
+        if ({"public", "final", "declared-synchronized"}.issubset(flags) and
+            desc.startswith("(L") and desc.endswith(")V") and
+            owner_method_counts.get(method.owner, 0) in (16, 17)):
+            for ix, ins in enumerate(instructions):
+                if not re.search(r"->[^\\s(]+\\([^)]*\\)Ljava/lang/String;", ins):
+                    continue
+                expected = ["move-result-object", "iput-object", "monitor-exit", "return-void", "monitor-exit", "return-void"]
+                got = [line.split(None, 1)[0] for line in instructions[ix + 1:ix + 1 + len(expected)]]
+                if got == expected:
+                    fingerprint_diagnostics["video_id_background_candidates"].append({
+                        "owner": method.owner, "path": method.path, "declaration": method.declaration,
+                        "flags": sorted(flags), "class_method_count": owner_method_counts.get(method.owner),
+                        "snippet": instructions[max(0, ix-3):ix+len(expected)+4]
+                    })
+                    break
 
         # Advanced quality menu upstream fingerprint uses a static array factory
         # whose initial opcodes are const/4, const/4, if-eqz, iget-boolean, if-nez.
