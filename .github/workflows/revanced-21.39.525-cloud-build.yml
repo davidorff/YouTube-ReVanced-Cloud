@@ -57,6 +57,7 @@ on:
       - work/revanced-v10001-playlist-ui-ready-panel-guard-20261228
       - work/revanced-v10002-playlist-panel-presenter-skip-20261228
       - work/revanced-v10003-playlist-autopen-flag-20261228
+      - work/revanced-v10004-quic-file-backup-video-settings-20261230
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
