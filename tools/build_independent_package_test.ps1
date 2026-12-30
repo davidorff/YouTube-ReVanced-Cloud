@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561300004'
+$MinimumInstalledVersionCode = '1561300005'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -340,7 +340,8 @@ $playerPatchCandidates = @(
     'Copy video URL',
     'Downloads',
     'Playback speed',
-    'Video quality'
+    'Video quality',
+    'Settings file backup'
 )
 $playerPatchNames = [System.Collections.Generic.List[string]]::new()
 $playerProbeRoot = Join-Path $WorkRoot "player-patch-probes-$stamp"
@@ -415,7 +416,7 @@ foreach ($playerPatchName in $playerPatchCandidates) {
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
 
-    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels') -and
+    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Settings file backup') -and
         -not $playerPatchNames.Contains($playerPatchName)) {
         throw "Required player patch failed its independent probe: $playerPatchName. Stopping before optional player patch probes."
     }
@@ -437,6 +438,14 @@ Add-Report "USER_REQUESTED_PLAYER_PATCHES_REQUIRED=$($requiredUserPlayerPatches 
 Add-Report "USER_REQUESTED_PLAYER_PATCHES_MISSING=$($missingRequiredUserPlayerPatches -join ';')"
 if ($missingRequiredUserPlayerPatches.Count -gt 0) {
     throw "Requested player feature probe did not pass for: $($missingRequiredUserPlayerPatches -join ', '). Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, and the required playlist panel suppression patch."
+}
+
+$requiredUserSettingsPatches = @('Settings file backup')
+$missingRequiredUserSettingsPatches = @($requiredUserSettingsPatches | Where-Object { -not $playerPatchNames.Contains($_) })
+Add-Report "USER_REQUESTED_SETTINGS_PATCHES_REQUIRED=$($requiredUserSettingsPatches -join ';')"
+Add-Report "USER_REQUESTED_SETTINGS_PATCHES_MISSING=$($missingRequiredUserSettingsPatches -join ';')"
+if ($missingRequiredUserSettingsPatches.Count -gt 0) {
+    throw "Requested settings feature did not pass its independent 21.39.525 probe: $($missingRequiredUserSettingsPatches -join ', '). Refusing to build or release a menu-only or incomplete settings APK."
 }
 if ($playerPatchNames.Contains('Pause on audio interrupt')) { throw 'Crash isolation failed: Pause on audio interrupt must remain excluded.' }
 Add-Report 'CRASH_ISOLATION_EXCLUDED_PATCH=Pause on audio interrupt'
@@ -650,6 +659,45 @@ if ($decodeUpdate.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $dexDecodeRoot
 $updateSmaliFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.smali' -File -Recurse)
 if ($updateSmaliFiles.Count -eq 0) { throw 'Final update DEX decode contains no Smali files.' }
 $updateSmaliText = ($updateSmaliFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+
+# Verify the SAF settings-file backup extension path and importer pre-validation are
+# present in the final update DEX, not just in the source overlay.
+foreach ($marker in @(
+    'YouTubePreferenceFragment;->launchSettingsFileExport()V',
+    'YouTubePreferenceFragment;->launchSettingsFileImport()V',
+    'YouTubePreferenceFragment;->exportSettingsToUri(Landroid/net/Uri;)V',
+    'YouTubePreferenceFragment;->importSettingsFromUri(Landroid/net/Uri;)V',
+    'YouTubePreferenceFragment;->readSettingsFile(Landroid/net/Uri;)Ljava/lang/String;',
+    'Setting;->exportToJson(Landroid/content/Context;)Ljava/lang/String;',
+    'Setting;->validateImportFromJSON(Ljava/lang/String;)V',
+    'Setting;->importFromJSON(Landroid/content/Context;Ljava/lang/String;)Z',
+    'ContentResolver;->openOutputStream(Landroid/net/Uri;Ljava/lang/String;)Ljava/io/OutputStream;',
+    'ContentResolver;->openInputStream(Landroid/net/Uri;)Ljava/io/InputStream;',
+    'AbstractPreferenceFragment;->showRestartDialog(Landroid/content/Context;)V',
+    'android.intent.action.CREATE_DOCUMENT',
+    'android.intent.action.OPEN_DOCUMENT'
+)) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a requested SAF settings-backup implementation marker: $marker"
+    }
+}
+Add-Report 'FINAL_DEX_SETTINGS_FILE_BACKUP_AND_RESTORE=VERIFIED'
+Add-Report 'FINAL_DEX_SETTINGS_IMPORT_PREFLIGHT_VALIDATION=VERIFIED'
+
+$decodedStringFiles = @(Get-ChildItem -LiteralPath (Join-Path $dexDecodeRoot 'res') -Filter 'strings.xml' -File -Recurse)
+if ($decodedStringFiles.Count -eq 0) { throw 'Final update has no decoded strings.xml resources.' }
+$decodedStringText = ($decodedStringFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+foreach ($key in @(
+    'revanced_settings_export_file_title',
+    'revanced_settings_export_file_summary',
+    'revanced_settings_import_file_title',
+    'revanced_settings_import_file_summary'
+)) {
+    if (-not $decodedStringText.Contains($key)) {
+        throw "Final update is missing the settings-file resource key: $key"
+    }
+}
+Add-Report 'FINAL_RESOURCES_SETTINGS_FILE_BACKUP_STRINGS=VERIFIED'
 
 # Verify that the video-time hook is attached to the wide-long progress-data constructor.
 # This rejects the v9989 regression that injected p1,p2 into the zero-argument bQ()Z method.
