@@ -432,7 +432,6 @@ foreach ($playerPatchName in $playerPatchCandidates) {
         throw "Required baseline player patch failed its independent probe: $playerPatchName. Stopping before optional feature probes."
     }
 }
-}
 if (-not $playerPatchNames.Contains('Spoof app version')) {
     throw "Required user-requested patch 'Spoof app version' did not pass its independent 21.39.525 application probe."
 }
