@@ -24,6 +24,7 @@ val rememberVideoQualityPatch = bytecodePatch {
     dependsOn(
         sharedExtensionPatch,
         videoInformationPatch,
+        videoQualityInstrumentationPatch,
         playerTypeHookPatch,
         settingsPatch,
         addResourcesPatch,
