@@ -27,7 +27,7 @@ LOWER_CODEC_TERMS = tuple(term.lower() for term in CODEC_TERMS)
 DEEP_INSPECT_OWNERS = {
     "Lorg/chromium/net/CronetEngine$Builder;",
     "Lorg/chromium/net/ExperimentalCronetEngine$Builder;",
-    "Ldwg;", "Larca;", "Lakkz;", "Lqjf;", "Lqjo;", "Lqie;", "Lqiz;",
+    "Ldwg;", "Larca;", "Laqoe;", "Lakkz;", "Lqjf;", "Lqjo;", "Lqie;", "Lqiz;",
     "Lqjm;", "Lqjp;", "Lqiy;", "Lqiv;", "Laoga;", "Laqkg;",
     "Lnun;", "Laoih;", "Laotl;", "Laepw;", "Lanpl;", "Lcvf;", "Lczp;",
 }
@@ -128,6 +128,9 @@ def main():
         "video_id_parent_candidates": [],
         "video_id_child_candidates": [],
         "video_id_background_candidates": [],
+        "video_id_key_write_call_sites": [],
+        "video_id_key_field_assignments": [],
+        "playback_speed_value_setter_calls": [],
     }
     for method in methods:
         # Materialize the method body and instruction list once. The stock APK
@@ -139,7 +142,53 @@ def main():
         for suffix in suffixes:
             if method.owner.endswith("/" + suffix + ";") and method.name == "enableQuic" and method.descriptor.startswith("(Z)L"):
                 quic[suffix]["definitions"].append(record(method, ["enableQuic(boolean) returning Builder"]))
-        for instruction in instructions:
+        for index, instruction in enumerate(instructions):
+            # Track the callsites of the new 21.39.525 Map-key writer found in
+            # Larca. Its first argument is not assumed to be a video ID; capture
+            # exact caller register provenance and surrounding operations instead.
+            if "Larca;->q(Ljava/lang/String;Lasdb;)V" in instruction:
+                call = re.search(r"invoke-(?:virtual|interface|direct)(?:/range)?\s+\{([^}]+)\},\s+Larca;->q\(Ljava/lang/String;Lasdb;\)V", instruction)
+                registers = [item.strip() for item in call.group(1).split(",")] if call else []
+                key_register = registers[1] if len(registers) >= 2 else None
+                provenance = []
+                if key_register:
+                    dest_pattern = re.compile(r"^(?:move-object(?:/\w+)?|const-string(?:/\w+)?|iget-object|sget-object|move-result-object|check-cast|new-instance|move(?:/\w+)?)\s+" + re.escape(key_register) + r"(?:,|$)")
+                    for prior in range(max(0, index - 24), index):
+                        if dest_pattern.match(instructions[prior]):
+                            provenance.append({"index": prior, "instruction": instructions[prior]})
+                fingerprint_diagnostics["video_id_key_write_call_sites"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "registers": registers,
+                    "key_register": key_register,
+                    "key_register_prior_writes": provenance,
+                    "preceding_instructions": instructions[max(0, index-16):index],
+                })
+
+            if "Larca;->g:Ljava/lang/String;" in instruction and instruction.startswith(("iput-object", "sput-object")):
+                fingerprint_diagnostics["video_id_key_field_assignments"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "surrounding_instructions": instructions[max(0,index-8):min(len(instructions),index+8)],
+                })
+
+            # Record all exact float setter calls made by current modern menu handlers.
+            if "Larso;->S(F)V" in instruction:
+                fingerprint_diagnostics["playback_speed_value_setter_calls"].append({
+                    "caller_owner": method.owner,
+                    "caller": method.declaration,
+                    "path": method.path,
+                    "instruction_index": index,
+                    "instruction": instruction,
+                    "surrounding_instructions": instructions[max(0,index-8):min(len(instructions),index+8)],
+                })
+
             q = QUIC_REF_RE.search(instruction)
             if q:
                 for suffix in suffixes:
@@ -406,6 +455,14 @@ def main():
             md.append("- " + row.get("owner", "") + "->" + row.get("declaration", "") + " — " + row.get("path", ""))
             if "exact_prefix_match" in row:
                 md.append("  exact_opcode_prefix_match=" + str(row["exact_prefix_match"]))
+    md.extend(["", "## VideoId and playback-speed callsite evidence"])
+    for label in ("video_id_key_write_call_sites", "video_id_key_field_assignments", "playback_speed_value_setter_calls"):
+        rows = fingerprint_diagnostics[label]
+        md.extend(["", "### " + label + " (" + str(len(rows)) + ")"])
+        for row in rows[:80]:
+            md.append("- " + row.get("caller_owner", "") + "->" + row.get("caller", "") + " :: " + row.get("instruction", ""))
+            for ins in row.get("key_register_prior_writes", []):
+                md.append("  - prior write: " + ins["instruction"])
     md.extend(["", "## Quality resources"])
     for group, values in resources.items():
         md.append("### " + group)
