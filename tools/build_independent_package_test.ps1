@@ -736,11 +736,17 @@ if ($playerPatchNames.Contains('Video quality')) {
     # assignments behind when the optional Video quality patch is excluded.
     $qualitySetterCalls = [regex]::Matches(
         $updateSmaliText,
-        'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/VideoInformation;->setVideoQuality\('
+        'VideoInformation;->setVideoQuality\('
     )
     $qualityInterfaceImplementations = [regex]::Matches(
         $updateSmaliText,
-        '(?m)^\s*\.implements\s+Lapp/revanced/extension/youtube/patches/VideoInformation\$(VideoQualityInterface|VideoQualityMenuInterface);\s*
+        '(?m)^\s*\.implements\s+Lapp/revanced/extension/youtube/patches/VideoInformation\$(VideoQualityInterface|VideoQualityMenuInterface);\s*$'
+    )
+    if ($qualitySetterCalls.Count -ne 0 -or $qualityInterfaceImplementations.Count -ne 0) {
+        throw "Video quality was excluded but its DEX hooks leaked into the package: setterCalls=$($qualitySetterCalls.Count), interfaceImplementations=$($qualityInterfaceImplementations.Count)."
+    }
+    Add-Report 'FINAL_DEX_VIDEO_QUALITY=EXCLUDED_NO_QUALITY_HOOKS_VERIFIED'
+}
 
 if ($playerPatchNames.Contains('Disable video codecs')) {
     $codecDexMarkers = @(
