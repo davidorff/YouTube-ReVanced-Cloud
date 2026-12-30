@@ -145,7 +145,10 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
                 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MinimalMiniplayerPatch.java',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/relatedvideooverlay/HideRelatedVideoOverlayPatch.kt',
-                'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt'
+                'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt',
+                'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/Setting.java',
+                'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/YouTubePreferenceFragment.java',
+                'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsFileBackupPatch.kt'
             )
             if ($DestinationRelative -notin $approvedFeatureOverlayDestinations) {
                 throw "Refusing to overwrite a differing existing source file: $destination"
@@ -213,6 +216,9 @@ try {
         'patches/src/main/kotlin/app/revanced/patches/youtube/ad/video/VideoAdsPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/misc/litho/filter/LithoFilterPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/spoofappversion/SpoofAppVersionPatch.kt',
+        'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/Setting.java',
+        'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/YouTubePreferenceFragment.java',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsFileBackupPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/fullscreen/ExitFullscreenPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/fullscreen/OpenVideosFullscreenPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/overlay/CustomPlayerOverlayOpacityPatch.kt',
@@ -334,6 +340,9 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MinimalMiniplayerPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/relatedvideooverlay/HideRelatedVideoOverlayPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/relatedvideooverlay/HideRelatedVideoOverlayPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/Setting.java' 'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/Setting.java'
+    Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/YouTubePreferenceFragment.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/YouTubePreferenceFragment.java'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsFileBackupPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsFileBackupPatch.kt'
 
     # Extended 540's Minimal 1 reads title/channel metadata from VideoInformation.
     # Restore the same data path on the pinned YouTube 21.39.525 patch source.
@@ -946,30 +955,48 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
     # Replace any stale direct <patch> child left by earlier versions of this script.
     $resourcePath = Join-Path $PortRoot $RelativeAddResources
     $resourceText = [IO.File]::ReadAllText($resourcePath)
-    $resourceBlockPath = Join-Path $workspace 'patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml'
-    if (-not (Test-Path -LiteralPath $resourceBlockPath -PathType Leaf)) {
-        throw "Vertical swipe resource block is missing: $resourceBlockPath"
+    $resourceBlockPaths = @(
+        (Join-Path $workspace 'patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml'),
+        (Join-Path $workspace 'patch-source-port-overlay/resources/addresources/v10004-settings-strings.xml')
+    )
+    foreach ($resourceBlockPath in $resourceBlockPaths) {
+        if (-not (Test-Path -LiteralPath $resourceBlockPath -PathType Leaf)) {
+            throw "Required resource overlay block is missing: $resourceBlockPath"
+        }
     }
 
     $resourcePatchIds = @(
         'interaction.verticalswipe.verticalVideoSwipeResourcePatch',
-        'layout.hide.relatedvideooverlay.hideRelatedVideoOverlayPatch'
+        'layout.hide.relatedvideooverlay.hideRelatedVideoOverlayPatch',
+        'misc.settings.settingsFileBackupPatch'
     )
-    $resourceBlock = [IO.File]::ReadAllText($resourceBlockPath).Trim()
-    $blockDocument = New-Object System.Xml.XmlDocument
-    $blockDocument.PreserveWhitespace = $true
-    $blockDocument.LoadXml($resourceBlock)
-    $blockApp = $blockDocument.DocumentElement
-    if ($blockApp.LocalName -ne 'app' -or $blockApp.GetAttribute('id') -ne 'youtube') {
-        throw 'Player UI resource overlay must have <app id="youtube"> as its root.'
-    }
     $sourcePatches = @{}
-    foreach ($patchId in $resourcePatchIds) {
-        $patchNodes = @($blockApp.SelectNodes("./patch[@id='$patchId']"))
-        if ($patchNodes.Count -ne 1) {
-            throw "Expected exactly one resource patch block $patchId; found $($patchNodes.Count)."
+    foreach ($resourceBlockPath in $resourceBlockPaths) {
+        $resourceBlock = [IO.File]::ReadAllText($resourceBlockPath).Trim()
+        $blockDocument = New-Object System.Xml.XmlDocument
+        $blockDocument.PreserveWhitespace = $true
+        $blockDocument.LoadXml($resourceBlock)
+        $blockApp = $blockDocument.DocumentElement
+        if ($blockApp.LocalName -ne 'app' -or $blockApp.GetAttribute('id') -ne 'youtube') {
+            throw "Resource overlay must have <app id='youtube'> as its root: $resourceBlockPath"
         }
-        $sourcePatches[$patchId] = $patchNodes[0]
+        foreach ($patchId in $resourcePatchIds) {
+            $patchNodes = @($blockApp.SelectNodes("./patch[@id='$patchId']"))
+            if ($patchNodes.Count -gt 1) {
+                throw "Expected at most one resource patch block $patchId per overlay; found $($patchNodes.Count)."
+            }
+            if ($patchNodes.Count -eq 1) {
+                if ($sourcePatches.ContainsKey($patchId)) {
+                    throw "Duplicate resource patch source across overlays: $patchId"
+                }
+                $sourcePatches[$patchId] = $patchNodes[0]
+            }
+        }
+    }
+    foreach ($patchId in $resourcePatchIds) {
+        if (-not $sourcePatches.ContainsKey($patchId)) {
+            throw "Required source resource patch is missing: $patchId"
+        }
     }
 
     $resourceDocument = New-Object System.Xml.XmlDocument
@@ -1034,6 +1061,17 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
         $matches = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='layout.hide.relatedvideooverlay.hideRelatedVideoOverlayPatch']/string[@name='$key']"))
         if ($matches.Count -ne 1) {
             throw "Expected exactly one $key inside the related-video overlay patch; found $($matches.Count)."
+        }
+    }
+    foreach ($key in @(
+        'revanced_settings_export_file_title',
+        'revanced_settings_export_file_summary',
+        'revanced_settings_import_file_title',
+        'revanced_settings_import_file_summary'
+    )) {
+        $matches = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='misc.settings.settingsFileBackupPatch']/string[@name='$key']"))
+        if ($matches.Count -ne 1) {
+            throw "Expected exactly one $key inside the settings file backup patch; found $($matches.Count)."
         }
     }
     # Preserve the existing XML indentation but remove whitespace-only lines introduced
