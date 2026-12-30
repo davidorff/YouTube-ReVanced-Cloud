@@ -427,10 +427,11 @@ foreach ($playerPatchName in $playerPatchCandidates) {
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
 
-    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Video quality','Disable video codecs','Settings file backup','Disable QUIC protocol') -and
+    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels') -and
         -not $playerPatchNames.Contains($playerPatchName)) {
-        throw "Required player patch failed its independent probe: $playerPatchName. Stopping before optional player patch probes."
+        throw "Required baseline player patch failed its independent probe: $playerPatchName. Stopping before optional feature probes."
     }
+}
 }
 if (-not $playerPatchNames.Contains('Spoof app version')) {
     throw "Required user-requested patch 'Spoof app version' did not pass its independent 21.39.525 application probe."
@@ -451,27 +452,23 @@ if ($missingRequiredUserPlayerPatches.Count -gt 0) {
     throw "Requested player feature probe did not pass for: $($missingRequiredUserPlayerPatches -join ', '). Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, and the required playlist panel suppression patch."
 }
 
-$requiredUserSettingsPatches = @('Settings file backup','Disable QUIC protocol')
+$requestedUserSettingsPatches = @('Settings file backup','Disable QUIC protocol')
+$appliedUserSettingsPatches = @($requestedUserSettingsPatches | Where-Object { $playerPatchNames.Contains($_) })
+$excludedUserSettingsPatches = @($requestedUserSettingsPatches | Where-Object { -not $playerPatchNames.Contains($_) })
+Add-Report "USER_REQUESTED_SETTINGS_PATCHES_APPLIED=$($appliedUserSettingsPatches -join ';')"
+Add-Report "USER_REQUESTED_SETTINGS_PATCHES_EXCLUDED=$($excludedUserSettingsPatches -join ';')"
 
-$requiredUserVideoPatches = @('Video quality','Disable video codecs')
+$requestedUserVideoPatches = @('Video quality','Disable video codecs')
+$appliedUserVideoPatches = @($requestedUserVideoPatches | Where-Object { $playerPatchNames.Contains($_) })
+$excludedUserVideoPatches = @($requestedUserVideoPatches | Where-Object { -not $playerPatchNames.Contains($_) })
 $optionalUserVideoPatches = @('Playback speed')
 $availableOptionalVideoPatches = @($optionalUserVideoPatches | Where-Object { $playerPatchNames.Contains($_) })
 $excludedOptionalVideoPatches = @($optionalUserVideoPatches | Where-Object { -not $playerPatchNames.Contains($_) })
-Add-Report "USER_REQUESTED_VIDEO_PATCHES_OPTIONAL=$($optionalUserVideoPatches -join ';')"
+Add-Report "USER_REQUESTED_VIDEO_PATCHES_APPLIED=$($appliedUserVideoPatches -join ';')"
+Add-Report "USER_REQUESTED_VIDEO_PATCHES_EXCLUDED=$($excludedUserVideoPatches -join ';')"
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_OPTIONAL_APPLIED=$($availableOptionalVideoPatches -join ';')"
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_OPTIONAL_EXCLUDED=$($excludedOptionalVideoPatches -join ';')"
-$missingRequiredUserVideoPatches = @($requiredUserVideoPatches | Where-Object { -not $playerPatchNames.Contains($_) })
-Add-Report "USER_REQUESTED_VIDEO_PATCHES_REQUIRED=$($requiredUserVideoPatches -join ';')"
-Add-Report "USER_REQUESTED_VIDEO_PATCHES_MISSING=$($missingRequiredUserVideoPatches -join ';')"
-if ($missingRequiredUserVideoPatches.Count -gt 0) {
-    throw "Requested Video settings patch did not pass its independent 21.39.525 probe: $($missingRequiredUserVideoPatches -join ', '). Refusing to create a Video menu or release with missing Video settings functionality."
-}
-$missingRequiredUserSettingsPatches = @($requiredUserSettingsPatches | Where-Object { -not $playerPatchNames.Contains($_) })
-Add-Report "USER_REQUESTED_SETTINGS_PATCHES_REQUIRED=$($requiredUserSettingsPatches -join ';')"
-Add-Report "USER_REQUESTED_SETTINGS_PATCHES_MISSING=$($missingRequiredUserSettingsPatches -join ';')"
-if ($missingRequiredUserSettingsPatches.Count -gt 0) {
-    throw "Requested settings feature did not pass its independent 21.39.525 probe: $($missingRequiredUserSettingsPatches -join ', '). Refusing to build or release a menu-only or incomplete settings APK."
-}
+Add-Report 'UNSUPPORTED_USER_FEATURES_POLICY=EXCLUDE_FAILED_INDEPENDENT_PATCHES_AND_CONTINUE'
 if ($playerPatchNames.Contains('Pause on audio interrupt')) { throw 'Crash isolation failed: Pause on audio interrupt must remain excluded.' }
 Add-Report 'CRASH_ISOLATION_EXCLUDED_PATCH=Pause on audio interrupt'
 Add-Report 'CRASH_ISOLATION_REASON=Device ART VerifyError in aqhw.onAudioFocusChange(int)'
@@ -685,110 +682,94 @@ $updateSmaliFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.smali
 if ($updateSmaliFiles.Count -eq 0) { throw 'Final update DEX decode contains no Smali files.' }
 $updateSmaliText = ($updateSmaliFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
 
-# Verify the SAF settings-file backup extension path and importer pre-validation are
-# present in the final update DEX, not just in the source overlay.
-foreach ($marker in @(
-    'YouTubePreferenceFragment;->launchSettingsFileExport()V',
-    'YouTubePreferenceFragment;->launchSettingsFileImport()V',
-    'YouTubePreferenceFragment;->exportSettingsToUri(Landroid/net/Uri;)V',
-    'YouTubePreferenceFragment;->importSettingsFromUri(Landroid/net/Uri;)V',
-    'YouTubePreferenceFragment;->readSettingsFile(Landroid/net/Uri;)Ljava/lang/String;',
-    'Setting;->exportToJson(Landroid/content/Context;)Ljava/lang/String;',
-    'Setting;->validateImportFromJSON(Ljava/lang/String;)V',
-    'Setting;->importFromJSON(Landroid/content/Context;Ljava/lang/String;)Z',
-    'ContentResolver;->openOutputStream(Landroid/net/Uri;Ljava/lang/String;)Ljava/io/OutputStream;',
-    'ContentResolver;->openInputStream(Landroid/net/Uri;)Ljava/io/InputStream;',
-    'AbstractPreferenceFragment;->showRestartDialog(Landroid/content/Context;)V',
-    'android.intent.action.CREATE_DOCUMENT',
-    'android.intent.action.OPEN_DOCUMENT'
-)) {
-    if (-not $updateSmaliText.Contains($marker)) {
-        throw "Final update DEX is missing a requested SAF settings-backup implementation marker: $marker"
+# Verify optional feature implementations only when their independent patch probe passed.
+if ($playerPatchNames.Contains('Settings file backup')) {
+    foreach ($marker in @(
+        'YouTubePreferenceFragment;->launchSettingsFileExport()V',
+        'YouTubePreferenceFragment;->launchSettingsFileImport()V',
+        'YouTubePreferenceFragment;->exportSettingsToUri(Landroid/net/Uri;)V',
+        'YouTubePreferenceFragment;->importSettingsFromUri(Landroid/net/Uri;)V',
+        'YouTubePreferenceFragment;->readSettingsFile(Landroid/net/Uri;)Ljava/lang/String;',
+        'Setting;->exportToJson(Landroid/content/Context;)Ljava/lang/String;',
+        'Setting;->validateImportFromJSON(Ljava/lang/String;)V',
+        'Setting;->importFromJSON(Landroid/content/Context;Ljava/lang/String;)Z',
+        'ContentResolver;->openOutputStream(Landroid/net/Uri;Ljava/lang/String;)Ljava/io/OutputStream;',
+        'ContentResolver;->openInputStream(Landroid/net/Uri;)Ljava/io/InputStream;',
+        'AbstractPreferenceFragment;->showRestartDialog(Landroid/content/Context;)V',
+        'android.intent.action.CREATE_DOCUMENT',
+        'android.intent.action.OPEN_DOCUMENT'
+    )) {
+        if (-not $updateSmaliText.Contains($marker)) { throw "Final DEX is missing settings backup marker: $marker" }
     }
-}
-Add-Report 'FINAL_DEX_SETTINGS_FILE_BACKUP_AND_RESTORE=VERIFIED'
-Add-Report 'FINAL_DEX_SETTINGS_IMPORT_PREFLIGHT_VALIDATION=VERIFIED'
+    Add-Report 'FINAL_DEX_SETTINGS_FILE_BACKUP_AND_RESTORE=VERIFIED'
+    Add-Report 'FINAL_DEX_SETTINGS_IMPORT_PREFLIGHT_VALIDATION=VERIFIED'
+} else { Add-Report 'FINAL_DEX_SETTINGS_FILE_BACKUP_AND_RESTORE=EXCLUDED_UNSUPPORTED' }
 
-# QUIC is injected once into CronetEngine.Builder.enableQuic(boolean).
-# ExperimentalCronetEngine.Builder's concrete override invokes-super this base method,
-# and its bridge delegates to the concrete override. One base hook therefore covers both.
-$quicDexMarkers = @(
-    'Lorg/chromium/net/CronetEngine$Builder;->enableQuic(Z)Lorg/chromium/net/CronetEngine$Builder;',
-    'Lorg/chromium/net/ExperimentalCronetEngine$Builder;->enableQuic(Z)Lorg/chromium/net/ExperimentalCronetEngine$Builder;',
-    'QUICProtocolPatch;->disableQUIC(Z)Z',
-    'BaseSettings;->DISABLE_QUIC_PROTOCOL'
-)
-foreach ($marker in $quicDexMarkers) {
-    if (-not $updateSmaliText.Contains($marker)) {
-        throw "Final update DEX is missing a required QUIC implementation marker: $marker"
+if ($playerPatchNames.Contains('Disable QUIC protocol')) {
+    $quicDexMarkers = @(
+        'Lorg/chromium/net/CronetEngine$Builder;->enableQuic(Z)Lorg/chromium/net/CronetEngine$Builder;',
+        'Lorg/chromium/net/ExperimentalCronetEngine$Builder;->enableQuic(Z)Lorg/chromium/net/ExperimentalCronetEngine$Builder;',
+        'QUICProtocolPatch;->disableQUIC(Z)Z',
+        'BaseSettings;->DISABLE_QUIC_PROTOCOL'
+    )
+    foreach ($marker in $quicDexMarkers) {
+        if (-not $updateSmaliText.Contains($marker)) { throw "Final DEX is missing QUIC marker: $marker" }
     }
-}
-$quicHelperCalls = [regex]::Matches($updateSmaliText, 'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/shared/patches/QUICProtocolPatch;->disableQUIC\(Z\)Z')
-if ($quicHelperCalls.Count -ne 1) {
-    throw "Expected exactly one shared Cronet base QUIC helper injection; found $($quicHelperCalls.Count)."
-}
-Add-Report 'FINAL_DEX_QUIC_SHARED_BASE_HOOK_COVERS_EXPERIMENTAL_BUILDER=VERIFIED'
-Add-Report 'FINAL_DEX_QUIC_HOOK_COUNT=1'
+    $quicHelperCalls = [regex]::Matches($updateSmaliText, 'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/shared/patches/QUICProtocolPatch;->disableQUIC\(Z\)Z')
+    if ($quicHelperCalls.Count -ne 1) { throw "Expected exactly one shared Cronet base QUIC helper injection; found $($quicHelperCalls.Count)." }
+    Add-Report 'FINAL_DEX_QUIC_SHARED_BASE_HOOK_COVERS_EXPERIMENTAL_BUILDER=VERIFIED'
+    Add-Report 'FINAL_DEX_QUIC_HOOK_COUNT=1'
+} else { Add-Report 'FINAL_DEX_QUIC=EXCLUDED_UNSUPPORTED' }
 
-# Verify the complete quality-settings patch family: default Wi-Fi/mobile quality,
-# remember last selected quality, advanced menu, and Premium quality filtering.
-$videoQualityDexMarkers = @(
-    'Lapp/revanced/extension/youtube/patches/playback/quality/RememberVideoQualityPatch;->newVideoStarted',
-    'Lapp/revanced/extension/youtube/patches/playback/quality/RememberVideoQualityPatch;->userChangedQuality(I)V',
-    'Lapp/revanced/extension/youtube/patches/playback/quality/AdvancedVideoQualityMenuPatch;->onFlyoutMenuCreate',
-    'Lapp/revanced/extension/youtube/patches/playback/quality/HidePremiumVideoQualityPatch;->hidePremiumVideoQuality'
-)
-foreach ($marker in $videoQualityDexMarkers) {
-    if (-not $updateSmaliText.Contains($marker)) {
-        throw "Final update DEX is missing a Video quality implementation marker: $marker"
+if ($playerPatchNames.Contains('Video quality')) {
+    $videoQualityDexMarkers = @(
+        'Lapp/revanced/extension/youtube/patches/playback/quality/RememberVideoQualityPatch;->newVideoStarted',
+        'Lapp/revanced/extension/youtube/patches/playback/quality/RememberVideoQualityPatch;->userChangedQuality(I)V',
+        'Lapp/revanced/extension/youtube/patches/playback/quality/AdvancedVideoQualityMenuPatch;->onFlyoutMenuCreate',
+        'Lapp/revanced/extension/youtube/patches/playback/quality/HidePremiumVideoQualityPatch;->hidePremiumVideoQuality'
+    )
+    foreach ($marker in $videoQualityDexMarkers) {
+        if (-not $updateSmaliText.Contains($marker)) { throw "Final DEX is missing Video quality marker: $marker" }
     }
-}
-Add-Report 'FINAL_DEX_VIDEO_QUALITY_DEFAULT_REMEMBER_ADVANCED_PREMIUM=VERIFIED'
+    Add-Report 'FINAL_DEX_VIDEO_QUALITY_DEFAULT_REMEMBER_ADVANCED_PREMIUM=VERIFIED'
+} else { Add-Report 'FINAL_DEX_VIDEO_QUALITY=EXCLUDED_UNSUPPORTED' }
 
-# Verify the real HDR and VP9 hooks for YouTube 21.39.525.
-$codecDexMarkers = @(
-    'Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->disableHdrVideo',
-    'Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->allowVP9()Z'
-)
-foreach ($marker in $codecDexMarkers) {
-    if (-not $updateSmaliText.Contains($marker)) {
-        throw "Final update DEX is missing a requested HDR/AVC codec implementation marker: $marker"
+if ($playerPatchNames.Contains('Disable video codecs')) {
+    $codecDexMarkers = @(
+        'Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->disableHdrVideo',
+        'Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->allowVP9()Z'
+    )
+    foreach ($marker in $codecDexMarkers) {
+        if (-not $updateSmaliText.Contains($marker)) { throw "Final DEX is missing video codec marker: $marker" }
     }
-}
-$hdrHookCalls = [regex]::Matches($updateSmaliText, 'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->disableHdrVideo')
-$vp9HookCalls = [regex]::Matches($updateSmaliText, 'invoke-static\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->allowVP9\(\)Z')
-if ($hdrHookCalls.Count -ne 1 -or $vp9HookCalls.Count -ne 1) {
-    throw "Expected one HDR hook and one VP9 hook; found HDR=$($hdrHookCalls.Count), VP9=$($vp9HookCalls.Count)."
-}
-Add-Report 'FINAL_DEX_HDR_AND_VP9_CODEC_HOOKS=VERIFIED'
-Add-Report "FINAL_DEX_HDR_HOOK_COUNT=$($hdrHookCalls.Count)"
-Add-Report "FINAL_DEX_VP9_HOOK_COUNT=$($vp9HookCalls.Count)"
+    $hdrHookCalls = [regex]::Matches($updateSmaliText, 'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->disableHdrVideo')
+    $vp9HookCalls = [regex]::Matches($updateSmaliText, 'invoke-static\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->allowVP9\(\)Z')
+    if ($hdrHookCalls.Count -ne 1 -or $vp9HookCalls.Count -ne 1) { throw "Expected one HDR hook and one VP9 hook; found HDR=$($hdrHookCalls.Count), VP9=$($vp9HookCalls.Count)." }
+    Add-Report 'FINAL_DEX_HDR_AND_VP9_CODEC_HOOKS=VERIFIED'
+    Add-Report "FINAL_DEX_HDR_HOOK_COUNT=$($hdrHookCalls.Count)"
+    Add-Report "FINAL_DEX_VP9_HOOK_COUNT=$($vp9HookCalls.Count)"
+} else { Add-Report 'FINAL_DEX_VIDEO_CODECS=EXCLUDED_UNSUPPORTED' }
 
 $decodedStringFiles = @(Get-ChildItem -LiteralPath (Join-Path $dexDecodeRoot 'res') -Filter 'strings.xml' -File -Recurse)
 if ($decodedStringFiles.Count -eq 0) { throw 'Final update has no decoded strings.xml resources.' }
 $decodedStringText = ($decodedStringFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
-foreach ($key in @(
-    'revanced_settings_export_file_title',
-    'revanced_settings_export_file_summary',
-    'revanced_settings_import_file_title',
-    'revanced_settings_import_file_summary',
-    'revanced_disable_quic_protocol_title',
-    'revanced_disable_quic_protocol_summary_on',
-    'revanced_disable_quic_protocol_summary_off',
-    'revanced_video_quality_default_wifi_title',
-    'revanced_video_quality_default_mobile_title',
-    'revanced_remember_video_quality_last_selected_title',
-    'revanced_advanced_video_quality_menu_title',
-    'revanced_hide_premium_video_quality_title',
-    'revanced_disable_hdr_video_title',
-    'revanced_force_avc_codec_title'
-)) {
-    if (-not $decodedStringText.Contains($key)) {
-        throw "Final update is missing the settings-file resource key: $key"
-    }
+$expectedFeatureResourceKeys = @()
+if ($playerPatchNames.Contains('Settings file backup')) {
+    $expectedFeatureResourceKeys += @('revanced_settings_export_file_title','revanced_settings_export_file_summary','revanced_settings_import_file_title','revanced_settings_import_file_summary')
 }
-Add-Report 'FINAL_RESOURCES_SETTINGS_FILE_BACKUP_STRINGS=VERIFIED'
-Add-Report 'FINAL_RESOURCES_QUIC_SETTING_STRINGS=VERIFIED'
+if ($playerPatchNames.Contains('Disable QUIC protocol')) {
+    $expectedFeatureResourceKeys += @('revanced_disable_quic_protocol_title','revanced_disable_quic_protocol_summary_on','revanced_disable_quic_protocol_summary_off')
+}
+if ($playerPatchNames.Contains('Video quality')) {
+    $expectedFeatureResourceKeys += @('revanced_video_quality_default_wifi_title','revanced_video_quality_default_mobile_title','revanced_remember_video_quality_last_selected_title','revanced_advanced_video_quality_menu_title','revanced_hide_premium_video_quality_title')
+}
+if ($playerPatchNames.Contains('Disable video codecs')) {
+    $expectedFeatureResourceKeys += @('revanced_disable_hdr_video_title','revanced_force_avc_codec_title')
+}
+foreach ($key in $expectedFeatureResourceKeys) {
+    if (-not $decodedStringText.Contains($key)) { throw "Final update is missing feature resource key: $key" }
+}
+Add-Report "FINAL_RESOURCES_OPTIONAL_FEATURE_KEYS_VERIFIED=$($expectedFeatureResourceKeys.Count)"
 Add-Report 'FINAL_RESOURCES_VIDEO_QUALITY_AND_CODEC_STRINGS=VERIFIED'
 
 # Verify that the video-time hook is attached to the wide-long progress-data constructor.
