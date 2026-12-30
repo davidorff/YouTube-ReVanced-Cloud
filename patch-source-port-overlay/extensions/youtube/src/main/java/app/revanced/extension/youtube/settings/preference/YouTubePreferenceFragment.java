@@ -176,13 +176,23 @@ public class YouTubePreferenceFragment extends ToolbarPreferenceFragment {
 
     private void importSettingsFromUri(Uri uri) {
         try {
-            String json = readSettingsFile(uri);
+            String json = readSettingsFile(uri).trim();
+            if (json.isEmpty()) {
+                json = "{}";
+            } else if (!json.startsWith("{")) {
+                json = "{" + json + "}";
+            }
+            if (!json.endsWith("}")) {
+                throw new IOException("Settings backup is not a complete JSON object.");
+            }
             Setting.validateImportFromJSON(json);
+            // importFromJSON intentionally accepts the compact body without outer braces.
+            String settingsBody = json.substring(1, json.length() - 1);
 
             boolean restartRequired;
             AbstractPreferenceFragment.settingImportInProgress = true;
             try {
-                restartRequired = Setting.importFromJSON(getContext(), json);
+                restartRequired = Setting.importFromJSON(getContext(), settingsBody);
             } finally {
                 AbstractPreferenceFragment.settingImportInProgress = false;
             }
