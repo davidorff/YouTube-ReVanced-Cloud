@@ -1081,14 +1081,21 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
         'revanced_settings_export_file_title',
         'revanced_settings_export_file_summary',
         'revanced_settings_import_file_title',
-        'revanced_settings_import_file_summary',
-        'revanced_disable_quic_protocol_title',
-        'revanced_disable_quic_protocol_summary_on',
-        'revanced_disable_quic_protocol_summary_off'
+        'revanced_settings_import_file_summary'
     )) {
         $matches = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='misc.settings.settingsFileBackupPatch']/string[@name='$key']"))
         if ($matches.Count -ne 1) {
             throw "Expected exactly one $key inside the settings file backup patch; found $($matches.Count)."
+        }
+    }
+    foreach ($key in @(
+        'revanced_disable_quic_protocol_title',
+        'revanced_disable_quic_protocol_summary_on',
+        'revanced_disable_quic_protocol_summary_off'
+    )) {
+        $matches = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='misc.quic.quicProtocolPatch']/string[@name='$key']"))
+        if ($matches.Count -ne 1) {
+            throw "Expected exactly one $key inside the QUIC protocol patch; found $($matches.Count)."
         }
     }
     # Preserve the existing XML indentation but remove whitespace-only lines introduced
