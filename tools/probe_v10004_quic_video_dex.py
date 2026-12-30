@@ -27,7 +27,7 @@ LOWER_CODEC_TERMS = tuple(term.lower() for term in CODEC_TERMS)
 DEEP_INSPECT_OWNERS = {
     "Lorg/chromium/net/CronetEngine$Builder;",
     "Lorg/chromium/net/ExperimentalCronetEngine$Builder;",
-    "Ldwg;", "Lakkz;", "Lqjf;", "Lqjo;", "Lqie;", "Lqiz;",
+    "Ldwg;", "Larca;", "Lakkz;", "Lqjf;", "Lqjo;", "Lqie;", "Lqiz;",
     "Lqjm;", "Lqjp;", "Lqiy;", "Lqiv;", "Laoga;", "Laqkg;",
     "Lnun;", "Laoih;", "Laotl;", "Laepw;", "Lanpl;", "Lcvf;", "Lczp;",
 }
@@ -220,30 +220,6 @@ def main():
                 "snippet": instructions[:100]
             })
 
-        if method.owner in {row["owner"] for row in fingerprint_diagnostics["video_id_parent_candidates"]}:
-            if ({"public", "final"}.issubset(flags) and desc.startswith("(L") and desc.endswith(")V")):
-                child_hit = None
-                for ix, ins in enumerate(instructions):
-                    if not ins.startswith("invoke-interface "):
-                        continue
-                    if not re.search(r"->[^\\s(]+\\([^)]*\\)Ljava/lang/String;", ins):
-                        continue
-                    if ix + 1 >= len(instructions) or not instructions[ix + 1].startswith("move-result-object "):
-                        continue
-                    map_put = next((j for j in range(ix + 2, min(ix + 9, len(instructions)))
-                                    if "Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" in instructions[j]), None)
-                    if map_put is not None:
-                        return_void = next((j for j in range(map_put + 1, min(map_put + 3, len(instructions)))
-                                            if instructions[j].startswith("return-void")), None)
-                        if return_void is not None:
-                            child_hit = {"invoke_index": ix, "map_put_index": map_put, "return_index": return_void}
-                            break
-                if child_hit:
-                    fingerprint_diagnostics["video_id_child_candidates"].append({
-                        "owner": method.owner, "path": method.path, "declaration": method.declaration,
-                        "flags": sorted(flags), "match": child_hit, "snippet": instructions[:120]
-                    })
-
         if ({"public", "final", "declared-synchronized"}.issubset(flags) and
             desc.startswith("(L") and desc.endswith(")V") and
             owner_method_counts.get(method.owner, 0) in (16, 17)):
@@ -341,6 +317,39 @@ def main():
             })
     for owner in deep_inspection:
         deep_inspection[owner].sort(key=lambda row: (row["declaration"], row["path"]))
+
+    # Resolve child methods after the complete parent-owner set is known. DEX
+    # method order is not guaranteed to place the parent before its child.
+    parent_owners = {row["owner"] for row in fingerprint_diagnostics["video_id_parent_candidates"]}
+    for method in methods:
+        if method.owner not in parent_owners:
+            continue
+        if not ({"public", "final"}.issubset(method.flags) and
+                method.descriptor.startswith("(L") and method.descriptor.endswith(")V")):
+            continue
+        instructions = method.instructions
+        for ix, ins in enumerate(instructions):
+            if not ins.startswith("invoke-interface "):
+                continue
+            if not re.search(r"->[^\s(]+\([^)]*\)Ljava/lang/String;", ins):
+                continue
+            if ix + 1 >= len(instructions) or not instructions[ix + 1].startswith("move-result-object "):
+                continue
+            map_put = next((j for j in range(ix + 2, min(ix + 9, len(instructions)))
+                            if "Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;" in instructions[j]), None)
+            if map_put is None:
+                continue
+            return_void = next((j for j in range(map_put + 1, min(map_put + 3, len(instructions)))
+                                if instructions[j].startswith("return-void")), None)
+            if return_void is not None:
+                fingerprint_diagnostics["video_id_child_candidates"].append({
+                    "owner": method.owner, "path": method.path, "declaration": method.declaration,
+                    "flags": sorted(method.flags),
+                    "match": {"invoke_index": ix, "map_put_index": map_put, "return_index": return_void},
+                    "snippet": instructions[:160]
+                })
+                break
+
 
     # Pair every upstream speed-value-change fingerprint candidate with the
     # matching speed value handler in the same owner class.
