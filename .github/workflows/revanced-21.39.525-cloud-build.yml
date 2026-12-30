@@ -413,7 +413,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//misc//settings//SettingsFileBackupPatch.kt"
-              GitBlobSha1 = "b1b9669864af5a07946c19a9990bf6aae840e3c3"
+              GitBlobSha1 = "9f65e3e51df587feed41c4ca8565407481677dea"
             },
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//v10004-settings-strings.xml"
