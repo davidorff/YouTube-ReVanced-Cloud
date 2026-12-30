@@ -148,7 +148,11 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
                 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/player/popup/PlayerPopupPanelsPatch.kt',
                 'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/Setting.java',
                 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/YouTubePreferenceFragment.java',
-                'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsFileBackupPatch.kt'
+                'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsFileBackupPatch.kt',
+                'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/BaseSettings.java',
+                'extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/QUICProtocolPatch.java',
+                'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt',
+                'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt'
             )
             if ($DestinationRelative -notin $approvedFeatureOverlayDestinations) {
                 throw "Refusing to overwrite a differing existing source file: $destination"
@@ -219,6 +223,10 @@ try {
         'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/Setting.java',
         'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/YouTubePreferenceFragment.java',
         'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsFileBackupPatch.kt',
+        'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/BaseSettings.java',
+        'extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/QUICProtocolPatch.java',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/fullscreen/ExitFullscreenPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/fullscreen/OpenVideosFullscreenPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/overlay/CustomPlayerOverlayOpacityPatch.kt',
@@ -343,6 +351,10 @@ try {
     Copy-NewSource 'patch-source-port-overlay/extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/Setting.java' 'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/Setting.java'
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/YouTubePreferenceFragment.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/preference/YouTubePreferenceFragment.java'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsFileBackupPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsFileBackupPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/BaseSettings.java' 'extensions/shared/library/src/main/java/app/revanced/extension/shared/settings/BaseSettings.java'
+    Copy-NewSource 'patch-source-port-overlay/extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/QUICProtocolPatch.java' 'extensions/shared/library/src/main/java/app/revanced/extension/shared/patches/QUICProtocolPatch.java'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt'
 
     # Extended 540's Minimal 1 reads title/channel metadata from VideoInformation.
     # Restore the same data path on the pinned YouTube 21.39.525 patch source.
@@ -957,7 +969,8 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
     $resourceText = [IO.File]::ReadAllText($resourcePath)
     $resourceBlockPaths = @(
         (Join-Path $workspace 'patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml'),
-        (Join-Path $workspace 'patch-source-port-overlay/resources/addresources/v10004-settings-strings.xml')
+        (Join-Path $workspace 'patch-source-port-overlay/resources/addresources/v10004-settings-strings.xml'),
+        (Join-Path $workspace 'patch-source-port-overlay/resources/addresources/v10004-quic-strings.xml')
     )
     foreach ($resourceBlockPath in $resourceBlockPaths) {
         if (-not (Test-Path -LiteralPath $resourceBlockPath -PathType Leaf)) {
@@ -968,7 +981,8 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
     $resourcePatchIds = @(
         'interaction.verticalswipe.verticalVideoSwipeResourcePatch',
         'layout.hide.relatedvideooverlay.hideRelatedVideoOverlayPatch',
-        'misc.settings.settingsFileBackupPatch'
+        'misc.settings.settingsFileBackupPatch',
+        'misc.quic.quicProtocolPatch'
     )
     $sourcePatches = @{}
     foreach ($resourceBlockPath in $resourceBlockPaths) {
@@ -1067,7 +1081,10 @@ internal val BytecodePatchContext.playerControllerSetTimeReferenceMethodOrNull b
         'revanced_settings_export_file_title',
         'revanced_settings_export_file_summary',
         'revanced_settings_import_file_title',
-        'revanced_settings_import_file_summary'
+        'revanced_settings_import_file_summary',
+        'revanced_disable_quic_protocol_title',
+        'revanced_disable_quic_protocol_summary_on',
+        'revanced_disable_quic_protocol_summary_off'
     )) {
         $matches = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='misc.settings.settingsFileBackupPatch']/string[@name='$key']"))
         if ($matches.Count -ne 1) {
