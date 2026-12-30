@@ -889,6 +889,28 @@ private const val REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR =
     Write-Log 'VIDEO_INFORMATION_21_39_525_PLAYBACK_SPEED_HOOK=MODERN_LARSO'
     Write-Log 'VIDEO_INFORMATION_21_39_525_SPEED_SELECTION_HOOK=EXACT_LAQOE_H'
 
+    # Strip the upstream video-quality model adapter as well as its callback hook.
+    # The model adapter alone adds one EXTENSION_VIDEO_QUALITY_INTERFACE implementation
+    # to an obfuscated YouTube class, even when the Video quality patch is disabled.
+    $videoQualityModelBridgePattern = '(?s)        val videoQualityClassType\s*:\s*String.*?(?=        // Detect video quality changes and override the current quality\.)'
+    $videoQualityModelBridgeMatches = [regex]::Matches($videoInformationPatchText, $videoQualityModelBridgePattern)
+    if ($videoQualityModelBridgeMatches.Count -ne 1) {
+        throw "Expected exactly one shared video-quality model bridge to isolate; found $($videoQualityModelBridgeMatches.Count)."
+    }
+    $videoInformationPatchText = [regex]::Replace(
+        $videoInformationPatchText,
+        $videoQualityModelBridgePattern,
+        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) '        // Video-quality model adapters are disabled for YouTube 21.39.525.' + [Environment]::NewLine },
+        [System.Text.RegularExpressions.RegexOptions]::Singleline
+    )
+    if ($videoInformationPatchText.Contains('interfaces.add(EXTENSION_VIDEO_QUALITY_INTERFACE)') -or
+        $videoInformationPatchText.Contains('patch_getQualityName') -or
+        $videoInformationPatchText.Contains('patch_getResolution')) {
+        throw 'Shared VideoInformationPatch still injects a video-quality model interface.'
+    }
+    Write-Log 'VIDEO_INFORMATION_21_39_525_VIDEO_QUALITY_MODEL_BRIDGE=OMITTED_OPTIONAL_FEATURE'
+
+
 
 
     # Strip the upstream legacy quality callback from the shared information patch.
