@@ -21,6 +21,7 @@ RESOURCE_GROUPS = {
     "playback_speed": {"menu_item_playback_speed", "varispeed_unavailable_message"},
 }
 CODEC_TERMS = ("video/avc", "video/x-vnd.on2.vp9", "video/hevc", "vp9", "avc", "h264", "hdr", "getSupportedHdrTypes", "isFeatureSupported")
+LOWER_CODEC_TERMS = tuple(term.lower() for term in CODEC_TERMS)
 
 @dataclass
 class Method:
@@ -71,15 +72,16 @@ def read_resources(root: Path):
                 by_id.setdefault(rid, set()).add(name)
     return by_name, by_id
 
-def resource_names(method, name_to_ids, ids_to_names):
-    names = {m.group(1) for m in RESOURCE_RE.finditer(method.body)}
-    for line in method.instructions:
+def resource_names(method, body, instructions, ids_to_names):
+    # Resource field references are captured directly from smali. Numeric const
+    # IDs are resolved through public.xml. Avoid scanning every resource name
+    # against every line of every DEX method (an O(methods * resources) trap).
+    names = {m.group(1) for m in RESOURCE_RE.finditer(body)}
+    for line in instructions:
         m = CONST_RE.match(line)
         if m:
             try: names.update(ids_to_names.get(int(m.group(1), 0), set()))
             except ValueError: pass
-    for name in name_to_ids:
-        if any("->" + name + ":I" in line for line in method.lines): names.add(name)
     return names
 
 def record(method, evidence=None, limit=18):
@@ -104,10 +106,16 @@ def main():
     quic = {name: {"definitions": [], "call_sites": []} for name in suffixes}
     hdr_calls, codec_rows, quality_rows, speed_rows = [], [], [], []
     for method in methods:
+        # Materialize the method body and instruction list once. The stock APK
+        # contains hundreds of thousands of methods; rebuilding these properties
+        # for every feature-family test multiplies memory traffic substantially.
+        instructions = method.instructions
+        body = method.body
+        body_lower = body.lower()
         for suffix in suffixes:
             if method.owner.endswith("/" + suffix + ";") and method.name == "enableQuic" and method.descriptor.startswith("(Z)L"):
                 quic[suffix]["definitions"].append(record(method, ["enableQuic(boolean) returning Builder"]))
-        for instruction in method.instructions:
+        for instruction in instructions:
             q = QUIC_REF_RE.search(instruction)
             if q:
                 for suffix in suffixes:
@@ -116,10 +124,10 @@ def main():
             if HDR_REF in instruction:
                 hdr_calls.append({"caller_owner": method.owner, "caller": method.declaration, "instruction": instruction})
 
-        terms = [term for term in CODEC_TERMS if term.lower() in method.body.lower()]
+        terms = [CODEC_TERMS[i] for i, term in enumerate(LOWER_CODEC_TERMS) if term in body_lower]
         if terms: codec_rows.append(record(method, terms))
 
-        body, flags, desc = method.body, method.flags, method.descriptor
+        flags, desc = method.flags, method.descriptor
         se = []
         if ({"public", "static"}.issubset(flags) and desc.startswith("(L") and desc.split(")", 1)[-1].startswith("[L")
             and "->size()I" in body and "Ljava/text/DecimalFormat;" in body and '"0.0#"' in body and "new-array" in body and "[F" in body):
@@ -133,7 +141,7 @@ def main():
             se.append("server-side maximum playback speed flag 45719140")
         if se: speed_rows.append(record(method, se))
 
-        rn = resource_names(method, name_to_ids, ids_to_names)
+        rn = resource_names(method, body, instructions, ids_to_names)
         qe = []
         if method.name == "toString" and desc == "()Ljava/lang/String;" and "currentVideoFormat=" in body:
             qe.append("currentVideoFormatToStringMethod")

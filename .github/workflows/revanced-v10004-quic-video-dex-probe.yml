@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: revanced-v10004-quic-video-stock-dex-probe
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   inspect-stock-dex:
