@@ -732,15 +732,17 @@ if ($playerPatchNames.Contains('Video quality')) {
     }
     Add-Report 'FINAL_DEX_VIDEO_QUALITY_DEFAULT_REMEMBER_ADVANCED_PREMIUM=VERIFIED'
 } else {
-    # The shared VideoInformation patch must not leave quality-only interface
-    # assignments behind when the optional Video quality patch is excluded.
-    $qualitySetterCalls = [regex]::Matches(
-        $updateSmaliText,
-        'VideoInformation;->setVideoQuality\('
+    # Verify against application DEX only; extension implementation classes are excluded.
+    $appSmaliFiles = @(
+        Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.smali' -File -Recurse |
+            Where-Object { $_.FullName -notmatch '[\\/](app[\\/]revanced[\\/]extension)[\\/]' }
     )
-    $qualityInterfaceImplementations = [regex]::Matches(
-        $updateSmaliText,
-        '(?m)^\s*\.implements\s+Lapp/revanced/extension/youtube/patches/VideoInformation\$(VideoQualityInterface|VideoQualityMenuInterface);\s*$'
+    if ($appSmaliFiles.Count -eq 0) { throw 'No application smali files found for Video-quality exclusion audit.' }
+    $qualitySetterCalls = @(
+        Select-String -Path $appSmaliFiles.FullName -Pattern 'VideoInformation;->setVideoQuality\('
+    )
+    $qualityInterfaceImplementations = @(
+        Select-String -Path $appSmaliFiles.FullName -Pattern '^\s*\.implements\s+Lapp/revanced/extension/youtube/patches/VideoInformation\$(VideoQualityInterface|VideoQualityMenuInterface);'
     )
     if ($qualitySetterCalls.Count -ne 0 -or $qualityInterfaceImplementations.Count -ne 0) {
         throw "Video quality was excluded but its DEX hooks leaked into the package: setterCalls=$($qualitySetterCalls.Count), interfaceImplementations=$($qualityInterfaceImplementations.Count)."
