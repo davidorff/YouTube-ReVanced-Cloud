@@ -156,6 +156,7 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
                 $RelativeLegacyVideoInformation,
                 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt',
+                'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityInstrumentationPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt',
@@ -373,6 +374,7 @@ try {
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java' $RelativeLegacyVideoInformation
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityInstrumentationPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityInstrumentationPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt'
 
@@ -524,66 +526,14 @@ import app.revanced.patches.youtube.video.videoid.hookPlayerResponseVideoId
     Write-Log 'VIDEO_INFORMATION_21_39_525_LEGACY_DIRECT_VIDEO_ID_HOOKS=OMITTED'
     Write-Log 'VIDEO_INFORMATION_PLAYER_RESPONSE_VIDEO_ID_HOOK=RETAINED'
 
-    $playerInitQualityBridgeAnchor = @'
-            addSeekInterfaceMethods(
-                playerInitMethod.classDef,
-                classDef.getSeekMethod(),
-                classDef.getSeekRelativeMethod(),
-            )
-'@
-    $playerInitQualityBridgeAddition = @'
-            addSeekInterfaceMethods(
-                playerInitMethod.classDef,
-                classDef.getSeekMethod(),
-                classDef.getSeekRelativeMethod(),
-            )
-
-            // YouTube 21.39.525 applies video quality through this player controller.
-            val qualityControllerClass = playerInitMethod.classDef
-            val qualityCommandCandidates = qualityControllerClass.methods.filter { method ->
-                method.name == "Z" &&
-                    method.returnType == "V" &&
-                    method.parameterTypes == listOf("Laknd;") &&
-                    (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
-                    (method.accessFlags and AccessFlags.FINAL.value) != 0
-            }
-            if (qualityCommandCandidates.size != 1) {
-                throw PatchException(
-                    "Expected one modern player quality command Z(Laknd;)V; found ${qualityCommandCandidates.size}.",
-                )
-            }
-            val qualityCommand = qualityCommandCandidates.single()
-            if (!qualityControllerClass.interfaces.contains(EXTENSION_VIDEO_QUALITY_MENU_INTERFACE)) {
-                qualityControllerClass.interfaces.add(EXTENSION_VIDEO_QUALITY_MENU_INTERFACE)
-            }
-            val qualityBridge = ImmutableMethod(
-                qualityControllerClass.type,
-                "patch_setQuality",
-                listOf(ImmutableMethodParameter(EXTENSION_VIDEO_QUALITY_INTERFACE, null, "quality")),
-                "V",
-                AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
-                null,
-                null,
-                MutableMethodImplementation(2),
-            ).toMutable().apply {
-                addInstructions(
-                    0,
-                    """
-                        check-cast p1, Laknd;
-                        invoke-virtual { p0, p1 }, ${qualityCommand.definingClass}->${qualityCommand.name}(Laknd;)V
-                        return-void
-                    """,
-                )
-            }
-            qualityControllerClass.methods.add(qualityBridge)
-            println("VIDEO_QUALITY_PLAYER_BRIDGE=${qualityControllerClass.type}->patch_setQuality")
-'@
-    $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $playerInitQualityBridgeAnchor $playerInitQualityBridgeAddition 'Expose the 21.39.525 player quality command'
-    if (-not $videoInformationPatchText.Contains('patch_setQuality') -or
-        -not $videoInformationPatchText.Contains('qualityCommandCandidates')) {
-        throw 'Modern player quality bridge insertion failed.'
+    # Do not add video-quality interfaces to the shared player controller.
+    # Video quality is optional and its current 21.39.525 callback has a verifier
+    # register-type conflict. The base app must retain only shared player hooks.
+    if ($videoInformationPatchText.Contains('qualityCommandCandidates') -or
+        $videoInformationPatchText.Contains('VIDEO_QUALITY_PLAYER_BRIDGE=')) {
+        throw 'Unexpected optional video-quality player bridge remains in shared VideoInformationPatch.'
     }
-    Write-Log 'VIDEO_INFORMATION_21_39_525_PLAYER_QUALITY_BRIDGE=APPLIED'
+    Write-Log 'VIDEO_INFORMATION_21_39_525_PLAYER_QUALITY_BRIDGE=OMITTED_OPTIONAL_FEATURE'
 
     $legacySeekbarLengthBlock = @'
         with(createVideoPlayerSeekbarMethod) {
@@ -943,68 +893,26 @@ private const val REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR =
 
 
 
-    $modernVideoQualityHookBlock = @'
-        val modernQualityOwner = firstClassDef("Larde;")
-        val modernQualityMethodCandidates = modernQualityOwner.methods.filter { method ->
-            method.name == "jN" &&
-                method.returnType == "V" &&
-                method.parameterTypes == listOf("Laoih;")
-        }
-        if (modernQualityMethodCandidates.size != 1) {
-            throw PatchException(
-                "Expected one modern Larde.jN(Laoih;)V quality builder; found ${modernQualityMethodCandidates.size}.",
-            )
-        }
-        val modernQualityMethod = modernQualityMethodCandidates.single()
-        val modernQualityInstructions = modernQualityMethod.implementation?.instructions
-            ?: throw PatchException("Modern Larde.jN quality builder has no implementation.")
-        val qualityCallbackIndices = modernQualityInstructions.mapIndexedNotNull { index, instruction ->
-            val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
-            if (
-                instruction.opcode == Opcode.INVOKE_INTERFACE &&
-                reference != null &&
-                reference.definingClass == "Lardc;" &&
-                reference.name == "l" &&
-                reference.parameterTypes == listOf("[Laknd;", "I", "Z") &&
-                reference.returnType == "V"
-            ) index else null
-        }
-        if (qualityCallbackIndices.size != 1) {
-            throw PatchException(
-                "Expected one Lardc.l([Laknd;IZ)V quality callback; found ${qualityCallbackIndices.size}.",
-            )
-        }
-        val qualityCallbackIndex = qualityCallbackIndices.single()
-        val qualityCallbackRegisters = modernQualityMethod.getInstruction<FiveRegisterInstruction>(qualityCallbackIndex)
-        val qualityArrayRegister = qualityCallbackRegisters.registerD
-        val selectedQualityIndexRegister = qualityCallbackRegisters.registerE
-        modernQualityMethod.addInstructions(
-            qualityCallbackIndex,
-            """
-                check-cast v$qualityArrayRegister, [$EXTENSION_VIDEO_QUALITY_INTERFACE
-                invoke-static { v$qualityArrayRegister, v$selectedQualityIndexRegister }, $EXTENSION_CLASS_DESCRIPTOR->setVideoQualityFromPlayer([${EXTENSION_VIDEO_QUALITY_INTERFACE}I)I
-                move-result v$selectedQualityIndexRegister
-            """,
-        )
-        println("VIDEO_QUALITY_MODERN_TARGET=Larde.jN->Lardc.l")
-'@
-    $legacyVideoQualityHookPattern = '(?s)        // Detect video quality changes and override the current quality\..*?(?=        onCreateHook\(EXTENSION_CLASS_DESCRIPTOR, "initialize"\))'
+    # Strip the upstream legacy quality callback from the shared information patch.
+    # It is reintroduced only by the optional VideoQualityInstrumentationPatch
+    # dependency when the Video quality patch itself is selected.
+    $legacyVideoQualityHookPattern = '(?s)        // Detect video quality changes and override the current quality\\..*?(?=        onCreateHook\\(EXTENSION_CLASS_DESCRIPTOR, "initialize"\\))'
     $legacyVideoQualityHookMatches = [regex]::Matches($videoInformationPatchText, $legacyVideoQualityHookPattern)
     if ($legacyVideoQualityHookMatches.Count -ne 1) {
-        throw "Expected exactly one legacy video-quality handler; found $($legacyVideoQualityHookMatches.Count)."
+        throw "Expected exactly one legacy video-quality handler to isolate; found $($legacyVideoQualityHookMatches.Count)."
     }
     $videoInformationPatchText = [regex]::Replace(
         $videoInformationPatchText,
         $legacyVideoQualityHookPattern,
-        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $modernVideoQualityHookBlock + [Environment]::NewLine },
+        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) '        // Optional Video quality instrumentation is isolated in VideoQualityInstrumentationPatch.' + [Environment]::NewLine },
         [System.Text.RegularExpressions.RegexOptions]::Singleline
     )
-    if (-not $videoInformationPatchText.Contains('setVideoQualityFromPlayer') -or
-        -not $videoInformationPatchText.Contains('modernQualityMethodCandidates') -or
+    if ($videoInformationPatchText.Contains('setVideoQualityFromPlayer') -or
+        $videoInformationPatchText.Contains('modernQualityMethodCandidates') -or
         $videoInformationPatchText.Contains('videoQualitySetterMethod.immutableClassDef')) {
-        throw 'Modern video-quality hook did not replace the legacy menu resource hook.'
+        throw 'Shared VideoInformationPatch still contains an optional video-quality callback.'
     }
-    Write-Log 'VIDEO_INFORMATION_21_39_525_VIDEO_QUALITY_HOOK=MODERN_LARDE_ARRAY'
+    Write-Log 'VIDEO_INFORMATION_21_39_525_VIDEO_QUALITY_HOOK=OMITTED_OPTIONAL_FEATURE'
 
     if (-not $videoInformationPatchText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
         $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata resolver'
