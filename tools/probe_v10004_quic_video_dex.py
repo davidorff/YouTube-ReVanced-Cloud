@@ -23,6 +23,14 @@ RESOURCE_GROUPS = {
 CODEC_TERMS = ("video/avc", "video/x-vnd.on2.vp9", "video/hevc", "vp9", "avc", "h264", "hdr", "getSupportedHdrTypes", "isFeatureSupported")
 LOWER_CODEC_TERMS = tuple(term.lower() for term in CODEC_TERMS)
 
+DEEP_INSPECT_OWNERS = {
+    "Lorg/chromium/net/CronetEngine$Builder;",
+    "Lorg/chromium/net/ExperimentalCronetEngine$Builder;",
+    "Ldwg;", "Lakkz;", "Lqjf;", "Lqjo;", "Lqie;", "Lqiz;",
+    "Lqjm;", "Lqjp;", "Lqiy;", "Lqiv;", "Laoga;", "Laqkg;",
+    "Lnun;", "Laoih;", "Laotl;", "Laepw;", "Lanpl;", "Lcvf;", "Lczp;",
+}
+
 @dataclass
 class Method:
     owner: str
@@ -153,12 +161,29 @@ def main():
         if qe: quality_rows.append(record(method, qe))
 
     resources = {group: {n: sorted(name_to_ids.get(n, set())) for n in sorted(names)} for group, names in RESOURCE_GROUPS.items()}
+
+    # Include complete method bodies for a small, audited set of DEX owner classes.
+    # This is read-only evidence used to port exact fingerprints and distinguish
+    # bridge methods from concrete implementations without broad string heuristics.
+    deep_inspection = {}
+    for method in methods:
+        if method.owner in DEEP_INSPECT_OWNERS:
+            deep_inspection.setdefault(method.owner, []).append({
+                "path": method.path,
+                "declaration": method.declaration,
+                "flags": sorted(method.flags),
+                "line_count": len(method.lines),
+                "body": method.lines[:180],
+            })
+    for owner in deep_inspection:
+        deep_inspection[owner].sort(key=lambda row: (row["declaration"], row["path"]))
     report = {
         "target": {"youtube_version": "21.39.525", "stock_sha256_expected": EXPECTED_STOCK_SHA256,
                    "decoded_root": str(root), "method_count": len(methods), "resource_groups": resources},
         "quic": {k: {"definition_count": len(v["definitions"]), "definitions": v["definitions"],
                      "call_site_count": len(v["call_sites"]), "call_sites": v["call_sites"]} for k, v in quic.items()},
         "hdr": {"get_supported_hdr_types_call_site_count": len(hdr_calls), "call_sites": hdr_calls},
+        "deep_inspection": deep_inspection,
         "video_quality_candidate_count": len(quality_rows), "video_quality_candidates": quality_rows[:80],
         "playback_speed_candidate_count": len(speed_rows), "playback_speed_candidates": speed_rows[:80],
         "codec_candidate_count": len(codec_rows), "codec_candidates": codec_rows[:120],
@@ -181,6 +206,12 @@ def main():
         md.extend([f"### {suffix}", f"- Definitions: {row['definition_count']}", f"- Call sites: {row['call_site_count']}"])
         for item in row["definitions"]: md.append("- Definition: " + item["owner"] + "->" + item["declaration"])
         for item in row["call_sites"][:40]: md.append("- Call: " + item["caller_owner"] + "->" + item["caller"] + " -> " + item["target"])
+    md.extend(["", "## Selected class method details"])
+    for owner, rows in deep_inspection.items():
+        md.extend(["", "### " + owner])
+        for row in rows:
+            md.append("- " + row["declaration"] + " [" + ", ".join(row["flags"]) + "] " + row["path"])
+            md.extend(["  " + line for line in row["body"][:80]])
     md.extend(["", "## Quality resources"])
     for group, values in resources.items():
         md.append("### " + group)
