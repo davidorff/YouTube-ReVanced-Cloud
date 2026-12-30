@@ -741,13 +741,24 @@ if ($playerPatchNames.Contains('Video quality')) {
     $qualitySetterCalls = @(
         Select-String -Path $appSmaliFiles.FullName -Pattern 'VideoInformation;->setVideoQuality\('
     )
+    $qualityModernSetterCalls = @(
+        Select-String -Path $appSmaliFiles.FullName -Pattern 'VideoInformation;->setVideoQualityFromPlayer\('
+    )
+    $qualityArrayCasts = @(
+        Select-String -Path $appSmaliFiles.FullName -Pattern 'check-cast\s+v\d+,\s*\[Lapp/revanced/extension/youtube/patches/VideoInformation\$VideoQualityInterface;'
+    )
     $qualityInterfaceImplementations = @(
         Select-String -Path $appSmaliFiles.FullName -Pattern '^\s*\.implements\s+Lapp/revanced/extension/youtube/patches/VideoInformation\$(VideoQualityInterface|VideoQualityMenuInterface);'
     )
-    if ($qualitySetterCalls.Count -ne 0 -or $qualityInterfaceImplementations.Count -ne 0) {
-        throw "Video quality was excluded but its DEX hooks leaked into the package: setterCalls=$($qualitySetterCalls.Count), interfaceImplementations=$($qualityInterfaceImplementations.Count)."
+    if ($qualitySetterCalls.Count -ne 0 -or
+        $qualityModernSetterCalls.Count -ne 0 -or
+        $qualityArrayCasts.Count -ne 0 -or
+        $qualityInterfaceImplementations.Count -ne 0) {
+        throw "Video quality was excluded but DEX hooks leaked into the package: legacySetter=$($qualitySetterCalls.Count), modernSetter=$($qualityModernSetterCalls.Count), arrayCasts=$($qualityArrayCasts.Count), interfaceImplementations=$($qualityInterfaceImplementations.Count)."
     }
     Add-Report 'FINAL_DEX_VIDEO_QUALITY=EXCLUDED_NO_QUALITY_HOOKS_VERIFIED'
+    Add-Report "FINAL_DEX_VIDEO_QUALITY_MODERN_SETTER_COUNT=$($qualityModernSetterCalls.Count)"
+    Add-Report "FINAL_DEX_VIDEO_QUALITY_ARRAY_CAST_COUNT=$($qualityArrayCasts.Count)"
 }
 
 if ($playerPatchNames.Contains('Disable video codecs')) {
