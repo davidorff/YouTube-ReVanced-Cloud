@@ -874,7 +874,7 @@ private const val REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR =
     $videoInformationPatchText = [regex]::Replace(
         $videoInformationPatchText,
         $playbackSpeedHooksPattern,
-        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $modernPlaybackSpeedHookBlock },
+        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $modernPlaybackSpeedHookBlock + [Environment]::NewLine },
         [System.Text.RegularExpressions.RegexOptions]::Singleline
     )
     if (-not $videoInformationPatchText.Contains('Larso;->S(F)V') -or
@@ -939,7 +939,7 @@ private const val REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR =
     $videoInformationPatchText = [regex]::Replace(
         $videoInformationPatchText,
         $legacyVideoQualityHookPattern,
-        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $modernVideoQualityHookBlock },
+        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $modernVideoQualityHookBlock + [Environment]::NewLine },
         [System.Text.RegularExpressions.RegexOptions]::Singleline
     )
     if (-not $videoInformationPatchText.Contains('setVideoQualityFromPlayer') -or
