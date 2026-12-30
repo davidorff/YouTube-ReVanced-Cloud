@@ -411,9 +411,13 @@ foreach ($playerPatchName in $playerPatchCandidates) {
         Add-Report "PLAYER_PATCH_PROBE=PASS NAME=$playerPatchName"
     } else {
         Add-Report "PLAYER_PATCH_PROBE=BLOCKED NAME=$playerPatchName EXIT=$probeExit"
-        $detail = @($probeOutput | ForEach-Object { [string]$_ } | Where-Object {
-            $_ -match 'failed|incompatible|fingerprint|Required value|not found|Exception|ERROR|Caused by:|^\s*at app\.revanced|^\s*at java\.'
-        } | Select-Object -Last 24)
+        $detailHeaders = @($probeOutput | ForEach-Object { [string]$_ } | Where-Object {
+            $_ -match 'SEVERE:|failed\s*:|incompatible|fingerprint|Required value|not found|Exception|ERROR|Caused by:'
+        } | Select-Object -First 16)
+        $detailFrames = @($probeOutput | ForEach-Object { [string]$_ } | Where-Object {
+            $_ -match '^\s*at app\.revanced|^\s*at java\.'
+        } | Select-Object -First 16)
+        $detail = @($detailHeaders + $detailFrames | Select-Object -Unique)
         foreach ($detailLine in $detail) { Add-Report "PLAYER_PATCH_PROBE_DETAIL=$detailLine" }
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }

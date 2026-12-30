@@ -856,15 +856,68 @@ private const val REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR =
                 :continuePlaybackSpeed
             """,
         )
-        videoQualityChangedMethodMatch.immutableClassDef.playbackSpeedMenuSpeedChangedMethodMatch.let {
-            it.method.apply {
-                val index = it[0]
-                speedSelectionInsertMethod = this
-                speedSelectionInsertIndex = index + 1
-                speedSelectionValueRegister =
-                    getInstruction<TwoRegisterInstruction>(index).registerA
-            }
+        // YouTube 21.39.525 uses the Litho speed flyout callback directly:
+        // Laqoe.h(Lbpec;)Lbaoj; reads Lbpec.b:F and passes that float to Larso.S(F)V.
+        // Avoid the upstream global video-quality changed-method heuristic, which
+        // has multiple unrelated candidates in this target and can select the wrong class.
+        val modernSpeedSelectionOwner = firstClassDef("Laqoe;")
+        val modernSpeedSelectionMethodCandidates = modernSpeedSelectionOwner.methods.filter { method ->
+            method.name == "h" &&
+                method.returnType == "Lbaoj;" &&
+                method.parameterTypes == listOf("Lbpec;") &&
+                (method.accessFlags and AccessFlags.PUBLIC.value) != 0 &&
+                (method.accessFlags and AccessFlags.FINAL.value) != 0
         }
+        if (modernSpeedSelectionMethodCandidates.size != 1) {
+            throw PatchException(
+                "Expected one modern Laqoe.h(Lbpec;)Lbaoj; speed-selection callback; " +
+                    "found ${modernSpeedSelectionMethodCandidates.size}.",
+            )
+        }
+        val modernSpeedSelectionMethod = modernSpeedSelectionMethodCandidates.single()
+        val modernSpeedSelectionInstructions = modernSpeedSelectionMethod.implementation?.instructions?.toList()
+            ?: throw PatchException("Modern Laqoe.h playback-speed selection callback has no implementation.")
+
+        val speedValueReadIndices = modernSpeedSelectionInstructions.mapIndexedNotNull { index, instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference as? FieldReference
+            if (
+                instruction.opcode == Opcode.IGET &&
+                reference != null &&
+                reference.definingClass == "Lbpec;" &&
+                reference.name == "b" &&
+                reference.type == "F"
+            ) index else null
+        }
+        if (speedValueReadIndices.size != 1) {
+            throw PatchException(
+                "Expected one Lbpec.b:F selected-speed read in Laqoe.h; " +
+                    "found ${speedValueReadIndices.size}.",
+            )
+        }
+        val speedValueReadIndex = speedValueReadIndices.single()
+        val speedSetterIndex = speedValueReadIndex + 1
+        val speedSetterReference =
+            (modernSpeedSelectionInstructions.getOrNull(speedSetterIndex) as? ReferenceInstruction)?.reference as? MethodReference
+        if (
+            modernSpeedSelectionInstructions.getOrNull(speedSetterIndex)?.opcode != Opcode.INVOKE_VIRTUAL ||
+            speedSetterReference == null ||
+            speedSetterReference.definingClass != "Larso;" ||
+            speedSetterReference.name != "S" ||
+            speedSetterReference.parameterTypes != listOf("F") ||
+            speedSetterReference.returnType != "V"
+        ) {
+            throw PatchException(
+                "Laqoe.h selected-speed field is not immediately passed to Larso.S(F)V.",
+            )
+        }
+
+        speedSelectionInsertMethod = modernSpeedSelectionMethod
+        speedSelectionInsertIndex = speedValueReadIndex + 1
+        speedSelectionValueRegister =
+            modernSpeedSelectionMethod.getInstruction<TwoRegisterInstruction>(speedValueReadIndex).registerA
+        println("VIDEO_SPEED_SELECTION_TARGET=Laqoe.h(Lbpec;)Lbaoj;")
+        println("VIDEO_SPEED_SELECTION_VALUE=Lbpec;->b:F")
+        println("VIDEO_SPEED_SELECTION_APPLY=Larso;->S(F)V")
         println("VIDEO_SPEED_MODERN_TARGET=Larso;->S(F)V")
 '@
     $playbackSpeedHooksMatches = [regex]::Matches($videoInformationPatchText, $playbackSpeedHooksPattern)
@@ -879,10 +932,14 @@ private const val REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR =
     )
     if (-not $videoInformationPatchText.Contains('Larso;->S(F)V') -or
         -not $videoInformationPatchText.Contains('getPlaybackSpeedOverride()F') -or
-        -not $videoInformationPatchText.Contains('setPlaybackSpeedMethodIndex = 8')) {
-        throw 'Modern playback-speed setter injection is incomplete.'
+        -not $videoInformationPatchText.Contains('setPlaybackSpeedMethodIndex = 8') -or
+        -not $videoInformationPatchText.Contains('Laqoe.h(Lbpec;)Lbaoj;') -or
+        -not $videoInformationPatchText.Contains('Lbpec;->b:F') -or
+        $videoInformationPatchText.Contains('videoQualityChangedMethodMatch.immutableClassDef.playbackSpeedMenuSpeedChangedMethodMatch')) {
+        throw 'Modern playback-speed setter/selection injection is incomplete or retains the indirect legacy selector.'
     }
     Write-Log 'VIDEO_INFORMATION_21_39_525_PLAYBACK_SPEED_HOOK=MODERN_LARSO'
+    Write-Log 'VIDEO_INFORMATION_21_39_525_SPEED_SELECTION_HOOK=EXACT_LAQOE_H'
 
 
 
