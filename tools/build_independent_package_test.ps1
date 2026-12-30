@@ -341,7 +341,8 @@ $playerPatchCandidates = @(
     'Downloads',
     'Playback speed',
     'Video quality',
-    'Settings file backup'
+    'Settings file backup',
+    'Disable QUIC protocol'
 )
 $playerPatchNames = [System.Collections.Generic.List[string]]::new()
 $playerProbeRoot = Join-Path $WorkRoot "player-patch-probes-$stamp"
@@ -416,7 +417,7 @@ foreach ($playerPatchName in $playerPatchCandidates) {
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
 
-    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Settings file backup') -and
+    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Settings file backup','Disable QUIC protocol') -and
         -not $playerPatchNames.Contains($playerPatchName)) {
         throw "Required player patch failed its independent probe: $playerPatchName. Stopping before optional player patch probes."
     }
@@ -440,7 +441,7 @@ if ($missingRequiredUserPlayerPatches.Count -gt 0) {
     throw "Requested player feature probe did not pass for: $($missingRequiredUserPlayerPatches -join ', '). Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, and the required playlist panel suppression patch."
 }
 
-$requiredUserSettingsPatches = @('Settings file backup')
+$requiredUserSettingsPatches = @('Settings file backup','Disable QUIC protocol')
 $missingRequiredUserSettingsPatches = @($requiredUserSettingsPatches | Where-Object { -not $playerPatchNames.Contains($_) })
 Add-Report "USER_REQUESTED_SETTINGS_PATCHES_REQUIRED=$($requiredUserSettingsPatches -join ';')"
 Add-Report "USER_REQUESTED_SETTINGS_PATCHES_MISSING=$($missingRequiredUserSettingsPatches -join ';')"
@@ -684,6 +685,27 @@ foreach ($marker in @(
 Add-Report 'FINAL_DEX_SETTINGS_FILE_BACKUP_AND_RESTORE=VERIFIED'
 Add-Report 'FINAL_DEX_SETTINGS_IMPORT_PREFLIGHT_VALIDATION=VERIFIED'
 
+# QUIC patch must be injected into both real Cronet Builder implementations.
+# The Experimental builder bridge delegates to its concrete override; verifying the
+# two concrete methods plus both target references avoids double-patching the bridge.
+$quicDexMarkers = @(
+    'Lorg/chromium/net/CronetEngine$Builder;->enableQuic(Z)Lorg/chromium/net/CronetEngine$Builder;',
+    'Lorg/chromium/net/ExperimentalCronetEngine$Builder;->enableQuic(Z)Lorg/chromium/net/ExperimentalCronetEngine$Builder;',
+    'QUICProtocolPatch;->disableQUIC(Z)Z',
+    'BaseSettings;->DISABLE_QUIC_PROTOCOL'
+)
+foreach ($marker in $quicDexMarkers) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a required QUIC implementation marker: $marker"
+    }
+}
+$quicHelperCalls = [regex]::Matches($updateSmaliText, 'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/shared/patches/QUICProtocolPatch;->disableQUIC\(Z\)Z')
+if ($quicHelperCalls.Count -ne 2) {
+    throw "Expected exactly two concrete Cronet QUIC helper injections; found $($quicHelperCalls.Count)."
+}
+Add-Report 'FINAL_DEX_QUIC_CRONET_BASE_AND_EXPERIMENTAL_HOOKS=VERIFIED'
+Add-Report 'FINAL_DEX_QUIC_HOOK_COUNT=2'
+
 $decodedStringFiles = @(Get-ChildItem -LiteralPath (Join-Path $dexDecodeRoot 'res') -Filter 'strings.xml' -File -Recurse)
 if ($decodedStringFiles.Count -eq 0) { throw 'Final update has no decoded strings.xml resources.' }
 $decodedStringText = ($decodedStringFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
@@ -691,13 +713,17 @@ foreach ($key in @(
     'revanced_settings_export_file_title',
     'revanced_settings_export_file_summary',
     'revanced_settings_import_file_title',
-    'revanced_settings_import_file_summary'
+    'revanced_settings_import_file_summary',
+    'revanced_disable_quic_protocol_title',
+    'revanced_disable_quic_protocol_summary_on',
+    'revanced_disable_quic_protocol_summary_off'
 )) {
     if (-not $decodedStringText.Contains($key)) {
         throw "Final update is missing the settings-file resource key: $key"
     }
 }
 Add-Report 'FINAL_RESOURCES_SETTINGS_FILE_BACKUP_STRINGS=VERIFIED'
+Add-Report 'FINAL_RESOURCES_QUIC_SETTING_STRINGS=VERIFIED'
 
 # Verify that the video-time hook is attached to the wide-long progress-data constructor.
 # This rejects the v9989 regression that injected p1,p2 into the zero-argument bQ()Z method.
