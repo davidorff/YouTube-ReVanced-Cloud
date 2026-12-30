@@ -156,7 +156,6 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
                 $RelativeLegacyVideoInformation,
                 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt',
-                'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityInstrumentationPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt',
@@ -374,7 +373,6 @@ try {
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java' $RelativeLegacyVideoInformation
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt'
-    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityInstrumentationPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityInstrumentationPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt'
 
@@ -894,8 +892,8 @@ private const val REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR =
 
 
     # Strip the upstream legacy quality callback from the shared information patch.
-    # It is reintroduced only by the optional VideoQualityInstrumentationPatch
-    # dependency when the Video quality patch itself is selected.
+    # Keep video-quality-only bytecode integration disabled for this target.
+    # Shared player information hooks must not inject a non-matching quality array cast.
     $legacyVideoQualityHookPattern = '(?s)        // Detect video quality changes and override the current quality\..*?(?=        onCreateHook\(EXTENSION_CLASS_DESCRIPTOR, "initialize"\))'
     $legacyVideoQualityHookMatches = [regex]::Matches($videoInformationPatchText, $legacyVideoQualityHookPattern)
     if ($legacyVideoQualityHookMatches.Count -ne 1) {
@@ -904,7 +902,7 @@ private const val REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR =
     $videoInformationPatchText = [regex]::Replace(
         $videoInformationPatchText,
         $legacyVideoQualityHookPattern,
-        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) '        // Optional Video quality instrumentation is isolated in VideoQualityInstrumentationPatch.' + [Environment]::NewLine },
+        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) '        // Video-quality instrumentation is disabled for YouTube 21.39.525.' + [Environment]::NewLine },
         [System.Text.RegularExpressions.RegexOptions]::Singleline
     )
     if ($videoInformationPatchText.Contains('setVideoQualityFromPlayer') -or
