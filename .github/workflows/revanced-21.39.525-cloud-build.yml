@@ -314,7 +314,6 @@ jobs:
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt
-            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityInstrumentationPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt
 
@@ -475,10 +474,6 @@ jobs:
               GitBlobSha1 = "12565c4e496f972d95731bd2672344faa1a17530"
             },
             @{
-              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//quality//VideoQualityInstrumentationPatch.kt"
-              GitBlobSha1 = "a2cb4663cbe5e003f29120f160e8a258a3896977"
-            },
-            @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//quality//RememberVideoQualityPatch.kt"
               GitBlobSha1 = "22398b9bb5d786555f8d83a6efaf21649fb3c639"
             },
@@ -515,7 +510,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "9c014eb56a91274dcf3d0c13ad558f2112ac9563"
+          $expectedSourceBuilderBlob = "1a21dfbfdcbcf55e148f9cab18f86060e828b1a5"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }
