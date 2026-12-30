@@ -113,6 +113,15 @@ def main():
     suffixes = ("CronetEngine$Builder", "ExperimentalCronetEngine$Builder")
     quic = {name: {"definitions": [], "call_sites": []} for name in suffixes}
     hdr_calls, codec_rows, quality_rows, speed_rows = [], [], [], []
+    fingerprint_diagnostics = {
+        "video_quality_changed_method_candidates": [],
+        "playback_speed_menu_parent_candidates": [],
+        "playback_speed_menu_value_change_candidates": [],
+        "video_quality_advanced_menu_candidates": [],
+        "video_quality_bottom_sheet_inflate_candidates": [],
+        "video_quality_item_parent_candidates": [],
+        "vp9_capability_candidates": [],
+    }
     for method in methods:
         # Materialize the method body and instruction list once. The stock APK
         # contains hundreds of thousands of methods; rebuilding these properties
@@ -136,6 +145,96 @@ def main():
         if terms: codec_rows.append(record(method, terms))
 
         flags, desc = method.flags, method.descriptor
+
+        def op_at(index):
+            return instructions[index].split(None, 1)[0] if index < len(instructions) else ""
+
+        def field_ref_type(line):
+            m = re.search(r"->[A-Za-z0-9_$]+:([^\s]+)", line)
+            return m.group(1) if m else ""
+
+        # Candidate equivalent of the pinned upstream videoQualityChangedMethodMatch.
+        # This is deliberately diagnostic: the exact Patcher predicate is still used
+        # in the independent patch probe before any compatibility selector is enabled.
+        if {"public", "final"}.issubset(flags) and desc.startswith("(L") and ")L" in desc:
+            iget_i = [i for i, line in enumerate(instructions) if op_at(i) == "iget" and field_ref_type(line) == "I"]
+            for first_i in iget_i:
+                if_ne = next((i for i in range(first_i + 1, min(first_i + 10, len(instructions))) if op_at(i) == "if-ne"), None)
+                if if_ne is None:
+                    continue
+                new_instance = next((i for i in range(if_ne + 1, min(if_ne + 7, len(instructions))) if op_at(i) == "new-instance"), None)
+                if new_instance is None:
+                    continue
+                iget_object = next((i for i in range(new_instance + 1, min(new_instance + 8, len(instructions))) if op_at(i) == "iget-object"), None)
+                if iget_object is None:
+                    continue
+                check_cast = next((i for i in range(iget_object + 1, min(iget_object + 4, len(instructions))) if op_at(i) == "check-cast"), None)
+                if check_cast is None:
+                    continue
+                second_iget_i = next((i for i in range(check_cast + 1, min(check_cast + 6, len(instructions))) if op_at(i) == "iget" and field_ref_type(instructions[i]) == "I"), None)
+                if second_iget_i is not None:
+                    fingerprint_diagnostics["video_quality_changed_method_candidates"].append({
+                        "owner": method.owner, "path": method.path, "declaration": method.declaration,
+                        "flags": sorted(flags), "instruction_indices": [first_i, if_ne, new_instance, iget_object, check_cast, second_iget_i],
+                        "snippet": instructions[max(0, first_i-2):min(len(instructions), second_iget_i+3)]
+                    })
+                    break
+
+        # Pinned upstream onPlaybackSpeedItemClickParentMethod shape: public static
+        # (Context, String) -> object; class has exactly eight declared methods.
+        if ({"public", "static"}.issubset(flags) and
+            re.match(r"^\(L[^;]+;Ljava/lang/String;\)L[^;]+;$", desc) and
+            "getSupportFragmentManager" in body and len([m for m in methods if m.owner == method.owner]) == 8):
+            click_method = next((m for m in methods if m.owner == method.owner and
+                m.name == "onItemClick" and m.descriptor.startswith("(Landroid/widget/AdapterView;Landroid/view/View;IJ)V")), None)
+            fingerprint_diagnostics["playback_speed_menu_parent_candidates"].append({
+                "owner": method.owner, "path": method.path, "declaration": method.declaration,
+                "class_method_count": 8,
+                "click_handler": None if click_method is None else click_method.declaration,
+                "click_handler_snippet": [] if click_method is None else click_method.instructions[:45],
+                "factory_snippet": instructions[:24]
+            })
+
+        # Advanced quality menu upstream fingerprint uses a static array factory
+        # whose initial opcodes are const/4, const/4, if-eqz, iget-boolean, if-nez.
+        if ({"static"}.issubset(flags) and desc.startswith("(Landroid/content/Context;L") and desc.endswith(")[L")):
+            first_ops = [op_at(i) for i in range(min(5, len(instructions)))]
+            if first_ops == ["const/4", "const/4", "if-eqz", "iget-boolean", "if-nez"] and "video_quality_quick_menu_advanced_menu_description" in resource_names(method, body, instructions, ids_to_names):
+                fingerprint_diagnostics["video_quality_advanced_menu_candidates"].append({
+                    "owner": method.owner, "path": method.path, "declaration": method.declaration,
+                    "flags": sorted(flags), "first_opcodes": first_ops, "snippet": instructions[:45]
+                })
+
+        # Old quality list/flyout inflater exact descriptor and upstream opcode prefix.
+        if ({"public", "final"}.issubset(flags) and
+            desc == "(Landroid/view/LayoutInflater;Landroid/view/ViewGroup;Landroid/os/Bundle;)Landroid/view/View;" and
+            "video_quality_bottom_sheet_list_fragment_title" in resource_names(method, body, instructions, ids_to_names)):
+            expected = ["invoke-super", "const", "const/4", "invoke-virtual", "move-result-object",
+                        "const", "invoke-virtual", "move-result-object", "const/16", "invoke-virtual",
+                        "const", "invoke-virtual", "move-result-object", "check-cast"]
+            got = [op_at(i) for i in range(min(len(expected), len(instructions)))]
+            fingerprint_diagnostics["video_quality_bottom_sheet_inflate_candidates"].append({
+                "owner": method.owner, "path": method.path, "declaration": method.declaration,
+                "flags": sorted(flags), "expected_opcode_prefix": expected, "actual_opcode_prefix": got,
+                "exact_prefix_match": got == expected, "snippet": instructions[:55]
+            })
+
+        if "VIDEO_QUALITIES_MENU_BOTTOM_SHEET_FRAGMENT" in body and desc.endswith(")V"):
+            click_method = next((m for m in methods if m.owner == method.owner and
+                m.name == "onItemClick" and m.descriptor.startswith("(Landroid/widget/AdapterView;Landroid/view/View;IJ)V")), None)
+            fingerprint_diagnostics["video_quality_item_parent_candidates"].append({
+                "owner": method.owner, "path": method.path, "declaration": method.declaration,
+                "click_handler": None if click_method is None else click_method.declaration,
+                "click_handler_snippet": [] if click_method is None else click_method.instructions[:40],
+                "snippet": instructions[:30]
+            })
+
+        if ({"public", "final"}.issubset(flags) and desc == "()Z" and
+            "video/x-vnd.on2.vp9" in body):
+            fingerprint_diagnostics["vp9_capability_candidates"].append({
+                "owner": method.owner, "path": method.path, "declaration": method.declaration,
+                "flags": sorted(flags), "snippet": instructions[:60]
+            })
         se = []
         if ({"public", "static"}.issubset(flags) and desc.startswith("(L") and desc.split(")", 1)[-1].startswith("[L")
             and "->size()I" in body and "Ljava/text/DecimalFormat;" in body and '"0.0#"' in body and "new-array" in body and "[F" in body):
@@ -177,6 +276,19 @@ def main():
             })
     for owner in deep_inspection:
         deep_inspection[owner].sort(key=lambda row: (row["declaration"], row["path"]))
+
+    # Pair every upstream speed-value-change fingerprint candidate with the
+    # matching speed value handler in the same owner class.
+    changed_owners = {row["owner"] for row in fingerprint_diagnostics["video_quality_changed_method_candidates"]}
+    for method in methods:
+        if method.owner not in changed_owners:
+            continue
+        if {"public", "final"}.issubset(method.flags) and re.match(r"^\(L[^;]+;\)L[^;]+;$", method.descriptor):
+            if any(op.startswith("iget") and field_ref_type(op) == "F" for op in method.instructions):
+                fingerprint_diagnostics["playback_speed_menu_value_change_candidates"].append({
+                    "owner": method.owner, "path": method.path, "declaration": method.declaration,
+                    "flags": sorted(method.flags), "snippet": method.instructions[:60]
+                })
     report = {
         "target": {"youtube_version": "21.39.525", "stock_sha256_expected": EXPECTED_STOCK_SHA256,
                    "decoded_root": str(root), "method_count": len(methods), "resource_groups": resources},
@@ -184,6 +296,7 @@ def main():
                      "call_site_count": len(v["call_sites"]), "call_sites": v["call_sites"]} for k, v in quic.items()},
         "hdr": {"get_supported_hdr_types_call_site_count": len(hdr_calls), "call_sites": hdr_calls},
         "deep_inspection": deep_inspection,
+        "fingerprint_diagnostics": fingerprint_diagnostics,
         "video_quality_candidate_count": len(quality_rows), "video_quality_candidates": quality_rows[:80],
         "playback_speed_candidate_count": len(speed_rows), "playback_speed_candidates": speed_rows[:80],
         "codec_candidate_count": len(codec_rows), "codec_candidates": codec_rows[:120],
@@ -212,6 +325,13 @@ def main():
         for row in rows:
             md.append("- " + row["declaration"] + " [" + ", ".join(row["flags"]) + "] " + row["path"])
             md.extend(["  " + line for line in row["body"][:80]])
+    md.extend(["", "## Upstream fingerprint diagnostics"])
+    for label, rows in fingerprint_diagnostics.items():
+        md.extend(["", "### " + label + " (" + str(len(rows)) + ")"])
+        for row in rows[:50]:
+            md.append("- " + row.get("owner", "") + "->" + row.get("declaration", "") + " — " + row.get("path", ""))
+            if "exact_prefix_match" in row:
+                md.append("  exact_opcode_prefix_match=" + str(row["exact_prefix_match"]))
     md.extend(["", "## Quality resources"])
     for group, values in resources.items():
         md.append("### " + group)
