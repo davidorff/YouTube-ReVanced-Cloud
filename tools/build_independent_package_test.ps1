@@ -342,7 +342,8 @@ $playerPatchCandidates = @(
     'Playback speed',
     'Video quality',
     'Settings file backup',
-    'Disable QUIC protocol'
+    'Disable QUIC protocol',
+    'Disable video codecs'
 )
 $playerPatchNames = [System.Collections.Generic.List[string]]::new()
 $playerProbeRoot = Join-Path $WorkRoot "player-patch-probes-$stamp"
@@ -442,6 +443,14 @@ if ($missingRequiredUserPlayerPatches.Count -gt 0) {
 }
 
 $requiredUserSettingsPatches = @('Settings file backup','Disable QUIC protocol')
+
+$requiredUserVideoPatches = @('Video quality','Disable video codecs')
+$missingRequiredUserVideoPatches = @($requiredUserVideoPatches | Where-Object { -not $playerPatchNames.Contains($_) })
+Add-Report "USER_REQUESTED_VIDEO_PATCHES_REQUIRED=$($requiredUserVideoPatches -join ';')"
+Add-Report "USER_REQUESTED_VIDEO_PATCHES_MISSING=$($missingRequiredUserVideoPatches -join ';')"
+if ($missingRequiredUserVideoPatches.Count -gt 0) {
+    throw "Requested Video settings patch did not pass its independent 21.39.525 probe: $($missingRequiredUserVideoPatches -join ', '). Refusing to create a Video menu or release with missing Video settings functionality."
+}
 $missingRequiredUserSettingsPatches = @($requiredUserSettingsPatches | Where-Object { -not $playerPatchNames.Contains($_) })
 Add-Report "USER_REQUESTED_SETTINGS_PATCHES_REQUIRED=$($requiredUserSettingsPatches -join ';')"
 Add-Report "USER_REQUESTED_SETTINGS_PATCHES_MISSING=$($missingRequiredUserSettingsPatches -join ';')"
@@ -706,6 +715,40 @@ if ($quicHelperCalls.Count -ne 1) {
 Add-Report 'FINAL_DEX_QUIC_SHARED_BASE_HOOK_COVERS_EXPERIMENTAL_BUILDER=VERIFIED'
 Add-Report 'FINAL_DEX_QUIC_HOOK_COUNT=1'
 
+# Verify the complete quality-settings patch family: default Wi-Fi/mobile quality,
+# remember last selected quality, advanced menu, and Premium quality filtering.
+$videoQualityDexMarkers = @(
+    'Lapp/revanced/extension/youtube/patches/playback/quality/RememberVideoQualityPatch;->newVideoStarted',
+    'Lapp/revanced/extension/youtube/patches/playback/quality/RememberVideoQualityPatch;->userChangedQuality(I)V',
+    'Lapp/revanced/extension/youtube/patches/playback/quality/AdvancedVideoQualityMenuPatch;->onFlyoutMenuCreate',
+    'Lapp/revanced/extension/youtube/patches/playback/quality/HidePremiumVideoQualityPatch;->hidePremiumVideoQuality'
+)
+foreach ($marker in $videoQualityDexMarkers) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a Video quality implementation marker: $marker"
+    }
+}
+Add-Report 'FINAL_DEX_VIDEO_QUALITY_DEFAULT_REMEMBER_ADVANCED_PREMIUM=VERIFIED'
+
+# Verify the real HDR and VP9 hooks for YouTube 21.39.525.
+$codecDexMarkers = @(
+    'Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->disableHdrVideo',
+    'Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->allowVP9()Z'
+)
+foreach ($marker in $codecDexMarkers) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final update DEX is missing a requested HDR/AVC codec implementation marker: $marker"
+    }
+}
+$hdrHookCalls = [regex]::Matches($updateSmaliText, 'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->disableHdrVideo')
+$vp9HookCalls = [regex]::Matches($updateSmaliText, 'invoke-static\s+\{\s*\},\s+Lapp/revanced/extension/youtube/patches/DisableVideoCodecsPatch;->allowVP9\(\)Z')
+if ($hdrHookCalls.Count -ne 1 -or $vp9HookCalls.Count -ne 1) {
+    throw "Expected one HDR hook and one VP9 hook; found HDR=$($hdrHookCalls.Count), VP9=$($vp9HookCalls.Count)."
+}
+Add-Report 'FINAL_DEX_HDR_AND_VP9_CODEC_HOOKS=VERIFIED'
+Add-Report "FINAL_DEX_HDR_HOOK_COUNT=$($hdrHookCalls.Count)"
+Add-Report "FINAL_DEX_VP9_HOOK_COUNT=$($vp9HookCalls.Count)"
+
 $decodedStringFiles = @(Get-ChildItem -LiteralPath (Join-Path $dexDecodeRoot 'res') -Filter 'strings.xml' -File -Recurse)
 if ($decodedStringFiles.Count -eq 0) { throw 'Final update has no decoded strings.xml resources.' }
 $decodedStringText = ($decodedStringFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
@@ -716,7 +759,14 @@ foreach ($key in @(
     'revanced_settings_import_file_summary',
     'revanced_disable_quic_protocol_title',
     'revanced_disable_quic_protocol_summary_on',
-    'revanced_disable_quic_protocol_summary_off'
+    'revanced_disable_quic_protocol_summary_off',
+    'revanced_video_quality_default_wifi_title',
+    'revanced_video_quality_default_mobile_title',
+    'revanced_remember_video_quality_last_selected_title',
+    'revanced_advanced_video_quality_menu_title',
+    'revanced_hide_premium_video_quality_title',
+    'revanced_disable_hdr_video_title',
+    'revanced_force_avc_codec_title'
 )) {
     if (-not $decodedStringText.Contains($key)) {
         throw "Final update is missing the settings-file resource key: $key"
@@ -724,6 +774,7 @@ foreach ($key in @(
 }
 Add-Report 'FINAL_RESOURCES_SETTINGS_FILE_BACKUP_STRINGS=VERIFIED'
 Add-Report 'FINAL_RESOURCES_QUIC_SETTING_STRINGS=VERIFIED'
+Add-Report 'FINAL_RESOURCES_VIDEO_QUALITY_AND_CODEC_STRINGS=VERIFIED'
 
 # Verify that the video-time hook is attached to the wide-long progress-data constructor.
 # This rejects the v9989 regression that injected p1,p2 into the zero-argument bQ()Z method.
