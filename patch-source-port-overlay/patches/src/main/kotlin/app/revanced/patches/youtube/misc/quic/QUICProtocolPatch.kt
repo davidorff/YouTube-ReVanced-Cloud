@@ -33,15 +33,11 @@ internal val quicProtocolPatch = bytecodePatch(
             SwitchPreference("revanced_disable_quic_protocol"),
         )
 
+        // ExperimentalCronetEngine.Builder's concrete override invokes-super
+        // CronetEngine.Builder.enableQuic with the original boolean. Its synthetic
+        // bridge delegates to that override. Hooking this single base method therefore
+        // covers direct and Experimental builder calls without patching the bridge twice.
         cronetBuilderEnableQuicMethod.addInstructions(
-            0,
-            """
-                invoke-static { p1 }, $EXTENSION_CLASS_DESCRIPTOR->disableQUIC(Z)Z
-                move-result p1
-            """,
-        )
-
-        experimentalCronetBuilderEnableQuicMethod.addInstructions(
             0,
             """
                 invoke-static { p1 }, $EXTENSION_CLASS_DESCRIPTOR->disableQUIC(Z)Z
