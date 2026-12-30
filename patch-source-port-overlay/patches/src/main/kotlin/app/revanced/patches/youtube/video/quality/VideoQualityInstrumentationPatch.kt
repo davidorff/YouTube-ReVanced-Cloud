@@ -6,8 +6,6 @@ import app.revanced.patcher.immutableClassDef
 import app.revanced.patcher.patch.bytecodePatch
 import app.revanced.patches.youtube.misc.playservice.is_20_19_or_greater
 import app.revanced.patches.youtube.misc.playservice.is_20_20_or_greater
-import app.revanced.patches.youtube.video.information.EXTENSION_VIDEO_QUALITY_INTERFACE
-import app.revanced.patches.youtube.video.information.EXTENSION_VIDEO_QUALITY_MENU_INTERFACE
 import app.revanced.patches.youtube.video.information.getSetVideoQualityMethod
 import app.revanced.patches.youtube.video.information.videoInformationPatch
 import app.revanced.patches.youtube.video.information.videoQualityLegacyMethod
@@ -22,6 +20,10 @@ import app.revanced.com.android.tools.smali.dexlib2.mutable.MutableMethod.Compan
 
 private const val EXTENSION_CLASS_DESCRIPTOR =
     "Lapp/revanced/extension/youtube/patches/VideoInformation;"
+private const val VIDEO_QUALITY_INTERFACE_DESCRIPTOR =
+    "Lapp/revanced/extension/youtube/patches/VideoInformation\$VideoQualityInterface;"
+private const val VIDEO_QUALITY_MENU_INTERFACE_DESCRIPTOR =
+    "Lapp/revanced/extension/youtube/patches/VideoInformation\$VideoQualityMenuInterface;"
 
 /**
  * Optional Video-quality-only DEX integration.
@@ -52,7 +54,7 @@ val videoQualityInstrumentationPatch = bytecodePatch {
             // Add methods to access obfuscated quality fields.
             classDef.apply {
                 // Add interface and helper methods to allow extension code to call obfuscated methods.
-                interfaces.add(EXTENSION_VIDEO_QUALITY_INTERFACE)
+                interfaces.add(VIDEO_QUALITY_INTERFACE_DESCRIPTOR)
 
                 methods.add(
                     ImmutableMethod(
@@ -117,14 +119,14 @@ val videoQualityInstrumentationPatch = bytecodePatch {
 
             firstClassDef(setQualityFieldReference.type).apply {
                 // Add interface and helper methods to allow extension code to call obfuscated methods.
-                interfaces.add(EXTENSION_VIDEO_QUALITY_MENU_INTERFACE)
+                interfaces.add(VIDEO_QUALITY_MENU_INTERFACE_DESCRIPTOR)
 
                 methods.add(
                     ImmutableMethod(
                         type,
                         "patch_setQuality",
                         listOf(
-                            ImmutableMethodParameter(EXTENSION_VIDEO_QUALITY_INTERFACE, null, null),
+                            ImmutableMethodParameter(VIDEO_QUALITY_INTERFACE_DESCRIPTOR, null, null),
                         ),
                         "V",
                         AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
@@ -155,7 +157,7 @@ val videoQualityInstrumentationPatch = bytecodePatch {
                     iget-object v0, p0, $onItemClickListenerClassReference
                     iget-object v0, v0, $setQualityFieldReference
                     
-                    invoke-static { p1, v0, p2 }, $EXTENSION_CLASS_DESCRIPTOR->setVideoQuality([$EXTENSION_VIDEO_QUALITY_INTERFACE${EXTENSION_VIDEO_QUALITY_MENU_INTERFACE}I)I
+                    invoke-static { p1, v0, p2 }, $EXTENSION_CLASS_DESCRIPTOR->setVideoQuality([$VIDEO_QUALITY_INTERFACE_DESCRIPTOR${VIDEO_QUALITY_MENU_INTERFACE_DESCRIPTOR}I)I
                     move-result p2
                 """,
             )
