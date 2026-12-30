@@ -685,9 +685,9 @@ foreach ($marker in @(
 Add-Report 'FINAL_DEX_SETTINGS_FILE_BACKUP_AND_RESTORE=VERIFIED'
 Add-Report 'FINAL_DEX_SETTINGS_IMPORT_PREFLIGHT_VALIDATION=VERIFIED'
 
-# QUIC patch must be injected into both real Cronet Builder implementations.
-# The Experimental builder bridge delegates to its concrete override; verifying the
-# two concrete methods plus both target references avoids double-patching the bridge.
+# QUIC is injected once into CronetEngine.Builder.enableQuic(boolean).
+# ExperimentalCronetEngine.Builder's concrete override invokes-super this base method,
+# and its bridge delegates to the concrete override. One base hook therefore covers both.
 $quicDexMarkers = @(
     'Lorg/chromium/net/CronetEngine$Builder;->enableQuic(Z)Lorg/chromium/net/CronetEngine$Builder;',
     'Lorg/chromium/net/ExperimentalCronetEngine$Builder;->enableQuic(Z)Lorg/chromium/net/ExperimentalCronetEngine$Builder;',
@@ -700,11 +700,11 @@ foreach ($marker in $quicDexMarkers) {
     }
 }
 $quicHelperCalls = [regex]::Matches($updateSmaliText, 'invoke-static(?:/range)?\s+\{[^}]+\},\s+Lapp/revanced/extension/shared/patches/QUICProtocolPatch;->disableQUIC\(Z\)Z')
-if ($quicHelperCalls.Count -ne 2) {
-    throw "Expected exactly two concrete Cronet QUIC helper injections; found $($quicHelperCalls.Count)."
+if ($quicHelperCalls.Count -ne 1) {
+    throw "Expected exactly one shared Cronet base QUIC helper injection; found $($quicHelperCalls.Count)."
 }
-Add-Report 'FINAL_DEX_QUIC_CRONET_BASE_AND_EXPERIMENTAL_HOOKS=VERIFIED'
-Add-Report 'FINAL_DEX_QUIC_HOOK_COUNT=2'
+Add-Report 'FINAL_DEX_QUIC_SHARED_BASE_HOOK_COVERS_EXPERIMENTAL_BUILDER=VERIFIED'
+Add-Report 'FINAL_DEX_QUIC_HOOK_COUNT=1'
 
 $decodedStringFiles = @(Get-ChildItem -LiteralPath (Join-Path $dexDecodeRoot 'res') -Filter 'strings.xml' -File -Recurse)
 if ($decodedStringFiles.Count -eq 0) { throw 'Final update has no decoded strings.xml resources.' }
