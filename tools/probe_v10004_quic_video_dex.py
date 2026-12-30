@@ -129,7 +129,7 @@ def main():
             se.append("speedLimiter: setPlaybackRate and 0.25/4.0 limits")
         if "menu_item_playback_speed" in body and re.search(r"\(\[L[^)]*;I\)V", desc):
             se.append("old playback speed menu resource")
-        if desc == "()Z" and ("45719140" in body or "0x2b50f68" in body):
+        if desc == "()Z" and ("45719140" in body or hex(45719140) in body):
             se.append("server-side maximum playback speed flag 45719140")
         if se: speed_rows.append(record(method, se))
 
