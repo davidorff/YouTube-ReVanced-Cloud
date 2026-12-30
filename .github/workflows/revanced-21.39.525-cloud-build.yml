@@ -308,6 +308,9 @@ jobs:
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt
             /patch-source-port-overlay/resources/addresources/v10004-quic-strings.xml
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -444,6 +447,18 @@ jobs:
             @{
               RelativePath = "patch-source-port-overlay//resources//addresources//v10004-quic-strings.xml"
               GitBlobSha1 = "93954b32a0890f173671c474da602feac443cfb8"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//quality//VideoQualityPatch.kt"
+              GitBlobSha1 = "2c9d873bfc70b8399b170a3c5c8458dfd0baaad7"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//speed//PlaybackSpeedPatch.kt"
+              GitBlobSha1 = "d7536e4cdea23a63240d4c33987784f898d5c5cb"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//codecs//DisableVideoCodecsPatch.kt"
+              GitBlobSha1 = "5740273fe64258e8520ccca0812810f28b65bd74"
             }
           )
           foreach ($overlay in $overlayFiles) {
@@ -470,7 +485,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "26fcde58efb95b773ff50f292f9e91ebc2301682"
+          $expectedSourceBuilderBlob = "74fdc0f95bc30b38b5870854922abd6a20d49bc1"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }
