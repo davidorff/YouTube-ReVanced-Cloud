@@ -5,7 +5,6 @@ import app.revanced.patcher.extensions.getInstruction
 import app.revanced.patcher.patch.PatchException
 import app.revanced.patcher.patch.bytecodePatch
 import app.revanced.patcher.util.smali.ExternalLabel
-import app.revanced.util.indexOfFirstInstructionOrThrow
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -21,13 +20,14 @@ fun baseOpusCodecsPatch(
         // static Set-returning codec factory inside the uniquely matched itag method.
         // YouTube 21.39.525 contains three such calls; requiring exactly one rejects
         // this known target even though the reference ordering is the upstream contract.
-        val opusCodecReference = with(codecReferenceMethod) {
-            val codecIndex = indexOfFirstInstructionOrThrow {
-                opcode == Opcode.INVOKE_STATIC &&
-                    getReference<MethodReference>()?.returnType == "Ljava/util/Set;"
-            }
-            getInstruction<ReferenceInstruction>(codecIndex).reference
-        }
+        val codecReferenceInstructions = codecReferenceMethod.implementation?.instructions
+            ?: throw PatchException("OPUS codec reference method has no implementation.")
+        val opusCodecReference = codecReferenceInstructions.firstOrNull { instruction ->
+            instruction.opcode == Opcode.INVOKE_STATIC &&
+                instruction is ReferenceInstruction &&
+                (instruction.reference as? MethodReference)?.returnType == "Ljava/util/Set;"
+        }?.let { (it as ReferenceInstruction).reference as MethodReference }
+            ?: throw PatchException("No static Set-returning codec reference found in the itag method.")
 
         codecSelectorMethod.apply {
             val instructions = implementation?.instructions?.toList()
