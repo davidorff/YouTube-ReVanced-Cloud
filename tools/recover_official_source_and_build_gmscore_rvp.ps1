@@ -471,7 +471,7 @@ $englishCodecAnchor = '            <string name="revanced_force_avc_codec_summar
 $englishCodecAddition = @'
             <string name="revanced_enable_opus_codec_title">Enable OPUS codec</string>
             <string name="revanced_enable_opus_codec_summary_on">Select OPUS audio streams when YouTube provides them.</string>
-            <string name="revanced_enable_opus_codec_summary_off">Use YouTube's default audio codec selection.</string>
+            <string name="revanced_enable_opus_codec_summary_off">Use the default audio codec selection.</string>
 '@
 if (-not $englishCodecStrings.Contains('revanced_enable_opus_codec_title')) {
     $englishCodecStrings = Replace-ExactlyOnce $englishCodecStrings $englishCodecAnchor ($englishCodecAnchor + [Environment]::NewLine + $englishCodecAddition.TrimEnd()) 'Add English OPUS codec strings'

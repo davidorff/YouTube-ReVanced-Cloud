@@ -343,7 +343,8 @@ $playerPatchCandidates = @(
     'Video quality',
     'Settings file backup',
     'Disable QUIC protocol',
-    'Disable video codecs'
+    'Disable video codecs',
+    'Enable OPUS codec'
 )
 $playerPatchNames = [System.Collections.Generic.List[string]]::new()
 $playerProbeRoot = Join-Path $WorkRoot "player-patch-probes-$stamp"
@@ -424,10 +425,13 @@ foreach ($playerPatchName in $playerPatchCandidates) {
         $detailWindow = @($probeLines | Select-Object -First 40) + @($probeLines | Select-Object -Last 40)
         $detail = @($detailHeaders + $detailFrames + $detailWindow | Select-Object -Unique)
         foreach ($detailLine in $detail) { Add-Report "PLAYER_PATCH_PROBE_DETAIL=$detailLine" }
+        if ($playerPatchName -in @('Video quality','Disable video codecs','Enable OPUS codec')) {
+            foreach ($rawLine in $probeLines) { Add-Report "PLAYER_PATCH_PROBE_RAW=$rawLine" }
+        }
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
 
-    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels') -and
+    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Video quality','Disable video codecs','Enable OPUS codec') -and
         -not $playerPatchNames.Contains($playerPatchName)) {
         throw "Required baseline player patch failed its independent probe: $playerPatchName. Stopping before optional feature probes."
     }
@@ -457,7 +461,7 @@ $excludedUserSettingsPatches = @($requestedUserSettingsPatches | Where-Object { 
 Add-Report "USER_REQUESTED_SETTINGS_PATCHES_APPLIED=$($appliedUserSettingsPatches -join ';')"
 Add-Report "USER_REQUESTED_SETTINGS_PATCHES_EXCLUDED=$($excludedUserSettingsPatches -join ';')"
 
-$requestedUserVideoPatches = @('Video quality','Disable video codecs')
+$requestedUserVideoPatches = @('Video quality','Disable video codecs','Enable OPUS codec')
 $appliedUserVideoPatches = @($requestedUserVideoPatches | Where-Object { $playerPatchNames.Contains($_) })
 $excludedUserVideoPatches = @($requestedUserVideoPatches | Where-Object { -not $playerPatchNames.Contains($_) })
 $optionalUserVideoPatches = @('Playback speed')
@@ -465,9 +469,14 @@ $availableOptionalVideoPatches = @($optionalUserVideoPatches | Where-Object { $p
 $excludedOptionalVideoPatches = @($optionalUserVideoPatches | Where-Object { -not $playerPatchNames.Contains($_) })
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_APPLIED=$($appliedUserVideoPatches -join ';')"
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_EXCLUDED=$($excludedUserVideoPatches -join ';')"
+$missingRequiredUserVideoPatches = @($requestedUserVideoPatches | Where-Object { -not $playerPatchNames.Contains($_) })
+Add-Report "USER_REQUESTED_VIDEO_PATCHES_MISSING=$($missingRequiredUserVideoPatches -join ';')"
+if ($missingRequiredUserVideoPatches.Count -gt 0) {
+    throw "Required video/codec patch probe did not pass: $($missingRequiredUserVideoPatches -join ', '). Refusing to build or release an APK without verified quality, codec, and OPUS selection hooks."
+}
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_OPTIONAL_APPLIED=$($availableOptionalVideoPatches -join ';')"
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_OPTIONAL_EXCLUDED=$($excludedOptionalVideoPatches -join ';')"
-Add-Report 'UNSUPPORTED_USER_FEATURES_POLICY=EXCLUDE_FAILED_INDEPENDENT_PATCHES_AND_CONTINUE'
+Add-Report 'UNSUPPORTED_USER_FEATURES_POLICY=FAIL_CLOSED_FOR_VIDEO_QUALITY_CODECS_OPUS;PLAYBACK_SPEED_OPTIONAL_ONLY'
 if ($playerPatchNames.Contains('Pause on audio interrupt')) { throw 'Crash isolation failed: Pause on audio interrupt must remain excluded.' }
 Add-Report 'CRASH_ISOLATION_EXCLUDED_PATCH=Pause on audio interrupt'
 Add-Report 'CRASH_ISOLATION_REASON=Device ART VerifyError in aqhw.onAudioFocusChange(int)'
