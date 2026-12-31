@@ -585,6 +585,35 @@ public final class VideoInformation {
      * Entry point for the 21.39.525 quality-options lifecycle. The active player
      * controller owns the real setVideoQuality command.
      */
+    /**
+     * Safe 21.39.525 bridge. The player passes an obfuscated concrete array,
+     * so accept Object[] and validate each element rather than casting the array.
+     */
+    public static int setVideoQualityFromPlayer(
+            @Nullable Object[] qualities,
+            @Nullable Object menu,
+            int originalQualityIndex
+    ) {
+        if (qualities == null || qualities.length == 0 || !(menu instanceof VideoQualityMenuInterface)) {
+            return originalQualityIndex;
+        }
+
+        final VideoQualityInterface[] adaptedQualities = new VideoQualityInterface[qualities.length];
+        for (int i = 0; i < qualities.length; i++) {
+            final Object quality = qualities[i];
+            if (!(quality instanceof VideoQualityInterface)) {
+                return originalQualityIndex;
+            }
+            adaptedQualities[i] = (VideoQualityInterface) quality;
+        }
+
+        return setVideoQuality(
+                adaptedQualities,
+                (VideoQualityMenuInterface) menu,
+                originalQualityIndex
+        );
+    }
+
     public static int setVideoQualityFromPlayer(
             @NonNull VideoQualityInterface[] qualities,
             int originalQualityIndex

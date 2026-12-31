@@ -1,7 +1,0 @@
-<app id="youtube">
-  <patch id="misc.quic.quicProtocolPatch">
-    <string name="revanced_disable_quic_protocol_title">Disable QUIC protocol</string>
-    <string name="revanced_disable_quic_protocol_summary_on">QUIC is disabled. YouTube will use another supported transport.</string>
-    <string name="revanced_disable_quic_protocol_summary_off">QUIC is allowed. The original Cronet setting is preserved.</string>
-  </patch>
-</app>

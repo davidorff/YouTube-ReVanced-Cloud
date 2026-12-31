@@ -1,8 +1,0 @@
-<app id="youtube">
-  <patch id="misc.settings.settingsFileBackupPatch">
-    <string name="revanced_settings_export_file_title">Export settings to file</string>
-    <string name="revanced_settings_export_file_summary">Save ReVanced settings as a JSON file.</string>
-    <string name="revanced_settings_import_file_title">Import settings from file</string>
-    <string name="revanced_settings_import_file_summary">Restore ReVanced settings from a JSON file. Existing settings are validated before import.</string>
-  </patch>
-</app>

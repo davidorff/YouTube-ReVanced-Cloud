@@ -160,7 +160,12 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/remember/RememberPlaybackSpeedPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt',
-                'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt'
+                'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt',
+                'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/DisableVideoCodecsPatch.java',
+                'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java',
+                'patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/BaseOpusCodecsPatch.kt',
+                'patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/Fingerprints.kt',
+                'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/EnableOpusCodecPatch.kt'
             )
             if ($DestinationRelative -notin $approvedFeatureOverlayDestinations) {
                 throw "Refusing to overwrite a differing existing source file: $destination"
@@ -239,6 +244,11 @@ try {
         'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt',
+        'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/DisableVideoCodecsPatch.java',
+        'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java',
+        'patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/BaseOpusCodecsPatch.kt',
+        'patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/Fingerprints.kt',
+        'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/EnableOpusCodecPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/fullscreen/ExitFullscreenPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/fullscreen/OpenVideosFullscreenPatch.kt',
         'patches/src/main/kotlin/app/revanced/patches/youtube/layout/player/overlay/CustomPlayerOverlayOpacityPatch.kt',
@@ -370,6 +380,11 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/DisableVideoCodecsPatch.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/DisableVideoCodecsPatch.java'
+    Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/BaseOpusCodecsPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/BaseOpusCodecsPatch.kt'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/Fingerprints.kt' 'patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/Fingerprints.kt'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/EnableOpusCodecPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/EnableOpusCodecPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java' $RelativeLegacyVideoInformation
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt'
@@ -889,50 +904,22 @@ private const val REMEMBER_PLAYBACK_SPEED_CLASS_DESCRIPTOR =
     Write-Log 'VIDEO_INFORMATION_21_39_525_PLAYBACK_SPEED_HOOK=MODERN_LARSO'
     Write-Log 'VIDEO_INFORMATION_21_39_525_SPEED_SELECTION_HOOK=EXACT_LAQOE_H'
 
-    # Strip the upstream video-quality model adapter as well as its callback hook.
-    # The model adapter alone adds one EXTENSION_VIDEO_QUALITY_INTERFACE implementation
-    # to an obfuscated YouTube class, even when the Video quality patch is disabled.
-    $videoQualityModelBridgePattern = '(?s)        val videoQualityClassType\s*:\s*String.*?(?=        // Detect video quality changes and override the current quality\.)'
-    $videoQualityModelBridgeMatches = [regex]::Matches($videoInformationPatchText, $videoQualityModelBridgePattern)
-    if ($videoQualityModelBridgeMatches.Count -ne 1) {
-        throw "Expected exactly one shared video-quality model bridge to isolate; found $($videoQualityModelBridgeMatches.Count)."
+    # Keep the per-element quality interfaces, but pass the obfuscated host array
+    # through Object[] so ART never verifies a concrete YouTube array as
+    # VideoQualityInterface[]. The extension adapts each element separately.
+    $legacyVideoQualityArrayCall = '$EXTENSION_CLASS_DESCRIPTOR->setVideoQuality([$EXTENSION_VIDEO_QUALITY_INTERFACE${EXTENSION_VIDEO_QUALITY_MENU_INTERFACE}I)I'
+    $safeVideoQualityArrayCall = '$EXTENSION_CLASS_DESCRIPTOR->setVideoQualityFromPlayer([Ljava/lang/Object;Ljava/lang/Object;I)I'
+    $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $legacyVideoQualityArrayCall $safeVideoQualityArrayCall 'Use verifier-safe Object[] video-quality adapter'
+    if (-not $videoInformationPatchText.Contains('interfaces.add(EXTENSION_VIDEO_QUALITY_INTERFACE)') -or
+        -not $videoInformationPatchText.Contains('interfaces.add(EXTENSION_VIDEO_QUALITY_MENU_INTERFACE)') -or
+        -not $videoInformationPatchText.Contains('patch_getQualityName') -or
+        -not $videoInformationPatchText.Contains('patch_getResolution') -or
+        -not $videoInformationPatchText.Contains($safeVideoQualityArrayCall) -or
+        $videoInformationPatchText.Contains('setVideoQuality([$EXTENSION_VIDEO_QUALITY_INTERFACE')) {
+        throw 'The verifier-safe Video quality bridge is incomplete or retains an unsafe interface-array invocation.'
     }
-    $videoInformationPatchText = [regex]::Replace(
-        $videoInformationPatchText,
-        $videoQualityModelBridgePattern,
-        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) '        // Video-quality model adapters are disabled for YouTube 21.39.525.' + [Environment]::NewLine },
-        [System.Text.RegularExpressions.RegexOptions]::Singleline
-    )
-    if ($videoInformationPatchText.Contains('interfaces.add(EXTENSION_VIDEO_QUALITY_INTERFACE)') -or
-        $videoInformationPatchText.Contains('patch_getQualityName') -or
-        $videoInformationPatchText.Contains('patch_getResolution')) {
-        throw 'Shared VideoInformationPatch still injects a video-quality model interface.'
-    }
-    Write-Log 'VIDEO_INFORMATION_21_39_525_VIDEO_QUALITY_MODEL_BRIDGE=OMITTED_OPTIONAL_FEATURE'
-
-
-
-
-    # Strip the upstream legacy quality callback from the shared information patch.
-    # Keep video-quality-only bytecode integration disabled for this target.
-    # Shared player information hooks must not inject a non-matching quality array cast.
-    $legacyVideoQualityHookPattern = '(?s)        // Detect video quality changes and override the current quality\..*?(?=        onCreateHook\(EXTENSION_CLASS_DESCRIPTOR, "initialize"\))'
-    $legacyVideoQualityHookMatches = [regex]::Matches($videoInformationPatchText, $legacyVideoQualityHookPattern)
-    if ($legacyVideoQualityHookMatches.Count -ne 1) {
-        throw "Expected exactly one legacy video-quality handler to isolate; found $($legacyVideoQualityHookMatches.Count)."
-    }
-    $videoInformationPatchText = [regex]::Replace(
-        $videoInformationPatchText,
-        $legacyVideoQualityHookPattern,
-        [System.Text.RegularExpressions.MatchEvaluator]{ param($match) '        // Video-quality instrumentation is disabled for YouTube 21.39.525.' + [Environment]::NewLine },
-        [System.Text.RegularExpressions.RegexOptions]::Singleline
-    )
-    if ($videoInformationPatchText.Contains('setVideoQualityFromPlayer') -or
-        $videoInformationPatchText.Contains('modernQualityMethodCandidates') -or
-        $videoInformationPatchText.Contains('videoQualitySetterMethod.immutableClassDef')) {
-        throw 'Shared VideoInformationPatch still contains an optional video-quality callback.'
-    }
-    Write-Log 'VIDEO_INFORMATION_21_39_525_VIDEO_QUALITY_HOOK=OMITTED_OPTIONAL_FEATURE'
+    Write-Log 'VIDEO_INFORMATION_21_39_525_VIDEO_QUALITY_MODEL_BRIDGE=PER_ELEMENT_INTERFACE_ADAPTER'
+    Write-Log 'VIDEO_INFORMATION_21_39_525_VIDEO_QUALITY_HOOK=SAFE_OBJECT_ARRAY_CALLBACK'
 
     if (-not $videoInformationPatchText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
         $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText 'import com.android.tools.smali.dexlib2.iface.reference.MethodReference' ('import com.android.tools.smali.dexlib2.iface.reference.MethodReference' + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.reference.StringReference') 'Import StringReference for Minimal 1 metadata resolver'

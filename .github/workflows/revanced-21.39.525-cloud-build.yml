@@ -1,5 +1,5 @@
 name: YouTube ReVanced 21.39.525 - Cloud Windows 2025 build
-# v10004 candidate: preserve the protobuf receiver type while blocking first-time UI-ready playlist panel creation.
+# v10005 candidate: AV1/OPUS selection, verifier-safe quality adapter, and native Time management under version spoof.
 
 on:
   push:
@@ -58,6 +58,7 @@ on:
       - work/revanced-v10002-playlist-panel-presenter-skip-20261228
       - work/revanced-v10003-playlist-autopen-flag-20261228
       - work/revanced-v10004-quic-file-backup-video-settings-20261230
+      - work/revanced-v10005-av1-opus-quality-time-menu-20261231
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -311,6 +312,11 @@ jobs:
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/VideoQualityPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/PlaybackSpeedPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/DisableVideoCodecsPatch.kt
+            /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/DisableVideoCodecsPatch.java
+            /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch.java
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/BaseOpusCodecsPatch.kt
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/Fingerprints.kt
+            /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/EnableOpusCodecPatch.kt
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt
@@ -466,8 +472,28 @@ jobs:
               GitBlobSha1 = "5740273fe64258e8520ccca0812810f28b65bd74"
             },
             @{
+              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//DisableVideoCodecsPatch.java"
+              GitBlobSha1 = "a993b12234d1808e700038a2159b5b9deca7fd64"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//spoof//SpoofVideoStreamsPatch.java"
+              GitBlobSha1 = "70bf952db7cf679b1f630acedac01408f915e852"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//shared//misc//opus//BaseOpusCodecsPatch.kt"
+              GitBlobSha1 = "c6f61eff9ea952fe4ed92a3c99cc4e18a7193ad0"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//shared//misc//opus//Fingerprints.kt"
+              GitBlobSha1 = "05eecac9e7eb6cbaea57564abfce759f7728d957"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//codecs//EnableOpusCodecPatch.kt"
+              GitBlobSha1 = "9e0c24aed08f1c672de3738dd73f1bf3ce2a95fd"
+            },
+            @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//VideoInformation.java"
-              GitBlobSha1 = "6707c96d48650f270ac4ef2f3aee99745150ab90"
+              GitBlobSha1 = "825921a465920d61e74b7518172caa7a9df66938"
             },
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//playback//speed//CustomPlaybackSpeedPatch.java"
@@ -510,7 +536,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "d031851a2bc929d58e890d96b6259cbbefdd34da"
+          $expectedSourceBuilderBlob = "03d3ff3a26ce829f299989ef75b97ab444a83068"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }

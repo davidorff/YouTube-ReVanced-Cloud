@@ -403,31 +403,96 @@ Add-Report 'ACCOUNT_ERROR_TEXT_PATCH_OPTIONAL_MATCH_GUARD=True'
 Add-Report 'ACCOUNT_LOADING_FRAME_LAYOUT_UNMATCHED_VARIANT_SKIPPED=True'
 Add-Report 'ACCOUNT_ERROR_TEXT_MISSING_TARGET_WILL_NOT_BLOCK_GMSCORE=True'
 
-# v9983: keep the native Cairo settings fragment when app-version spoofing is active.
-# Older spoof targets otherwise force the legacy settings fragment, which omits
-# the native Time management entry. The native menu is retained; the spoofed
-# version itself and all other compatibility behavior remain unchanged.
+# v10005: preserve the native Cairo settings fragment when the app version is spoofed.
+# The explicit old-menu preference remains authoritative. Otherwise, a lower spoof
+# target must force the native fragment because the original boolean may be false.
 $relativeActivityHook = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/YouTubeActivityHook.java'
 $activityHookPath = Join-Path $PortRoot $relativeActivityHook
 $activityHookText = [IO.File]::ReadAllText($activityHookPath)
-$oldSpoofSettingsGate = @'
+$oldSettingsVersionGate = @'
+        // Early targets have layout issues and it's better to always force off.
+        if (!VersionCheckPatch.IS_19_34_OR_GREATER) {
+            return false;
+        }
+        if (Settings.RESTORE_OLD_SETTINGS_MENUS.get()) {
+            return false;
+        }
         // Spoofing can cause half broken settings menus of old and new settings.
         if (SpoofAppVersionPatch.isSpoofingToLessThan("19.35.36")) {
             return false;
         }
 
 '@
-$activityHookText = Replace-ExactlyOnce $activityHookText $oldSpoofSettingsGate @'
-        // Keep the native settings fragment while app-version spoofing is active.
-        // The legacy fallback omits the native Time management menu.
-'@ 'Keep native Time management settings entry with app-version spoofing'
-if ($activityHookText.Contains('isSpoofingToLessThan("19.35.36")')) {
-    throw 'The old spoof-version settings fallback guard remains.'
+$newSettingsVersionGate = @'
+        // Keep the user's explicit legacy-menu choice as the highest-priority override.
+        if (Settings.RESTORE_OLD_SETTINGS_MENUS.get()) {
+            return false;
+        }
+
+        // A lower app-version spoof can make the original setting false even though
+        // this APK is 21.39.525. Force the native Cairo fragment so Time management
+        // (including the break reminder entry) remains available.
+        if (SpoofAppVersionPatch.isSpoofingToLessThan("19.35.36")) {
+            return true;
+        }
+
+        // Early targets have layout issues and it's better to always force off.
+        if (!VersionCheckPatch.IS_19_34_OR_GREATER) {
+            return false;
+        }
+
+'@
+$activityHookText = Replace-ExactlyOnce $activityHookText $oldSettingsVersionGate $newSettingsVersionGate 'Force native Time management fragment under lower version spoof'
+if ($activityHookText -notmatch 'isSpoofingToLessThan\("19\.35\.36"\)\s*\)\s*\{\s*return true;') {
+    throw 'The native Time management fragment is not forced true for lower version spoofing.'
 }
 Write-Utf8NoBom $activityHookPath $activityHookText
 Add-Report "SPOOF_APP_VERSION_TIME_MANAGEMENT_SOURCE=$relativeActivityHook"
-Add-Report 'SPOOF_APP_VERSION_TIME_MANAGEMENT_NATIVE_SETTINGS=FORCED'
+Add-Report 'SPOOF_APP_VERSION_TIME_MANAGEMENT_NATIVE_SETTINGS=FORCED_TRUE_WHEN_SPOOFED'
+Add-Report 'SPOOF_APP_VERSION_TIME_MANAGEMENT_OLD_MENU_OVERRIDE=PRESERVED'
 Add-Report 'SPOOF_APP_VERSION_TIME_MANAGEMENT_SOURCE_FIX=VERIFIED'
+
+# OPUS is a real codec-selection setting; its persisted value must exist in Settings.
+$opusSettingsPath = Join-Path $PortRoot 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'
+$opusSettingsText = [IO.File]::ReadAllText($opusSettingsPath)
+$forceAvcSetting = '    public static final BooleanSetting FORCE_AVC_CODEC = new BooleanSetting("revanced_force_avc_codec", FALSE, true, "revanced_force_avc_codec_user_dialog_message");'
+$opusSetting = '    public static final BooleanSetting ENABLE_OPUS_CODEC = new BooleanSetting("revanced_enable_opus_codec", FALSE);'
+if (-not $opusSettingsText.Contains('ENABLE_OPUS_CODEC')) {
+    $opusSettingsText = Replace-ExactlyOnce $opusSettingsText $forceAvcSetting ($forceAvcSetting + [Environment]::NewLine + $opusSetting) 'Add OPUS codec preference backing setting'
+}
+if (-not $opusSettingsText.Contains($opusSetting)) { throw 'ENABLE_OPUS_CODEC setting was not installed.' }
+Write-Utf8NoBom $opusSettingsPath $opusSettingsText
+Add-Report 'OPUS_CODEC_SETTINGS_FIELD=ADDED_DEFAULT_DISABLED'
+
+# Add OPUS strings to the existing video-codec resource group.
+$englishCodecStringsPath = Join-Path $PortRoot 'patches/src/main/resources/addresources/values/strings.xml'
+$englishCodecStrings = [IO.File]::ReadAllText($englishCodecStringsPath)
+$englishCodecAnchor = '            <string name="revanced_force_avc_codec_summary_off">Video codec is determined automatically</string>'
+$englishCodecAddition = @'
+            <string name="revanced_enable_opus_codec_title">Enable OPUS codec</string>
+            <string name="revanced_enable_opus_codec_summary_on">Select OPUS audio streams when YouTube provides them.</string>
+            <string name="revanced_enable_opus_codec_summary_off">Use YouTube's default audio codec selection.</string>
+'@
+if (-not $englishCodecStrings.Contains('revanced_enable_opus_codec_title')) {
+    $englishCodecStrings = Replace-ExactlyOnce $englishCodecStrings $englishCodecAnchor ($englishCodecAnchor + [Environment]::NewLine + $englishCodecAddition.TrimEnd()) 'Add English OPUS codec strings'
+}
+if (-not $englishCodecStrings.Contains('revanced_enable_opus_codec_summary_on')) { throw 'English OPUS summary strings missing.' }
+Write-Utf8NoBom $englishCodecStringsPath $englishCodecStrings
+
+$koreanCodecStringsPath = Join-Path $PortRoot 'patches/src/main/resources/addresources/values-ko-rKR/strings.xml'
+$koreanCodecStrings = [IO.File]::ReadAllText($koreanCodecStringsPath)
+$koreanCodecAnchor = '            <string name="revanced_force_avc_codec_summary_off">동영상 코덱이 자동으로 결정됩니다</string>'
+$koreanCodecAddition = @'
+            <string name="revanced_enable_opus_codec_title">OPUS 코덱 활성화하기</string>
+            <string name="revanced_enable_opus_codec_summary_on">YouTube에서 제공하는 경우 OPUS 오디오 스트림을 선택합니다.</string>
+            <string name="revanced_enable_opus_codec_summary_off">YouTube의 기본 오디오 코덱 선택을 사용합니다.</string>
+'@
+if (-not $koreanCodecStrings.Contains('revanced_enable_opus_codec_title')) {
+    $koreanCodecStrings = Replace-ExactlyOnce $koreanCodecStrings $koreanCodecAnchor ($koreanCodecAnchor + [Environment]::NewLine + $koreanCodecAddition.TrimEnd()) 'Add Korean OPUS codec strings'
+}
+if (-not $koreanCodecStrings.Contains('revanced_enable_opus_codec_summary_on')) { throw 'Korean OPUS summary strings missing.' }
+Write-Utf8NoBom $koreanCodecStringsPath $koreanCodecStrings
+Add-Report 'OPUS_CODEC_ENGLISH_AND_KOREAN_RESOURCES=ADDED'
 
 # Add the target version to the official Miniplayer patch. The full patch
 # application probe below remains authoritative: compatibility alone does not
