@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561300005'
+$MinimumInstalledVersionCode = '1561300006'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -343,8 +343,7 @@ $playerPatchCandidates = @(
     'Video quality',
     'Settings file backup',
     'Disable QUIC protocol',
-    'Disable video codecs',
-    'Enable OPUS codec'
+    'Disable video codecs'
 )
 $playerPatchNames = [System.Collections.Generic.List[string]]::new()
 $playerProbeRoot = Join-Path $WorkRoot "player-patch-probes-$stamp"
@@ -431,7 +430,7 @@ foreach ($playerPatchName in $playerPatchCandidates) {
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
 
-    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Video quality','Disable video codecs','Enable OPUS codec') -and
+    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Video quality','Disable video codecs') -and
         -not $playerPatchNames.Contains($playerPatchName)) {
         throw "Required baseline player patch failed its independent probe: $playerPatchName. Stopping before optional feature probes."
     }
@@ -461,7 +460,8 @@ $excludedUserSettingsPatches = @($requestedUserSettingsPatches | Where-Object { 
 Add-Report "USER_REQUESTED_SETTINGS_PATCHES_APPLIED=$($appliedUserSettingsPatches -join ';')"
 Add-Report "USER_REQUESTED_SETTINGS_PATCHES_EXCLUDED=$($excludedUserSettingsPatches -join ';')"
 
-$requestedUserVideoPatches = @('Video quality','Disable video codecs','Enable OPUS codec')
+$requestedUserVideoPatches = @('Video quality','Disable video codecs')
+$deferredUserVideoPatches = @('Enable OPUS codec')
 $appliedUserVideoPatches = @($requestedUserVideoPatches | Where-Object { $playerPatchNames.Contains($_) })
 $excludedUserVideoPatches = @($requestedUserVideoPatches | Where-Object { -not $playerPatchNames.Contains($_) })
 $optionalUserVideoPatches = @('Playback speed')
@@ -476,7 +476,8 @@ if ($missingRequiredUserVideoPatches.Count -gt 0) {
 }
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_OPTIONAL_APPLIED=$($availableOptionalVideoPatches -join ';')"
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_OPTIONAL_EXCLUDED=$($excludedOptionalVideoPatches -join ';')"
-Add-Report 'UNSUPPORTED_USER_FEATURES_POLICY=FAIL_CLOSED_FOR_VIDEO_QUALITY_CODECS_OPUS;PLAYBACK_SPEED_OPTIONAL_ONLY'
+Add-Report 'UNSUPPORTED_USER_FEATURES_POLICY=FAIL_CLOSED_FOR_VIDEO_QUALITY_AND_VIDEO_CODEC_HOOKS;OPUS_DEFERRED_BY_USER;PLAYBACK_SPEED_OPTIONAL_ONLY'
+Add-Report 'USER_REQUESTED_VIDEO_PATCHES_DEFERRED=Enable OPUS codec'
 if ($playerPatchNames.Contains('Pause on audio interrupt')) { throw 'Crash isolation failed: Pause on audio interrupt must remain excluded.' }
 Add-Report 'CRASH_ISOLATION_EXCLUDED_PATCH=Pause on audio interrupt'
 Add-Report 'CRASH_ISOLATION_REASON=Device ART VerifyError in aqhw.onAudioFocusChange(int)'
@@ -819,7 +820,7 @@ if ($playerPatchNames.Contains('Enable OPUS codec')) {
     Add-Report 'FINAL_DEX_OPUS_SETTING_AND_AUDIO_SELECTOR=VERIFIED'
     Add-Report "FINAL_DEX_OPUS_SELECTOR_HOOK_COUNT=$opusSelectorCalls"
 } else {
-    throw 'Enable OPUS codec was requested but is absent from the final patch set.'
+    Add-Report 'FINAL_DEX_OPUS=DEFERRED_BY_USER_NOT_INCLUDED'
 }
 
 # Verify Android VR AV1 selection and its Force AVC exclusion in the final extension DEX.
