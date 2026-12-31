@@ -20,7 +20,8 @@ val videoQualityPatch = bytecodePatch(
         rememberVideoQualityPatch,
         advancedVideoQualityMenuPatch,
         hidePremiumVideoQualityPatch,
-        videoQualityDialogButtonPatch,
+        // Keep default/fixed quality selection independent from the optional player quick-action button.
+        // Extended 540's 21.39.525 player-controls design does not mutate the legacy bottom-control row.
     )
 
     compatibleWith(
