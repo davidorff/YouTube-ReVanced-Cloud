@@ -416,7 +416,9 @@ try {
         $videoInformationText = Apply-ExactOnce $videoInformationText $fieldAnchor ($fieldAnchor + [Environment]::NewLine + $fieldAddition) 'Add Minimal 1 video metadata fields'
     }
 
-    $initializeAnchor = '            videoTime = -1;' + [Environment]::NewLine + '            videoLength = 0;'
+    $initializeAnchor = '            videoTime = -1;' + [Environment]::NewLine +
+        '            BreakReminderPatch.resetVideoSample();' + [Environment]::NewLine +
+        '            videoLength = 0;'
     $initializeAddition = @'
             channelId = "";
             channelName = "";
