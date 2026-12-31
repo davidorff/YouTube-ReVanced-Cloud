@@ -481,11 +481,11 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//shared//misc//opus//BaseOpusCodecsPatch.kt"
-              GitBlobSha1 = "c6f61eff9ea952fe4ed92a3c99cc4e18a7193ad0"
+              GitBlobSha1 = "4c39d5870b1397c8daf9e8635060ef43cc22adce"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//shared//misc//opus//Fingerprints.kt"
-              GitBlobSha1 = "05eecac9e7eb6cbaea57564abfce759f7728d957"
+              GitBlobSha1 = "8663b0797f2c105d27c1df26c0211409a2f7882c"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//codecs//EnableOpusCodecPatch.kt"
