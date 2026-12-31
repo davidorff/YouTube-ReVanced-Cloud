@@ -860,7 +860,22 @@ if ($timeActivityFiles.Count -ne 1) {
     throw "Expected one YouTubeActivityHook DEX class; found $($timeActivityFiles.Count)."
 }
 $timeActivityText = [IO.File]::ReadAllText($timeActivityFiles[0].FullName)
-$timeFragmentPattern = '(?ms)^\s*\.method\s+[^\r\n]*\buseCairoSettingsFragment\(Z\)Z\s*\r?\n(.*?)^\s*\.end method\s* is attached to the wide-long progress-data constructor.
+$timeFragmentPattern = '(?ms)^\s*\.method\s+[^\r\n]*\buseCairoSettingsFragment\(Z\)Z\s*(.*?)^\s*\.end method\s*$'
+$timeFragmentMatch = [regex]::Match($timeActivityText,$timeFragmentPattern)
+if (-not $timeFragmentMatch.Success -or
+    -not $timeFragmentMatch.Groups[1].Value.Contains('SpoofAppVersionPatch;->isSpoofingToLessThan(Ljava/lang/String;)Z') -or
+    $timeFragmentMatch.Groups[1].Value -notmatch 'const/4\s+v\d+,\s*0x1' -or
+    -not $timeFragmentMatch.Groups[1].Value.Contains('Settings;->RESTORE_OLD_SETTINGS_MENUS')) {
+    throw 'Final Time management DEX method is missing the forced native-fragment branch or legacy-menu override.'
+}
+if (-not $updateSmaliText.Contains('YouTubeActivityHook;->useCairoSettingsFragment(Z)Z') -or
+    -not $decodedStringText.Contains('Remind me to take a break')) {
+    throw 'Final APK is missing the native settings-fragment callsite or the break-reminder resource string.'
+}
+Add-Report 'FINAL_DEX_TIME_MANAGEMENT_NATIVE_FRAGMENT_SPOOF_OVERRIDE=VERIFIED'
+Add-Report 'FINAL_RESOURCES_TIME_MANAGEMENT_BREAK_REMINDER=PRESENT'
+
+# Verify that the video-time hook is attached to the wide-long progress-data constructor.
 # This rejects the v9989 regression that injected p1,p2 into the zero-argument bQ()Z method.
 $timeHookVerifier = Join-Path $PSScriptRoot 'verify_video_time_hook_target.py'
 if (-not (Test-Path -LiteralPath $timeHookVerifier -PathType Leaf)) {
