@@ -1,0 +1,39 @@
+Morphe NOTICE
+
+https://github.com/MorpheApp/morphe-patches
+
+=============
+
+GPLv3 Section 7b: Preservation of User Notices
+
+All derivative works (source code and binaries) must include this
+NOTICE text and provide it to the software user.
+
+Portions of this software are provided "AS IS" by the Morphe software project.
+Any express or implied warranties, including the implied warranties of
+merchantability and fitness for a particular purpose, are disclaimed.
+
+
+GPLv3 Section 7c: Prohibiting Misrepresentation of Origin
+
+You are prohibited from misrepresenting the origin of the Program,
+and modified versions of the Program must be identified and marked in
+reasonable ways as different from the original version so as not to cause
+confusion regarding their origin.
+
+
+GPLv3 Section 7e: Declining Grant of Trademark Rights
+
+This License does not grant any rights or permission under trademark law
+to use the name "Morphe" or any of the Program's trade names, trademarks,
+service marks, or logos.
+
+---
+
+v9988 contains a target-specific adaptation of the Minimal 1 miniplayer behavior
+from the YouTube-ReVanced-Extended-540 dev patch source snapshot:
+https://github.com/lavinhoque33/revanced-patches/tree/119794584e9de30daa47a0f3e38cdc995bcddc0d
+The implementation is adapted for YouTube 21.39.525 and retains the relevant
+Morphe-derived source notices above. This build is not an official Morphe or
+Extended 540 build, is not endorsed by either project, and uses the separate
+YouTube ReVanced package identity and signing key.

@@ -1,0 +1,12 @@
+<app id="youtube">
+    <patch id="interaction.verticalswipe.verticalVideoSwipeResourcePatch">
+        <string name="revanced_swipe_change_video_vertical_title">Enable vertical video navigation</string>
+        <string name="revanced_swipe_change_video_vertical_summary_on">Swipe up for the next video or down for the previous video in the center of the player.</string>
+        <string name="revanced_swipe_change_video_vertical_summary_off">Vertical next and previous video swipes are disabled.</string>
+    </patch>
+    <patch id="layout.hide.relatedvideooverlay.hideRelatedVideoOverlayPatch">
+        <string name="revanced_hide_related_video_overlay_title">Hide fullscreen related videos and playlist entry</string>
+        <string name="revanced_hide_related_video_overlay_summary_on">Hide fullscreen related-video recommendations and the lower-right Show playlist videos overlay.</string>
+        <string name="revanced_hide_related_video_overlay_summary_off">Show fullscreen related-video recommendations and the Show playlist videos overlay.</string>
+    </patch>
+</app>
