@@ -1,5 +1,5 @@
 name: YouTube ReVanced 21.39.525 - Cloud Windows 2025 build
-# v10005 candidate: AV1/OPUS selection, verifier-safe quality adapter, and native Time management under version spoof.
+# v10005 candidate: AV1 and video settings plus an independent ReVanced break reminder menu.
 
 on:
   push:
@@ -396,6 +396,10 @@ jobs:
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/Fingerprints.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/EnableOpusCodecPatch.kt
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java
+            /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/BreakReminderPatch.java
+            /patch-source-port-overlay/patches/src/main/resources/settings/drawable/revanced_settings_screen_13_break_reminder.xml
+            /patch-source-port-overlay/patches/src/main/resources/settings/drawable/revanced_settings_screen_13_break_reminder_bold.xml
+            /patch-source-port-overlay/resources/addresources/v10005-break-reminder-strings.xml
             /patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt
             /patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt
@@ -571,7 +575,23 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//VideoInformation.java"
-              GitBlobSha1 = "825921a465920d61e74b7518172caa7a9df66938"
+              GitBlobSha1 = "8e090902ee4e2f1052e018ec598dc75d753b83b0"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//BreakReminderPatch.java"
+              GitBlobSha1 = "1dc7c08df9563c37f828e53fcf38c1ac88704c1e"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//resources//settings//drawable//revanced_settings_screen_13_break_reminder.xml"
+              GitBlobSha1 = "da138ca9a68f9f603b092395d253ed201fba87c1"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//patches//src//main//resources//settings//drawable//revanced_settings_screen_13_break_reminder_bold.xml"
+              GitBlobSha1 = "b051bac5d5ef4ee01c0e70098dac45fecfc73fe9"
+            },
+            @{
+              RelativePath = "patch-source-port-overlay//resources//addresources//v10005-break-reminder-strings.xml"
+              GitBlobSha1 = "35e81a829ee081dff4cbdcd639374e1dcf4f47e9"
             },
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//playback//speed//CustomPlaybackSpeedPatch.java"
@@ -614,7 +634,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "03d3ff3a26ce829f299989ef75b97ab444a83068"
+          $expectedSourceBuilderBlob = "0af18fdaae06a6b50beee7383852a6c8a641e355"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }

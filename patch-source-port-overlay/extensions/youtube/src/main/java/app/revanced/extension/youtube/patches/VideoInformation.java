@@ -124,6 +124,7 @@ public final class VideoInformation {
 
             playerControllerRef = new WeakReference<>(Objects.requireNonNull(playerController));
             videoTime = -1;
+            BreakReminderPatch.resetVideoSample();
             videoLength = 0;
             playbackSpeed = DEFAULT_YOUTUBE_PLAYBACK_SPEED;
             desiredVideoResolution = AUTOMATIC_VIDEO_QUALITY_VALUE;
@@ -236,6 +237,7 @@ public final class VideoInformation {
      */
     public static void setVideoTime(final long currentPlaybackTime) {
         videoTime = currentPlaybackTime;
+        BreakReminderPatch.onVideoTimeChanged(currentPlaybackTime, playbackSpeed);
     }
 
     /**

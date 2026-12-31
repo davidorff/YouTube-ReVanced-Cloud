@@ -21,6 +21,7 @@ $RelativeFingerprints = 'patches/src/main/kotlin/app/revanced/patches/youtube/mi
 $RelativeSettingsPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/settings/SettingsPatch.kt'
 $RelativeLegacyVideoInformation = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java'
 $RelativeSettings = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'
+$RelativeBreakReminder = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/BreakReminderPatch.java'
 $RelativeGradleSettings = 'settings.gradle.kts'
 $RelativeAddResources = 'patches/src/main/resources/addresources/values/strings.xml'
 $RelativeController = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/swipecontrols/VerticalVideoSwipeController.java'
@@ -154,6 +155,9 @@ function Copy-NewSource([string]$OverlayRelative, [string]$DestinationRelative) 
                 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolFingerprints.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/misc/quic/QUICProtocolPatch.kt',
                 $RelativeLegacyVideoInformation,
+                $RelativeBreakReminder,
+                'patches/src/main/resources/settings/drawable/revanced_settings_screen_13_break_reminder.xml',
+                'patches/src/main/resources/settings/drawable/revanced_settings_screen_13_break_reminder_bold.xml',
                 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt',
                 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt',
@@ -217,6 +221,9 @@ try {
     $expectedUserPaths = @($RelativeAutoCaptions, $RelativeFingerprints, $RelativeSettingsPatch)
     $allowedFeaturePaths = @(
         $RelativeLegacyVideoInformation,$RelativeSettings,$RelativeGradleSettings,$RelativeAddResources,
+        $RelativeBreakReminder,
+        'patches/src/main/resources/settings/drawable/revanced_settings_screen_13_break_reminder.xml',
+        'patches/src/main/resources/settings/drawable/revanced_settings_screen_13_break_reminder_bold.xml',
         $RelativeController,$RelativePatch,$RelativeGmsCoreSupport,$RelativeGmsComplianceFingerprint,
         $RelativeGmsCompliancePatch,$RelativeAccountCredentials,$RelativeSharedSpoofFingerprints,
         $RelativeSharedSpoofPatch,$RelativeYoutubeSpoof,$RelativeSwipeControls,$RelativeSwipeHostActivity,
@@ -386,6 +393,9 @@ try {
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/Fingerprints.kt' 'patches/src/main/kotlin/app/revanced/patches/shared/misc/opus/Fingerprints.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/EnableOpusCodecPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/codecs/EnableOpusCodecPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/VideoInformation.java' $RelativeLegacyVideoInformation
+    Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/BreakReminderPatch.java' $RelativeBreakReminder
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/resources/settings/drawable/revanced_settings_screen_13_break_reminder.xml' 'patches/src/main/resources/settings/drawable/revanced_settings_screen_13_break_reminder.xml'
+    Copy-NewSource 'patch-source-port-overlay/patches/src/main/resources/settings/drawable/revanced_settings_screen_13_break_reminder_bold.xml' 'patches/src/main/resources/settings/drawable/revanced_settings_screen_13_break_reminder_bold.xml'
     Copy-NewSource 'patch-source-port-overlay/extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java' 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/playback/speed/CustomPlaybackSpeedPatch.java'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/quality/RememberVideoQualityPatch.kt'
     Copy-NewSource 'patch-source-port-overlay/patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt' 'patches/src/main/kotlin/app/revanced/patches/youtube/video/speed/custom/CustomPlaybackSpeedPatch.kt'
@@ -1158,11 +1168,70 @@ fun userSelectedPlaybackSpeedHook(targetMethodClass: String, targetMethodName: S
     if (-not $settingsText.Contains($relatedOverlaySetting)) {
         throw 'Related video overlay setting declaration verification failed.'
     }
+
+    $breakReminderSettingFields = @'
+    public static final BooleanSetting BREAK_REMINDER_ENABLED = new BooleanSetting("revanced_break_reminder_enabled", FALSE);
+    public static final IntegerSetting BREAK_REMINDER_INTERVAL_MINUTES = new IntegerSetting("revanced_break_reminder_interval_minutes", 30);
+'@
+    $settingsText = Apply-ExactOnce $settingsText $relatedOverlaySetting ($relatedOverlaySetting + [Environment]::NewLine + $breakReminderSettingFields) 'Independent break reminder settings declaration'
+    foreach ($marker in @('BREAK_REMINDER_ENABLED', 'BREAK_REMINDER_INTERVAL_MINUTES', '"revanced_break_reminder_interval_minutes", 30')) {
+        if (-not $settingsText.Contains($marker)) { throw "Break reminder setting declaration is missing: $marker" }
+    }
+
     Write-Utf8NoBom $settingsPath $settingsText
     Write-Log "VERTICAL_SWIPE_SETTING_ADDED=$RelativeSettings SHA256=$(Get-Hash $settingsPath)"
     Write-Log "RELATED_VIDEO_OVERLAY_SETTING_ADDED=$RelativeSettings DEFAULT=True"
     Write-Log 'LEGACY_SWIPE_CHANGE_VIDEO_SETTING_MODIFIED=False'
-    
+
+    # Add a standalone ReVanced settings screen, independent of the native Time management UI.
+    $breakReminderSettingsPatchPath = Join-Path $PortRoot $RelativeSettingsPatch
+    $breakReminderSettingsPatchText = [IO.File]::ReadAllText($breakReminderSettingsPatchPath)
+    $settingsIconAnchor = '                "revanced_settings_screen_12_video_bold.xml",'
+    $settingsIconAddition = $settingsIconAnchor + [Environment]::NewLine +
+        '                "revanced_settings_screen_13_break_reminder.xml",' + [Environment]::NewLine +
+        '                "revanced_settings_screen_13_break_reminder_bold.xml",'
+    $breakReminderSettingsPatchText = Apply-ExactOnce $breakReminderSettingsPatchText $settingsIconAnchor $settingsIconAddition 'Break reminder settings icons'
+
+    $breakReminderPreferenceBlock = @'
+        PreferenceScreen.BREAK_REMINDER.addPreferences(
+            SwitchPreference("revanced_break_reminder_enabled"),
+            TextPreference(
+                key = "revanced_break_reminder_interval_minutes",
+                summaryKey = "revanced_break_reminder_interval_minutes_summary",
+                inputType = InputType.NUMBER,
+            ),
+        )
+
+'@
+    $miscPreferenceAnchor = '        PreferenceScreen.MISC.addPreferences('
+    $breakReminderSettingsPatchText = Apply-ExactOnce $breakReminderSettingsPatchText $miscPreferenceAnchor ($breakReminderPreferenceBlock + $miscPreferenceAnchor) 'Break reminder settings preferences'
+
+    $breakReminderScreenBlock = @'
+    val BREAK_REMINDER = Screen(
+        key = "revanced_settings_screen_13_break_reminder",
+        summaryKey = null,
+        icon = "@drawable/revanced_settings_screen_13_break_reminder",
+        iconBold = "@drawable/revanced_settings_screen_13_break_reminder_bold",
+        layout = "@layout/preference_with_icon",
+        sorting = Sorting.UNSORTED,
+    )
+
+'@
+    $screenCommitAnchor = '    override fun commit(screen: PreferenceScreenPreference) {'
+    $breakReminderSettingsPatchText = Apply-ExactOnce $breakReminderSettingsPatchText $screenCommitAnchor ($breakReminderScreenBlock + $screenCommitAnchor) 'Break reminder root settings screen'
+    foreach ($marker in @(
+        'PreferenceScreen.BREAK_REMINDER.addPreferences(',
+        'SwitchPreference("revanced_break_reminder_enabled")',
+        'key = "revanced_break_reminder_interval_minutes"',
+        'inputType = InputType.NUMBER',
+        'val BREAK_REMINDER = Screen(',
+        'revanced_settings_screen_13_break_reminder_bold.xml'
+    )) {
+        if (-not $breakReminderSettingsPatchText.Contains($marker)) { throw "Independent break reminder menu source is missing: $marker" }
+    }
+    Write-Utf8NoBom $breakReminderSettingsPatchPath $breakReminderSettingsPatchText
+    Write-Log "BREAK_REMINDER_INDEPENDENT_SETTINGS_MENU=$RelativeSettingsPatch VERIFIED=True"
+
     # Merge into the official AddResourcesPatch format:
     # /resources/addresources/values/strings.xml -> <resources><app id="youtube"><patch id="...">...
     # Replace any stale direct <patch> child left by earlier versions of this script.
@@ -1171,7 +1240,8 @@ fun userSelectedPlaybackSpeedHook(targetMethodClass: String, targetMethodName: S
     $resourceBlockPaths = @(
         (Join-Path $workspace 'patch-source-port-overlay/resources/addresources/vertical-video-swipe-strings.xml'),
         (Join-Path $workspace 'patch-source-port-overlay/resources/addresources/v10004-settings-strings.xml'),
-        (Join-Path $workspace 'patch-source-port-overlay/resources/addresources/v10004-quic-strings.xml')
+        (Join-Path $workspace 'patch-source-port-overlay/resources/addresources/v10004-quic-strings.xml'),
+        (Join-Path $workspace 'patch-source-port-overlay/resources/addresources/v10005-break-reminder-strings.xml')
     )
     foreach ($resourceBlockPath in $resourceBlockPaths) {
         if (-not (Test-Path -LiteralPath $resourceBlockPath -PathType Leaf)) {
@@ -1258,6 +1328,30 @@ fun userSelectedPlaybackSpeedHook(targetMethodClass: String, targetMethodName: S
         }
     }
 
+    # Append the new keys to the existing settings patch rather than replacing
+    # its large upstream string set with a partial overlay.
+    $breakReminderStringsPath = Join-Path $workspace 'patch-source-port-overlay/resources/addresources/v10005-break-reminder-strings.xml'
+    $breakReminderStringsDocument = New-Object System.Xml.XmlDocument
+    $breakReminderStringsDocument.PreserveWhitespace = $true
+    $breakReminderStringsDocument.LoadXml([IO.File]::ReadAllText($breakReminderStringsPath))
+    $breakReminderStringNodes = @($breakReminderStringsDocument.SelectNodes("/app[@id='youtube']/patch[@id='misc.settings.settingsPatch']/string"))
+    if ($breakReminderStringNodes.Count -ne 7) {
+        throw "Expected seven independent break reminder strings; found $($breakReminderStringNodes.Count)."
+    }
+    $settingsResourceNodes = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='misc.settings.settingsPatch']"))
+    if ($settingsResourceNodes.Count -ne 1) {
+        throw "Expected one existing ReVanced settings resource patch; found $($settingsResourceNodes.Count)."
+    }
+    foreach ($sourceString in $breakReminderStringNodes) {
+        $key = $sourceString.GetAttribute('name')
+        $existingString = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='misc.settings.settingsPatch']/string[@name='$key']"))
+        if ($existingString.Count -ne 0) {
+            throw "Break reminder resource key already exists in the settings patch: $key"
+        }
+        [void]$settingsResourceNodes[0].AppendChild($resourceDocument.ImportNode($sourceString, $true))
+    }
+    Write-Log "BREAK_REMINDER_RESOURCE_STRINGS_MERGED=$($breakReminderStringNodes.Count)"
+
     foreach ($key in @(
         'revanced_swipe_change_video_vertical_title',
         'revanced_swipe_change_video_vertical_summary_on',
@@ -1299,6 +1393,21 @@ fun userSelectedPlaybackSpeedHook(targetMethodClass: String, targetMethodName: S
             throw "Expected exactly one $key inside the QUIC protocol patch; found $($matches.Count)."
         }
     }
+    foreach ($key in @(
+        'revanced_settings_screen_13_break_reminder_title',
+        'revanced_break_reminder_enabled_title',
+        'revanced_break_reminder_enabled_summary_on',
+        'revanced_break_reminder_enabled_summary_off',
+        'revanced_break_reminder_interval_minutes_title',
+        'revanced_break_reminder_interval_minutes_summary',
+        'revanced_break_reminder_toast'
+    )) {
+        $matches = @($resourceDocument.SelectNodes("//app[@id='youtube']/patch[@id='misc.settings.settingsPatch']/string[@name='$key']"))
+        if ($matches.Count -ne 1) {
+            throw "Expected exactly one independent break reminder resource string $key; found $($matches.Count)."
+        }
+    }
+
     # Preserve the existing XML indentation but remove whitespace-only lines introduced
     # by ImportNode/OuterXml so Git's whitespace check remains meaningful on Windows runners.
     $resourceText = [regex]::Replace($resourceDocument.OuterXml, '(?m)^[\t ]+(?=\r?$)', '')
@@ -1361,6 +1470,30 @@ fun userSelectedPlaybackSpeedHook(targetMethodClass: String, targetMethodName: S
     Write-Log 'GMSCORE_DEVICE_COMPLIANCE_FINGERPRINT_SOURCE_VERIFIED=True'
     Write-Log 'GMSCORE_DEVICE_COMPLIANCE_PATCH_SOURCE_VERIFIED=True'
 
+    $breakReminderSourceText = [IO.File]::ReadAllText((Join-Path $PortRoot $RelativeBreakReminder))
+    foreach ($marker in @(
+        'onVideoTimeChanged(long currentPlaybackTimeMs, float currentPlaybackSpeed)',
+        'Settings.BREAK_REMINDER_ENABLED.get()',
+        'Settings.BREAK_REMINDER_INTERVAL_MINUTES.get()',
+        'SystemClock.elapsedRealtime()',
+        'MIN_INTERVAL_MINUTES = 1',
+        'MAX_INTERVAL_MINUTES = 720',
+        'StringRef.str(',
+        'Utils.showToastLong('
+    )) {
+        if (-not $breakReminderSourceText.Contains($marker)) {
+            throw "Break reminder source is missing required behavior: $marker"
+        }
+    }
+    $videoInformationText = [IO.File]::ReadAllText((Join-Path $PortRoot $RelativeLegacyVideoInformation))
+    if (-not $videoInformationText.Contains('BreakReminderPatch.onVideoTimeChanged(currentPlaybackTime, playbackSpeed)') -or
+        -not $videoInformationText.Contains('BreakReminderPatch.resetVideoSample()')) {
+        throw 'VideoInformation does not connect and reset the independent break reminder progress tracker.'
+    }
+    Write-Log 'BREAK_REMINDER_PLAYBACK_PROGRESS_SOURCE=VERIFIED'
+    Write-Log 'BREAK_REMINDER_MANUAL_INTERVAL_RANGE=1..720_MINUTES'
+    Write-Log 'BREAK_REMINDER_NATIVE_TIME_MANAGEMENT_DEPENDENCY=False'
+
     $controllerText = [IO.File]::ReadAllText($controllerSource)
     foreach ($forbiddenMarker in @('VideoInformation', 'PlayerType', 'onVideoIdChange')) {
         if ($controllerText.Contains($forbiddenMarker)) {
@@ -1388,7 +1521,7 @@ fun userSelectedPlaybackSpeedHook(targetMethodClass: String, targetMethodName: S
     Write-Log "AUTOCAPTIONS_USER_HASH_AFTER=$autoAfter"
     Write-Log 'AUTOCAPTIONS_USER_CHANGE_PRESERVED=True'
     Write-Log 'FINGERPRINTS_USER_CHANGE_TOUCHED=False'
-    Write-Log 'SETTINGS_PATCH_USER_CHANGE_TOUCHED=False'
+    Write-Log 'SETTINGS_PATCH_USER_SOURCE_PRESERVED_AND_EXTENDED_WITH_BREAK_REMINDER=True'
 
 # Configure the pinned JDK 17 and Android SDK on Linux or Windows.
     $isWindowsRunner = $env:OS -eq 'Windows_NT'
@@ -1803,7 +1936,10 @@ fun userSelectedPlaybackSpeedHook(targetMethodClass: String, targetMethodName: S
         '',
         "- Added: $RelativeController",
         "- Added: $RelativePatch",
-        "- Modified: $RelativeSettings (new independent vertical navigation switch)",
+        "- Modified: $RelativeSettings (new independent vertical navigation switch and break reminder settings)",
+        "- Modified: $RelativeSettingsPatch (standalone Break reminder settings screen)",
+        "- Added: $RelativeBreakReminder (progress-based session reminder timer)",
+        "- Modified: $RelativeLegacyVideoInformation (confirmed playback progress callback)",
         "- Modified: $RelativeAddResources (new preference labels)",
         '',
         'Existing user edits in AutoCaptionsPatch.kt, settings Fingerprints.kt, and SettingsPatch.kt were preserved.'

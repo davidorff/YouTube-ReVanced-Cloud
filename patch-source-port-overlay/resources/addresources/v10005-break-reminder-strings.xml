@@ -1,0 +1,11 @@
+<app id="youtube">
+  <patch id="misc.settings.settingsPatch">
+    <string name="revanced_settings_screen_13_break_reminder_title">Break reminder</string>
+    <string name="revanced_break_reminder_enabled_title">Enable break reminders</string>
+    <string name="revanced_break_reminder_enabled_summary_on">Break reminders are enabled during confirmed video playback.</string>
+    <string name="revanced_break_reminder_enabled_summary_off">Break reminders are disabled.</string>
+    <string name="revanced_break_reminder_interval_minutes_title">Reminder interval (minutes)</string>
+    <string name="revanced_break_reminder_interval_minutes_summary">Enter a custom interval from 1 to 720 minutes. Default: 30 minutes. Paused or stalled playback is not counted.</string>
+    <string name="revanced_break_reminder_toast">Time for a short break. You have watched videos for %1$d minutes.</string>
+  </patch>
+</app>

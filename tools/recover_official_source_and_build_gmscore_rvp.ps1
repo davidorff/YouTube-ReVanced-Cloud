@@ -403,54 +403,11 @@ Add-Report 'ACCOUNT_ERROR_TEXT_PATCH_OPTIONAL_MATCH_GUARD=True'
 Add-Report 'ACCOUNT_LOADING_FRAME_LAYOUT_UNMATCHED_VARIANT_SKIPPED=True'
 Add-Report 'ACCOUNT_ERROR_TEXT_MISSING_TARGET_WILL_NOT_BLOCK_GMSCORE=True'
 
-# v10005: preserve the native Cairo settings fragment when the app version is spoofed.
-# The explicit old-menu preference remains authoritative. Otherwise, a lower spoof
-# target must force the native fragment because the original boolean may be false.
-$relativeActivityHook = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/YouTubeActivityHook.java'
-$activityHookPath = Join-Path $PortRoot $relativeActivityHook
-$activityHookText = [IO.File]::ReadAllText($activityHookPath)
-$oldSettingsVersionGate = @'
-        // Early targets have layout issues and it's better to always force off.
-        if (!VersionCheckPatch.IS_19_34_OR_GREATER) {
-            return false;
-        }
-        if (Settings.RESTORE_OLD_SETTINGS_MENUS.get()) {
-            return false;
-        }
-        // Spoofing can cause half broken settings menus of old and new settings.
-        if (SpoofAppVersionPatch.isSpoofingToLessThan("19.35.36")) {
-            return false;
-        }
-
-'@
-$newSettingsVersionGate = @'
-        // Keep the user's explicit legacy-menu choice as the highest-priority override.
-        if (Settings.RESTORE_OLD_SETTINGS_MENUS.get()) {
-            return false;
-        }
-
-        // A lower app-version spoof can make the original setting false even though
-        // this APK is 21.39.525. Force the native Cairo fragment so Time management
-        // (including the break reminder entry) remains available.
-        if (SpoofAppVersionPatch.isSpoofingToLessThan("19.35.36")) {
-            return true;
-        }
-
-        // Early targets have layout issues and it's better to always force off.
-        if (!VersionCheckPatch.IS_19_34_OR_GREATER) {
-            return false;
-        }
-
-'@
-$activityHookText = Replace-ExactlyOnce $activityHookText $oldSettingsVersionGate $newSettingsVersionGate 'Force native Time management fragment under lower version spoof'
-if ($activityHookText -notmatch 'isSpoofingToLessThan\("19\.35\.36"\)\s*\)\s*\{\s*return true;') {
-    throw 'The native Time management fragment is not forced true for lower version spoofing.'
-}
-Write-Utf8NoBom $activityHookPath $activityHookText
-Add-Report "SPOOF_APP_VERSION_TIME_MANAGEMENT_SOURCE=$relativeActivityHook"
-Add-Report 'SPOOF_APP_VERSION_TIME_MANAGEMENT_NATIVE_SETTINGS=FORCED_TRUE_WHEN_SPOOFED'
-Add-Report 'SPOOF_APP_VERSION_TIME_MANAGEMENT_OLD_MENU_OVERRIDE=PRESERVED'
-Add-Report 'SPOOF_APP_VERSION_TIME_MANAGEMENT_SOURCE_FIX=VERIFIED'
+# Break reminders now live in an independent ReVanced settings screen.
+# Keep the pinned YouTube native Cairo/legacy fragment decision unchanged; do not
+# force either native fragment based on the app-version spoof setting.
+Add-Report 'NATIVE_TIME_MANAGEMENT_FRAGMENT_OVERRIDE=NOT_APPLIED'
+Add-Report 'BREAK_REMINDER_SETTINGS_SCREEN=INDEPENDENT_REVANCED_MENU'
 
 # OPUS is a real codec-selection setting; its persisted value must exist in Settings.
 $opusSettingsPath = Join-Path $PortRoot 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'

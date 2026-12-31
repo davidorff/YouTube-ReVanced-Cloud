@@ -851,7 +851,15 @@ Add-Report 'FINAL_DEX_ANDROID_VR_AV1_AND_FORCE_AVC_GUARD=VERIFIED'
 $decodedStringFiles = @(Get-ChildItem -LiteralPath (Join-Path $dexDecodeRoot 'res') -Filter 'strings.xml' -File -Recurse)
 if ($decodedStringFiles.Count -eq 0) { throw 'Final update has no decoded strings.xml resources.' }
 $decodedStringText = ($decodedStringFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
-$expectedFeatureResourceKeys = @()
+$expectedFeatureResourceKeys = @(
+    'revanced_settings_screen_13_break_reminder_title',
+    'revanced_break_reminder_enabled_title',
+    'revanced_break_reminder_enabled_summary_on',
+    'revanced_break_reminder_enabled_summary_off',
+    'revanced_break_reminder_interval_minutes_title',
+    'revanced_break_reminder_interval_minutes_summary',
+    'revanced_break_reminder_toast'
+)
 if ($playerPatchNames.Contains('Settings file backup')) {
     $expectedFeatureResourceKeys += @('revanced_settings_export_file_title','revanced_settings_export_file_summary','revanced_settings_import_file_title','revanced_settings_import_file_summary')
 }
@@ -873,27 +881,60 @@ foreach ($key in $expectedFeatureResourceKeys) {
 Add-Report "FINAL_RESOURCES_OPTIONAL_FEATURE_KEYS_VERIFIED=$($expectedFeatureResourceKeys.Count)"
 Add-Report 'FINAL_RESOURCES_VIDEO_QUALITY_AND_CODEC_STRINGS=VERIFIED'
 
-# Verify the app-version spoof adapter forces the native settings fragment on the
-# spoofed-version path while preserving the user's explicit old-menu preference.
-$timeActivityFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'YouTubeActivityHook.smali' })
-if ($timeActivityFiles.Count -ne 1) {
-    throw "Expected one YouTubeActivityHook DEX class; found $($timeActivityFiles.Count)."
+# Verify the independent ReVanced break reminder feature in the final APK.
+$breakReminderClasses = @($updateSmaliFiles | Where-Object { $_.Name -eq 'BreakReminderPatch.smali' })
+if ($breakReminderClasses.Count -ne 1) {
+    throw "Expected exactly one BreakReminderPatch DEX class; found $($breakReminderClasses.Count)."
 }
-$timeActivityText = [IO.File]::ReadAllText($timeActivityFiles[0].FullName)
-$timeFragmentPattern = '(?ms)^\s*\.method\s+[^\r\n]*\buseCairoSettingsFragment\(Z\)Z\s*(.*?)^\s*\.end method\s*$'
-$timeFragmentMatch = [regex]::Match($timeActivityText,$timeFragmentPattern)
-if (-not $timeFragmentMatch.Success -or
-    -not $timeFragmentMatch.Groups[1].Value.Contains('SpoofAppVersionPatch;->isSpoofingToLessThan(Ljava/lang/String;)Z') -or
-    $timeFragmentMatch.Groups[1].Value -notmatch 'const/4\s+v\d+,\s*0x1' -or
-    -not $timeFragmentMatch.Groups[1].Value.Contains('Settings;->RESTORE_OLD_SETTINGS_MENUS')) {
-    throw 'Final Time management DEX method is missing the forced native-fragment branch or legacy-menu override.'
+$breakReminderDexText = [IO.File]::ReadAllText($breakReminderClasses[0].FullName)
+$breakReminderMethodPattern = '(?ms)^\s*\.method public static onVideoTimeChanged\(JF\)V\s*(.*?)^\s*\.end method\s*$'
+$breakReminderMethodMatch = [regex]::Match($breakReminderDexText, $breakReminderMethodPattern)
+if (-not $breakReminderMethodMatch.Success) {
+    throw 'Final BreakReminderPatch DEX is missing onVideoTimeChanged(JF)V.'
 }
-if (-not $updateSmaliText.Contains('YouTubeActivityHook;->useCairoSettingsFragment(Z)Z') -or
-    -not $decodedStringText.Contains('Remind me to take a break')) {
-    throw 'Final APK is missing the native settings-fragment callsite or the break-reminder resource string.'
+foreach ($marker in @(
+    'Settings;->BREAK_REMINDER_ENABLED:Lapp/revanced/extension/shared/settings/BooleanSetting;',
+    'Settings;->BREAK_REMINDER_INTERVAL_MINUTES:Lapp/revanced/extension/shared/settings/IntegerSetting;',
+    'SystemClock;->elapsedRealtime()J',
+    'StringRef;->str',
+    'Utils;->showToastLong(Ljava/lang/String;)V'
+)) {
+    if (-not $breakReminderDexText.Contains($marker)) {
+        throw "Final independent break reminder DEX is missing required behavior: $marker"
+    }
 }
-Add-Report 'FINAL_DEX_TIME_MANAGEMENT_NATIVE_FRAGMENT_SPOOF_OVERRIDE=VERIFIED'
-Add-Report 'FINAL_RESOURCES_TIME_MANAGEMENT_BREAK_REMINDER=PRESENT'
+if ($breakReminderDexText -match 'useCairoSettingsFragment|YouTubeActivityHook') {
+    throw 'BreakReminderPatch unexpectedly depends on the native YouTube settings fragment.'
+}
+if (-not $updateSmaliText.Contains('BreakReminderPatch;->onVideoTimeChanged(JF)V') -or
+    -not $updateSmaliText.Contains('BreakReminderPatch;->resetVideoSample()V')) {
+    throw 'Final VideoInformation DEX is not connected to the independent break reminder tracker.'
+}
+foreach ($key in @(
+    'revanced_settings_screen_13_break_reminder_title',
+    'revanced_break_reminder_enabled_title',
+    'revanced_break_reminder_enabled_summary_on',
+    'revanced_break_reminder_enabled_summary_off',
+    'revanced_break_reminder_interval_minutes_title',
+    'revanced_break_reminder_interval_minutes_summary',
+    'revanced_break_reminder_toast'
+)) {
+    if (-not $decodedStringText.Contains($key)) {
+        throw "Final APK is missing independent break reminder resource key: $key"
+    }
+}
+foreach ($marker in @(
+    'BREAK_REMINDER_ENABLED:Lapp/revanced/extension/shared/settings/BooleanSetting;',
+    'BREAK_REMINDER_INTERVAL_MINUTES:Lapp/revanced/extension/shared/settings/IntegerSetting;'
+)) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final APK is missing persisted break reminder setting: $marker"
+    }
+}
+Add-Report 'FINAL_DEX_INDEPENDENT_BREAK_REMINDER_PROGRESS_TIMER=VERIFIED'
+Add-Report 'FINAL_DEX_BREAK_REMINDER_SETTINGS_KEYS=VERIFIED'
+Add-Report 'FINAL_RESOURCES_BREAK_REMINDER_MENU_AND_MANUAL_INTERVAL=VERIFIED'
+Add-Report 'FINAL_DEX_BREAK_REMINDER_NATIVE_TIME_MANAGEMENT_DEPENDENCY=ABSENT'
 
 # Verify that the video-time hook is attached to the wide-long progress-data constructor.
 # This rejects the v9989 regression that injected p1,p2 into the zero-argument bQ()Z method.
