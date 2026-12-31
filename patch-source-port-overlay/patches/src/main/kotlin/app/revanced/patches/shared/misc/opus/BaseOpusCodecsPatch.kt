@@ -17,26 +17,16 @@ fun baseOpusCodecsPatch(
     description = "baseOpusCodecsPatch",
 ) {
     execute {
+        // Match Extended 540's 21.39.525-compatible behavior: choose the first
+        // static Set-returning codec factory inside the uniquely matched itag method.
+        // YouTube 21.39.525 contains three such calls; requiring exactly one rejects
+        // this known target even though the reference ordering is the upstream contract.
         val opusCodecReference = with(codecReferenceMethod) {
-            val candidates = implementation?.instructions?.mapIndexedNotNull { index, instruction ->
-                val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
-                if (
-                    instruction.opcode == Opcode.INVOKE_STATIC &&
-                    reference?.returnType == "Ljava/util/Set;"
-                ) {
-                    index
-                } else {
-                    null
-                }
-            } ?: emptyList()
-
-            if (candidates.size != 1) {
-                throw PatchException(
-                    "Expected exactly one static Set-returning codec reference in the itag method; found ${candidates.size}.",
-                )
+            val codecIndex = indexOfFirstInstructionOrThrow {
+                opcode == Opcode.INVOKE_STATIC &&
+                    getReference<MethodReference>()?.returnType == "Ljava/util/Set;"
             }
-
-            getInstruction<ReferenceInstruction>(candidates.single()).reference
+            getInstruction<ReferenceInstruction>(codecIndex).reference
         }
 
         codecSelectorMethod.apply {
