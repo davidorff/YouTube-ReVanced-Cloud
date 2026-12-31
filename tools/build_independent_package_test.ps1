@@ -472,12 +472,13 @@ Add-Report "USER_REQUESTED_VIDEO_PATCHES_EXCLUDED=$($excludedUserVideoPatches -j
 $missingRequiredUserVideoPatches = @($requestedUserVideoPatches | Where-Object { -not $playerPatchNames.Contains($_) })
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_MISSING=$($missingRequiredUserVideoPatches -join ';')"
 if ($missingRequiredUserVideoPatches.Count -gt 0) {
-    throw "Required video/codec patch probe did not pass: $($missingRequiredUserVideoPatches -join ', '). Refusing to build or release an APK without verified quality, codec, and OPUS selection hooks."
+    throw "Required video/codec patch probe did not pass: $($missingRequiredUserVideoPatches -join ', '). Refusing to build or release an APK without verified video-quality and video-codec hooks."
 }
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_OPTIONAL_APPLIED=$($availableOptionalVideoPatches -join ';')"
 Add-Report "USER_REQUESTED_VIDEO_PATCHES_OPTIONAL_EXCLUDED=$($excludedOptionalVideoPatches -join ';')"
 Add-Report 'UNSUPPORTED_USER_FEATURES_POLICY=FAIL_CLOSED_FOR_VIDEO_QUALITY_AND_VIDEO_CODEC_HOOKS;OPUS_DEFERRED_BY_USER;PLAYBACK_SPEED_OPTIONAL_ONLY'
 Add-Report 'USER_REQUESTED_VIDEO_PATCHES_DEFERRED=Enable OPUS codec'
+Add-Report 'USER_REQUESTED_VIDEO_PATCHES_DEFERRED_REASON=OPUS selector fingerprint is unresolved; patch intentionally excluded from this build'
 if ($playerPatchNames.Contains('Pause on audio interrupt')) { throw 'Crash isolation failed: Pause on audio interrupt must remain excluded.' }
 Add-Report 'CRASH_ISOLATION_EXCLUDED_PATCH=Pause on audio interrupt'
 Add-Report 'CRASH_ISOLATION_REASON=Device ART VerifyError in aqhw.onAudioFocusChange(int)'
