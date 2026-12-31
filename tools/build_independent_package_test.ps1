@@ -10582,19 +10582,7 @@ Add-Report "LOG=$log"
 [IO.File]::WriteAllLines($log,$script:reportLines,(New-Object System.Text.UTF8Encoding($false)))
 Write-Host 'INDEPENDENT_PACKAGE_BUILD_RESULT=SUCCESS'
 
-$timeFragmentMatch = [regex]::Match($timeActivityText,$timeFragmentPattern)
-if (-not $timeFragmentMatch.Success -or
-    -not $timeFragmentMatch.Groups[1].Value.Contains('SpoofAppVersionPatch;->isSpoofingToLessThan(Ljava/lang/String;)Z') -or
-    $timeFragmentMatch.Groups[1].Value -notmatch 'const/4\s+v\d+,\s*0x1' -or
-    $timeFragmentMatch.Groups[1].Value -notmatch 'Settings;->RESTORE_OLD_SETTINGS_MENUS') {
-    throw 'Final Time management native-fragment DEX path is missing the forced true branch or legacy-menu preference.'
-}
-if (-not $updateSmaliText.Contains('YouTubeActivityHook;->useCairoSettingsFragment(Z)Z') -or
-    -not $decodedStringText.Contains('Remind me to take a break')) {
-    throw 'Final APK is missing the native settings-fragment callsite or the break-reminder resource string.'
-}
-Add-Report 'FINAL_DEX_TIME_MANAGEMENT_NATIVE_FRAGMENT_SPOOF_OVERRIDE=VERIFIED'
-Add-Report 'FINAL_RESOURCES_TIME_MANAGEMENT_BREAK_REMINDER=PRESENT'
+# Native Time management integration was intentionally replaced by the independent ReVanced break reminder verifier above.
 
 # Verify that the video-time hook is attached to the wide-long progress-data constructor.
 # This rejects the v9989 regression that injected p1,p2 into the zero-argument bQ()Z method.
