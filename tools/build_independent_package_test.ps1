@@ -843,7 +843,12 @@ $av1SpoofText = [IO.File]::ReadAllText($av1SpoofFiles[0].FullName)
 $av1AvailabilityText = [IO.File]::ReadAllText($av1AvailabilityFiles[0].FullName)
 $av1SpoofClassDescriptor = 'Lapp/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch;'
 $av1AvailabilityClassDescriptor = 'Lapp/revanced/extension/youtube/patches/spoof/SpoofVideoStreamsPatch$SpoofClientAv1Availability;'
-$av1SpoofClassPattern = '(?m)^\\s*\\.class\\s+[^\\r\\n]*\\s' + [regex]::Escape($av1SpoofClassDescriptor) + '\\s*
+$av1SpoofClassPattern = '(?m)^\s*\.class\s+[^\r\n]*\s' + [regex]::Escape($av1SpoofClassDescriptor) + '\s*$'
+$av1AvailabilityClassPattern = '(?m)^\s*\.class\s+[^\r\n]*\s' + [regex]::Escape($av1AvailabilityClassDescriptor) + '\s*$'
+if (-not [regex]::IsMatch($av1SpoofText, $av1SpoofClassPattern) -or
+    -not [regex]::IsMatch($av1AvailabilityText, $av1AvailabilityClassPattern)) {
+    throw 'Android VR AV1 DEX validation resolved an unexpected class descriptor.'
+}
 if (-not $av1SpoofText.Contains('ClientType;->ANDROID_VR_1_61_48') -or
     -not $av1SpoofText.Contains('Settings;->FORCE_AVC_CODEC') -or
     -not $av1AvailabilityText.Contains('Settings;->FORCE_AVC_CODEC')) {
