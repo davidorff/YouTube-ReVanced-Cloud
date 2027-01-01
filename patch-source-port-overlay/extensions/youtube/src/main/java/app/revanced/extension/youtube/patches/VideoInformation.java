@@ -23,6 +23,7 @@ public final class VideoInformation {
         // Methods are added during patching.
         boolean patch_seekTo(long videoTime);
         void patch_seekToRelative(long videoTimeOffset);
+        boolean patch_pause();
     }
 
     /**
@@ -148,6 +149,40 @@ public final class VideoInformation {
         } catch (Exception ex) {
             Logger.printException(() -> "Failed to initialize MDX", ex);
         }
+    }
+
+    /**
+     * Pauses the active local player, or the active MDX casting session when
+     * the local player is not active. The injected bridges perform their own
+     * native state checks and never toggle playback.
+     *
+     * @return true when a live controller accepted the pause request.
+     */
+    public static boolean pausePlayback() {
+        Utils.verifyOnMainThread();
+
+        try {
+            PlaybackController controller = playerControllerRef.get();
+            if (controller != null && controller.patch_pause()) {
+                Logger.printDebug(() -> "Break reminder paused the local player");
+                return true;
+            }
+        } catch (Exception ex) {
+            Logger.printException(() -> "Local player pause failed", ex);
+        }
+
+        try {
+            PlaybackController controller = mdxPlayerDirectorRef.get();
+            if (controller != null && controller.patch_pause()) {
+                Logger.printDebug(() -> "Break reminder paused the MDX casting session");
+                return true;
+            }
+        } catch (Exception ex) {
+            Logger.printException(() -> "MDX player pause failed", ex);
+        }
+
+        Logger.printDebug(() -> "Break reminder could not find an active playback controller to pause");
+        return false;
     }
 
     /**
