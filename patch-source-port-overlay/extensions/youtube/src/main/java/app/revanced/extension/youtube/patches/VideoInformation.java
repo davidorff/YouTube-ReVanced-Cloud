@@ -161,16 +161,7 @@ public final class VideoInformation {
     public static boolean pausePlayback() {
         Utils.verifyOnMainThread();
 
-        try {
-            PlaybackController controller = playerControllerRef.get();
-            if (controller != null && controller.patch_pause()) {
-                Logger.printDebug(() -> "Break reminder paused the local player");
-                return true;
-            }
-        } catch (Exception ex) {
-            Logger.printException(() -> "Local player pause failed", ex);
-        }
-
+        // Prefer an active cast session; both controller references may remain live while casting.
         try {
             PlaybackController controller = mdxPlayerDirectorRef.get();
             if (controller != null && controller.patch_pause()) {
@@ -179,6 +170,17 @@ public final class VideoInformation {
             }
         } catch (Exception ex) {
             Logger.printException(() -> "MDX player pause failed", ex);
+        }
+
+        // If no MDX session is active, use the state-guarded local player API.
+        try {
+            PlaybackController controller = playerControllerRef.get();
+            if (controller != null && controller.patch_pause()) {
+                Logger.printDebug(() -> "Break reminder paused the local player");
+                return true;
+            }
+        } catch (Exception ex) {
+            Logger.printException(() -> "Local player pause failed", ex);
         }
 
         Logger.printDebug(() -> "Break reminder could not find an active playback controller to pause");
