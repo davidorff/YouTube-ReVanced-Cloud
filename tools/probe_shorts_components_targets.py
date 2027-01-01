@@ -217,7 +217,7 @@ def main():
             "count":sum(1 for m in methods if value in m["literals"] and
                         m["descriptor"]==descriptor and
                         {"public","final"}.issubset(set(m["flags"]))),
-            "matches":[{k:m[k] for k in ("owner","name","descriptor","flags","path","strings","literals","body")}
+            "matches":[{k:m[k] for k in ("owner","name","descriptor","flags","path","strings","literals","invokes","body")}
                        for m in methods if value in m["literals"] and
                        m["descriptor"]==descriptor and
                        {"public","final"}.issubset(set(m["flags"]))][:20],
