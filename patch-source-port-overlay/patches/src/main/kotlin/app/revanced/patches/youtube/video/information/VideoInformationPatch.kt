@@ -114,6 +114,12 @@ val videoInformationPatch = bytecodePatch(
                 classDef.getSeekMethod(),
                 classDef.getSeekRelativeMethod(),
             )
+            addPauseInterfaceMethod(
+                playerInitMethod.classDef,
+                activeMethodName = "aR",
+                pauseMethodName = "aw",
+                pauseReason = 2, // STOPPAGE_REASON_USER_INTENT
+            )
         }
 
         with(mdxPlayerDirectorSetVideoStageMethod) {
@@ -133,6 +139,12 @@ val videoInformationPatch = bytecodePatch(
                 classDef,
                 classDef.getMdxSeekMethod(),
                 classDef.getMdxSeekRelativeMethod(),
+            )
+            addPauseInterfaceMethod(
+                classDef,
+                activeMethodName = "ai",
+                pauseMethodName = "aw",
+                pauseReason = 0, // Lanfr.aw ignores this parameter; it sends the native MDX pause command.
             )
         }
 
@@ -504,6 +516,78 @@ val videoInformationPatch = bytecodePatch(
         videoSpeedChangedHook(EXTENSION_CLASS_DESCRIPTOR, "videoSpeedChanged")
         userSelectedPlaybackSpeedHook(EXTENSION_CLASS_DESCRIPTOR, "userSelectedPlaybackSpeed")
     }
+}
+
+/**
+ * Add an explicit, state-guarded pause bridge for the normal player or MDX director.
+ *
+ * YouTube 21.39.525 LocalDirector uses aR() followed by aw(reason), where reason 2
+ * maps to STOPPAGE_REASON_USER_INTENT. The MDX director exposes ai() and aw(int);
+ * its aw method performs the native remote pause and ignores the supplied int.
+ */
+private fun addPauseInterfaceMethod(
+    targetClass: MutableClassDef,
+    activeMethodName: String,
+    pauseMethodName: String,
+    pauseReason: Int,
+) {
+    val activeMethodCandidates = targetClass.methods.filter { method ->
+        method.name == activeMethodName &&
+            method.parameterTypes.isEmpty() &&
+            method.returnType == "Z" &&
+            (method.accessFlags and AccessFlags.PUBLIC.value) != 0
+    }
+    val pauseMethodCandidates = targetClass.methods.filter { method ->
+        method.name == pauseMethodName &&
+            method.parameterTypes.map { it.toString() } == listOf("I") &&
+            method.returnType == "V" &&
+            (method.accessFlags and AccessFlags.PUBLIC.value) != 0
+    }
+    if (activeMethodCandidates.size != 1 || pauseMethodCandidates.size != 1) {
+        throw PatchException(
+            "Expected unique $activeMethodName()Z and $pauseMethodName(I)V methods in " +
+                "${targetClass.type}; found active=${activeMethodCandidates.size}, " +
+                "pause=${pauseMethodCandidates.size}.",
+        )
+    }
+    if (targetClass.methods.any { it.name == "patch_pause" && it.parameterTypes.isEmpty() }) {
+        throw PatchException("Pause bridge already exists in ${targetClass.type}.")
+    }
+
+    val activeMethod = activeMethodCandidates.single()
+    val pauseMethod = pauseMethodCandidates.single()
+    val activeReference = "${activeMethod.definingClass}->${activeMethod.name}()Z"
+    val pauseReference = "${pauseMethod.definingClass}->${pauseMethod.name}(I)V"
+    val bridge = ImmutableMethod(
+        targetClass.type,
+        "patch_pause",
+        emptyList(),
+        "Z",
+        AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
+        null,
+        null,
+        MutableMethodImplementation(2),
+    ).toMutable()
+    bridge.addInstructions(
+        0,
+        """
+            invoke-virtual { p0 }, $activeReference
+            move-result v0
+            if-eqz v0, :inactive
+            const/16 v0, $pauseReason
+            invoke-virtual { p0, v0 }, $pauseReference
+            const/4 v0, 0x1
+            return v0
+            :inactive
+            const/4 v0, 0x0
+            return v0
+        """,
+    )
+    targetClass.methods.add(bridge)
+    println(
+        "VIDEO_INFORMATION_PAUSE_BRIDGE=${targetClass.type} " +
+            "active=$activeReference pause=$pauseReference reason=$pauseReason",
+    )
 }
 
 private fun addSeekInterfaceMethods(
