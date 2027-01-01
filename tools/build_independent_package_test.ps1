@@ -943,6 +943,12 @@ if (-not $breakReminderBody.Contains('VideoInformation;->pausePlayback()Z')) {
 }
 Add-Report 'FINAL_DEX_BREAK_REMINDER_THRESHOLD_NATIVE_PAUSE_CALL=VERIFIED'
 
+$videoInformationClasses = @($updateSmaliFiles | Where-Object { $_.Name -eq 'VideoInformation.smali' })
+if ($videoInformationClasses.Count -ne 1) {
+    throw "Expected exactly one VideoInformation DEX class; found $($videoInformationClasses.Count)."
+}
+$videoInformationDexText = [IO.File]::ReadAllText($videoInformationClasses[0].FullName)
+
 # Verify MDX is preferred, then local playback is used only as a fallback.
 $pausePlaybackPattern = '(?ms)^\s*\.method public static pausePlayback\(\)Z\s*(.*?)^\s*\.end method\s*$'
 $pausePlaybackMatch = [regex]::Match($videoInformationDexText,$pausePlaybackPattern)
