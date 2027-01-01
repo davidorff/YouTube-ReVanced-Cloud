@@ -211,7 +211,7 @@ $portManagedTargets = @(
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java',
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MiniplayerPatch.kt',
-    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/shortsplayer/OpenShortsInRegularPlayerPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/shorts/HideShortsComponentsPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/Fingerprints.kt',
     'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MiniplayerPatch.java',
     'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/PlayerControlsPatch.java',
@@ -427,28 +427,73 @@ if ($miniplayerText -notmatch '"21\.39\.525"') { throw 'Miniplayer compatibility
 Add-Report "MINIPLAYER_PATCH_SOURCE=$relativeMiniplayer"
 Add-Report 'MINIPLAYER_21_39_525_COMPATIBILITY=ADDED'
 
-# Enable the existing upstream Shorts player selector for the pinned 21.39.525 target.
-# Keep its native default (Shorts player); regular-player choices are user-controlled.
-# The independent patcher probe in build_independent_package_test.ps1 remains the
-# authority for whether this feature is included in the final APK.
-$relativeShortsPlayerType = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/shortsplayer/OpenShortsInRegularPlayerPatch.kt'
-$shortsPlayerTypePath = Join-Path $PortRoot $relativeShortsPlayerType
-$shortsPlayerTypeText = [IO.File]::ReadAllText($shortsPlayerTypePath)
-if (-not $shortsPlayerTypeText.Contains('"21.39.525"')) {
-    $shortsPlayerTypeText = Replace-ExactlyOnce $shortsPlayerTypeText '            "20.40.45"' (
+
+# Port the complete upstream Hide Shorts components patch to the pinned 21.39.525 APK.
+# The modern Litho, bottom-bar, pause-header, and navigation-render paths were
+# independently fingerprinted against the exact stock APK.
+$relativeHideShortsComponents = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/shorts/HideShortsComponentsPatch.kt'
+$hideShortsComponentsPath = Join-Path $PortRoot $relativeHideShortsComponents
+$hideShortsComponentsText = [IO.File]::ReadAllText($hideShortsComponentsPath)
+if (-not $hideShortsComponentsText.Contains('"21.39.525"')) {
+    $hideShortsComponentsText = Replace-ExactlyOnce $hideShortsComponentsText '            "20.40.45"' (
         '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
-    ) 'Shorts player type 21.39.525 compatibility'
+    ) 'Hide Shorts components 21.39.525 compatibility'
 }
-Write-Utf8NoBom $shortsPlayerTypePath $shortsPlayerTypeText
-if (-not $shortsPlayerTypeText.Contains('name = "Open Shorts in regular player"') -or
-    -not $shortsPlayerTypeText.Contains('"21.39.525"') -or
-    -not $shortsPlayerTypeText.Contains('ListPreference("revanced_shorts_player_type")')) {
-    throw 'Shorts player type compatibility or settings registration failed.'
+$oldPivotBarHook = @'
+setPivotBarVisibilityParentMethod.immutableClassDef.setPivotBarVisibilityMethodMatch.let { match ->
+            match.method.apply {
+                val insertIndex = match[-1]
+                val viewRegister = getInstruction<OneRegisterInstruction>(insertIndex - 1).registerA
+                addInstruction(
+                    insertIndex,
+                    "invoke-static {v$viewRegister}," +
+                            " $FILTER_CLASS_DESCRIPTOR->setNavigationBar(Lcom/google/android/libraries/youtube/rendering/ui/pivotbar/PivotBar;)V",
+                )
+            }
+        }
+'@
+$newPivotBarHook = @'
+firstMethod(setPivotBarVisibilityParentMethod).apply {
+            val pivotBarDescriptor = "Lcom/google/android/libraries/youtube/rendering/ui/pivotbar/PivotBar;"
+            val pivotBarCastIndexes = implementation!!.instructions.mapIndexedNotNull { index, instruction ->
+                if (instruction.opcode.name == "CHECK_CAST" &&
+                    (instruction as? TypeReferenceInstruction)?.reference?.toString() == pivotBarDescriptor
+                ) index else null
+            }
+            if (pivotBarCastIndexes.size != 1) {
+                throw IllegalStateException(
+                    "Expected exactly one PivotBar CHECK_CAST in the 21.39.525 visibility method.",
+                )
+            }
+            val insertIndex = pivotBarCastIndexes.single() + 1
+            val viewRegister = getInstruction<OneRegisterInstruction>(insertIndex - 1).registerA
+            addInstruction(
+                insertIndex,
+                "invoke-static {v$viewRegister}, " +
+                    "$FILTER_CLASS_DESCRIPTOR->setNavigationBar($pivotBarDescriptor)V",
+            )
+        }
+'@
+if (-not $hideShortsComponentsText.Contains('TypeReferenceInstruction')) {
+    $oneRegisterImport = 'import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction'
+    $hideShortsComponentsText = Replace-ExactlyOnce $hideShortsComponentsText $oneRegisterImport ($oneRegisterImport + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.instruction.TypeReferenceInstruction') 'Add PivotBar CHECK_CAST instruction import'
 }
-Add-Report "SHORTS_PLAYER_TYPE_PATCH_SOURCE=$relativeShortsPlayerType"
-Add-Report 'SHORTS_PLAYER_TYPE_21_39_525_COMPATIBILITY=ADDED'
-Add-Report 'SHORTS_PLAYER_TYPE_DEFAULT=SHORTS_PLAYER'
-Add-Report 'SHORTS_PLAYER_TYPE_OPTIONS=SHORTS_PLAYER;REGULAR_PLAYER;REGULAR_PLAYER_FULLSCREEN'
+if (-not $hideShortsComponentsText.Contains($newPivotBarHook)) {
+    $hideShortsComponentsText = Replace-ExactlyOnce $hideShortsComponentsText $oldPivotBarHook $newPivotBarHook 'Replace obsolete PivotBar child-method hook with 21.39.525 class-local hook'
+}
+Write-Utf8NoBom $hideShortsComponentsPath $hideShortsComponentsText
+if (-not $hideShortsComponentsText.Contains('"21.39.525"') -or
+    -not $hideShortsComponentsText.Contains('TypeReferenceInstruction') -or
+    -not $hideShortsComponentsText.Contains('firstMethod(setPivotBarVisibilityParentMethod)') -or
+    $hideShortsComponentsText.Contains('setPivotBarVisibilityMethodMatch')) {
+    throw 'Hide Shorts components 21.39.525 source adaptation failed post-write validation.'
+}
+Add-Report "HIDE_SHORTS_COMPONENTS_PATCH_SOURCE=$relativeHideShortsComponents"
+Add-Report 'HIDE_SHORTS_COMPONENTS_21_39_525_COMPATIBILITY=ADDED'
+Add-Report 'HIDE_SHORTS_COMPONENTS_ACTION_BUTTONS_FILTER=UPSTREAM_LITHO_PATH'
+Add-Report 'HIDE_SHORTS_COMPONENTS_NAVIGATION_BAR=CLASS_LOCAL_PIVOTBAR_CHECK_CAST'
+Add-Report 'HIDE_SHORTS_COMPONENTS_RENDER_HOOK=UPSTREAM_LASSX_METHOD_FINGERPRINT'
+Add-Report 'HIDE_SHORTS_COMPONENTS_BOTTOM_BAR=UPSTREAM_LMJM_METHOD_FINGERPRINT'
 
 # Expose only ReVanced's dedicated tap-to-seek child patch. The broad
 # Seekbar parent also enables three unrelated features, which the user did
