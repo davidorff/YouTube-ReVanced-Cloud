@@ -164,6 +164,29 @@ def main():
         lambda m:m["descriptor"].endswith(")V") and has_resource_literals(m,[
             "reel_dyn_remix","reel_dyn_share","reel_right_dislike_icon",
             "reel_right_like_icon","right_comment"]))
+    collect("component_context_parser_fingerprint",
+        lambda m:desc_parts(m["descriptor"])[1].startswith("L") and
+        {"Failed to parse Element proto.","Cannot read theme key from model."}.issubset(set(m["strings"])))
+    collect("tree_node_result_list_fingerprint",
+        lambda m:{"private","final"}.issubset(set(m["flags"])) and
+        desc_parts(m["descriptor"])[1]=="Ljava/util/List;" and
+        any("->nCopies(" in ref for ref in m["invokes"]))
+    collect("shorts_bottom_bar_container_fingerprint",
+        lambda m:m["descriptor"]=="(Landroid/view/View;Landroid/os/Bundle;)V" and
+        {"public","final"}.issubset(set(m["flags"])) and
+        has_resource_literals(m,["bottom_bar_container"]) and
+        any("->getHeight()I" in ref for ref in m["invokes"]))
+    collect("modern_render_bottom_navigation_bar_fingerprint",
+        lambda m:m["descriptor"]=="(Ljava/lang/Class;Ljava/lang/Object;I)[Ljava/lang/Class;" and
+        {"public","final"}.issubset(set(m["flags"])) and
+        "RPCAC" in m["strings"])
+    collect("set_pivot_bar_visibility_parent_fingerprint",
+        lambda "FEnotifications_inbox" in m["strings"] and
+        desc_parts(m["descriptor"])[0].endswith("Z"))
+    collect("set_pivot_bar_visibility_child_fingerprint",
+        lambda m:m["descriptor"]=="(Z)V" and
+        {"private","final"}.issubset(set(m["flags"])) and
+        ordered_subsequence(m["opcodes"],["check-cast","if-eqz"]))
     collect("reel_feedback_fingerprint",
         lambda m:m["descriptor"].endswith(")V") and has_resource_literals(m,[
             "reel_feedback_like","reel_feedback_pause","reel_feedback_play"]))
