@@ -30,11 +30,11 @@ $fixedCommaAnchor = @'
 '@
 $missingCommaCount = ([regex]::Matches($source,[regex]::Escape($missingCommaAnchor))).Count
 $fixedCommaCount = ([regex]::Matches($source,[regex]::Escape($fixedCommaAnchor))).Count
-if ($missingCommaCount -eq 5 -and $fixedCommaCount -eq 0) {
+if ($missingCommaCount -eq 1 -and $fixedCommaCount -eq 0) {
     $source = $source.Replace($missingCommaAnchor,$fixedCommaAnchor)
-    Write-Host 'MINIMAL_1_VERIFIER_ARRAY_SEPARATOR=REPAIRED_COUNT=5'
-} elseif ($missingCommaCount -eq 0 -and $fixedCommaCount -eq 5) {
-    Write-Host 'MINIMAL_1_VERIFIER_ARRAY_SEPARATOR=ALREADY_REPAIRED_COUNT=5'
+    Write-Host 'MINIMAL_1_VERIFIER_ARRAY_SEPARATOR=REPAIRED_COUNT=1'
+} elseif ($missingCommaCount -eq 0 -and $fixedCommaCount -eq 1) {
+    Write-Host 'MINIMAL_1_VERIFIER_ARRAY_SEPARATOR=ALREADY_REPAIRED_COUNT=1'
 } else {
     throw "Minimal 1 verifier array separators unexpected: missing=$missingCommaCount fixed=$fixedCommaCount; refusing a broad build-script edit."
 }
