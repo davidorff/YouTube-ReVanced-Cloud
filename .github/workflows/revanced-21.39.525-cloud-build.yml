@@ -278,6 +278,7 @@ jobs:
             /tools/probe_opus_codec_targets.py
             /tools/probe_break_reminder_pause_targets.py
             /tools/probe_break_reminder_controller_context.py
+            /tools/probe_break_reminder_api_callers.py
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -361,6 +362,29 @@ jobs:
         with:
           name: youtube-21.39.525-controller-context-${{ github.run_id }}
           path: ${{ runner.temp }}/break-reminder-controller-context/*
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 1
+
+      - name: Inspect native pause reason codes and MDX control call sites
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $scanner = Join-Path $env:GITHUB_WORKSPACE "tools/probe_break_reminder_api_callers.py"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded"
+          $output = Join-Path $env:RUNNER_TEMP "break-reminder-api-callers"
+          python -m py_compile $scanner
+          if ($LASTEXITCODE -ne 0) { throw "Pause API caller scanner syntax check failed." }
+          python $scanner --decoded-root $decoded --output-dir $output
+          if ($LASTEXITCODE -ne 0) { throw "Pause API caller discovery failed." }
+          Get-Content (Join-Path $output "break-reminder-api-callers.md") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "BREAK_REMINDER_API_CALLERS_SCAN=PASS"
+
+      - name: Upload one-day pause reason and MDX call-site evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: youtube-21.39.525-pause-api-callers-${{ github.run_id }}
+          path: ${{ runner.temp }}/break-reminder-api-callers/*
           if-no-files-found: error
           compression-level: 6
           retention-days: 1
