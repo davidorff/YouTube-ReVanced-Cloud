@@ -28,11 +28,15 @@ $fixedCommaAnchor = @'
     'Landroid/view/View;->addOnLayoutChangeListener(Landroid/view/View$OnLayoutChangeListener;)V',
     'VideoInformation;->setChannelId(Ljava/lang/String;)V',
 '@
-if ($source.Contains($missingCommaAnchor)) {
-    $source = Replace-ExactlyOnce $source $missingCommaAnchor $fixedCommaAnchor 'Repair Minimal 1 verifier array separator'
-    Write-Host 'MINIMAL_1_VERIFIER_ARRAY_SEPARATOR=REPAIRED'
-} elseif (-not $source.Contains($fixedCommaAnchor)) {
-    throw 'Minimal 1 verifier source anchor was not found; refusing a broad build-script edit.'
+$missingCommaCount = ([regex]::Matches($source,[regex]::Escape($missingCommaAnchor))).Count
+$fixedCommaCount = ([regex]::Matches($source,[regex]::Escape($fixedCommaAnchor))).Count
+if ($missingCommaCount -eq 5 -and $fixedCommaCount -eq 0) {
+    $source = $source.Replace($missingCommaAnchor,$fixedCommaAnchor)
+    Write-Host 'MINIMAL_1_VERIFIER_ARRAY_SEPARATOR=REPAIRED_COUNT=5'
+} elseif ($missingCommaCount -eq 0 -and $fixedCommaCount -eq 5) {
+    Write-Host 'MINIMAL_1_VERIFIER_ARRAY_SEPARATOR=ALREADY_REPAIRED_COUNT=5'
+} else {
+    throw "Minimal 1 verifier array separators unexpected: missing=$missingCommaCount fixed=$fixedCommaCount; refusing a broad build-script edit."
 }
 $readyMarkers = @(
     "'Open Shorts in regular player',",
