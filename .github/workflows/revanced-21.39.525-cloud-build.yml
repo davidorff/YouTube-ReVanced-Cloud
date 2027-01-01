@@ -73,6 +73,7 @@ on:
       - tools/probe_required_youtube_patch_targets.py
       - tools/probe_tap_to_seek_targets.py
       - tools/probe_break_reminder_api_callers.py
+      - tools/probe_shorts_components_targets.py
       - tools/probe_three_player_ui_regressions.py
       - MORPHE-PORT-NOTICE.txt
   workflow_dispatch:
@@ -262,24 +263,24 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
-  opus-dex-evidence:
-    # Inspect the exact pinned stock 21.39.525 DEX before changing OPUS fingerprints.
+  youtube-dex-evidence:
+    # Inspect exact pinned YouTube 21.39.525 DEX for v10006 feature compatibility.
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
       contents: read
     steps:
-      - name: Checkout OPUS DEX scanner
+      - name: Checkout v10006 DEX scanners
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /tools/probe_opus_codec_targets.py
             /tools/probe_break_reminder_pause_targets.py
             /tools/probe_break_reminder_controller_context.py
             /tools/probe_break_reminder_api_callers.py
+            /tools/probe_shorts_components_targets.py
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -390,24 +391,25 @@ jobs:
           compression-level: 6
           retention-days: 1
 
-      - name: Inspect OPUS fingerprints and selector instruction sequences
+      - name: Verify Shorts components fingerprints against stock 21.39.525
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $scanner = Join-Path $env:GITHUB_WORKSPACE "tools/probe_opus_codec_targets.py"
-          $output = Join-Path $env:RUNNER_TEMP "opus-dex-evidence"
+          $scanner = Join-Path $env:GITHUB_WORKSPACE "tools/probe_shorts_components_targets.py"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded"
+          $output = Join-Path $env:RUNNER_TEMP "shorts-components-dex-preflight"
           python -m py_compile $scanner
-          if ($LASTEXITCODE -ne 0) { throw "OPUS DEX scanner syntax check failed." }
-          python $scanner --decoded-root (Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded") --output-dir $output
-          if ($LASTEXITCODE -ne 0) { throw "OPUS DEX evidence scan failed." }
-          Get-Content (Join-Path $output "opus-dex-evidence.md") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-          Write-Host "OPUS_DEX_EVIDENCE=PASS"
+          if ($LASTEXITCODE -ne 0) { throw "Shorts components DEX scanner syntax check failed." }
+          python $scanner --decoded-root $decoded --output-dir $output
+          if ($LASTEXITCODE -ne 0) { throw "Shorts components DEX preflight failed." }
+          Get-Content (Join-Path $output "shorts-components-dex-preflight.md") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "SHORTS_COMPONENTS_DEX_PREFLIGHT=PASS"
 
-      - name: Upload compact OPUS DEX evidence (one-day retention)
+      - name: Upload one-day Shorts components DEX evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: youtube-21.39.525-opus-dex-evidence-${{ github.run_id }}
-          path: ${{ runner.temp }}/opus-dex-evidence/*
+          name: youtube-21.39.525-shorts-components-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/shorts-components-dex-preflight/*
           if-no-files-found: error
           compression-level: 6
           retention-days: 1
