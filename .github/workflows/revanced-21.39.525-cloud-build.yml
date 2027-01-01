@@ -277,6 +277,7 @@ jobs:
           sparse-checkout: |
             /tools/probe_opus_codec_targets.py
             /tools/probe_break_reminder_pause_targets.py
+            /tools/probe_break_reminder_controller_context.py
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -341,6 +342,29 @@ jobs:
           compression-level: 6
           retention-days: 1
 
+      - name: Discover normal-player and MDX playback control call paths
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $scanner = Join-Path $env:GITHUB_WORKSPACE "tools/probe_break_reminder_controller_context.py"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded"
+          $output = Join-Path $env:RUNNER_TEMP "break-reminder-controller-context"
+          python -m py_compile $scanner
+          if ($LASTEXITCODE -ne 0) { throw "Controller-context scanner syntax check failed." }
+          python $scanner --decoded-root $decoded --output-dir $output
+          if ($LASTEXITCODE -ne 0) { throw "Controller-context DEX scan failed." }
+          Get-Content (Join-Path $output "break-reminder-controller-context.md") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "BREAK_REMINDER_CONTROLLER_CONTEXT_SCAN=PASS"
+
+      - name: Upload one-day playback controller context evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: youtube-21.39.525-controller-context-${{ github.run_id }}
+          path: ${{ runner.temp }}/break-reminder-controller-context/*
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 1
+
       - name: Inspect OPUS fingerprints and selector instruction sequences
         shell: pwsh
         run: |
@@ -364,6 +388,8 @@ jobs:
           retention-days: 1
 
   build-and-verify:
+    if: github.ref_name != 'work/revanced-v10006-break-reminder-shorts-20270101'
+    # v10006 DEX-only investigation commits intentionally skip full APK builds until feature ports are ready.
     # Standard GitHub-hosted Windows Server 2025 VM. No self-hosted runner or cache; verified outputs use a run artifact.
     runs-on: windows-2025
     timeout-minutes: 120
