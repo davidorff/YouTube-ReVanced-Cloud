@@ -211,6 +211,7 @@ $portManagedTargets = @(
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/SpoofVideoStreamsPatch.java',
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MiniplayerPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/shortsplayer/OpenShortsInRegularPlayerPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/Fingerprints.kt',
     'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MiniplayerPatch.java',
     'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/PlayerControlsPatch.java',
