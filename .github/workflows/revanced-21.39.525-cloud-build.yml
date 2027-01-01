@@ -559,7 +559,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//VideoInformationPatch.kt"
-              GitBlobSha1 = "7bd205b60e79c742c14982a1190746910531423b"
+              GitBlobSha1 = "86431b1f9373e7a9cbe53b6c0d3978016b2db5b4"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//kotlin//app//revanced//patches//youtube//video//information//Fingerprints.kt"
@@ -655,11 +655,11 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//VideoInformation.java"
-              GitBlobSha1 = "8e090902ee4e2f1052e018ec598dc75d753b83b0"
+              GitBlobSha1 = "b280699e6df4df310119bc500397d3b5c2d6ed37"
             },
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//BreakReminderPatch.java"
-              GitBlobSha1 = "1dc7c08df9563c37f828e53fcf38c1ac88704c1e"
+              GitBlobSha1 = "7872b74ae549cb5fd022dd7c20516a08e1ae3f5c"
             },
             @{
               RelativePath = "patch-source-port-overlay//patches//src//main//resources//settings//drawable//revanced_settings_screen_13_break_reminder.xml"
@@ -714,7 +714,7 @@ jobs:
           $sourceBuilderBlobOutput = & git hash-object -- $sourceBuilder
           if ($LASTEXITCODE -ne 0) { throw "Could not calculate source-builder Git blob identity." }
           $sourceBuilderBlob = ([string]($sourceBuilderBlobOutput | Select-Object -First 1)).Trim()
-          $expectedSourceBuilderBlob = "1f090288ccc13a7fd29d5c8d2fa367e700c9a40c"
+          $expectedSourceBuilderBlob = "599a81710cd3b08514dcf92a02a185fb94c42675"
           if ($sourceBuilderBlob -ne $expectedSourceBuilderBlob) {
             throw "Pinned source-builder mismatch: $sourceBuilderBlob. No Gradle build was started."
           }
