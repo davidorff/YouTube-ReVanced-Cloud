@@ -245,6 +245,100 @@ def main():
                        m["descriptor"]==descriptor and
                        {"public","final"}.issubset(set(m["flags"]))][:20],
         }
+    # Inspect class-local candidate methods for fingerprints that are resolved
+    # through the class of a parent method. Global counts can be misleading.
+    contextual_owners = set()
+    for key in (
+        "set_pivot_bar_visibility_parent_fingerprint",
+        "modern_render_bottom_navigation_bar_fingerprint",
+        "component_context_parser_fingerprint",
+        "shorts_bottom_bar_container_fingerprint",
+    ):
+        contextual_owners.update(
+            item["owner"] for item in reports.get(key, {}).get("matches", [])
+        )
+
+    def method_summary(method, include_body=False):
+        keys = (
+            "owner", "name", "descriptor", "flags", "path",
+            "strings", "literals", "invokes", "opcodes",
+        )
+        result = {key: method[key] for key in keys}
+        if include_body:
+            result["body"] = method["body"]
+        return result
+
+    contextual_class_methods = {
+        owner: [
+            method_summary(method, include_body=(
+                method["descriptor"] in ("(Z)V", "(Ljava/lang/String;)V")
+                or any("PivotBar" in ref for ref in method["invokes"])
+                or any(text in method["strings"] for text in
+                       ("FEnotifications_inbox", "RPCAC"))
+            ))
+            for method in methods if method["owner"] == owner
+        ]
+        for owner in sorted(contextual_owners)
+    }
+
+    parent_owner = next(iter(
+        reports.get("set_pivot_bar_visibility_parent_fingerprint", {}).get("matches", [])
+    ), {}).get("owner")
+    render_owner = next(iter(
+        reports.get("modern_render_bottom_navigation_bar_fingerprint", {}).get("matches", [])
+    ), {}).get("owner")
+
+    def pivot_child_fingerprint(method):
+        return (
+            method["descriptor"] == "(Z)V"
+            and {"private", "final"}.issubset(set(method["flags"]))
+            and ordered_subsequence(method["opcodes"], ["check-cast", "if-eqz"])
+        )
+
+    def render_method_fingerprint(method):
+        return (
+            method["descriptor"] == "(Ljava/lang/String;)V"
+            and ordered_subsequence(method["opcodes"], [
+                "iget-object", "monitor-enter", "iget-object", "if-eqz",
+                "invoke-interface", "monitor-exit", "return-void",
+                "move-exception", "monitor-exit", "throw"
+            ])
+        )
+
+    class_local_checks = {
+        "setPivotBarVisibilityParentOwner": parent_owner,
+        "setPivotBarVisibilityChildFingerprintMatchesInParentOwner": [
+            method_summary(method, include_body=True)
+            for method in methods
+            if parent_owner and method["owner"] == parent_owner
+            and pivot_child_fingerprint(method)
+        ],
+        "modernRenderBottomNavigationBarParentOwner": render_owner,
+        "renderBottomNavigationBarMethodMatchesInParentOwner": [
+            method_summary(method, include_body=True)
+            for method in methods
+            if render_owner and method["owner"] == render_owner
+            and render_method_fingerprint(method)
+        ],
+    }
+
+    conversion_context_markers = {
+        "ConversionContext{containerInternal=",
+        ", gridColumnCount=",
+        ", gridColumnIndex=",
+        ", templateLoggerFactory=",
+        ", rootDisposableContainer=",
+        ", elementId=",
+        ", identifierProperty=",
+    }
+    conversion_context_to_string = [
+        method_summary(method, include_body=True)
+        for method in methods
+        if method["name"] == "toString"
+        and method["descriptor"] == "()Ljava/lang/String;"
+        and conversion_context_markers.issubset(set(method["strings"]))
+    ]
+
     optional_xml={}
     for folder,needle in (("xml","shorts-shortcut"),("layout","button_shorts_container")):
         for path in (args.decoded_root/"res"/folder).glob("*.xml"):
@@ -258,6 +352,9 @@ def main():
         "counts":{"methods":len(methods),"resourceNames":len(resources)},
         "resources":{"mapped":resource_map,"missing":missing,"optionalShortcutWidgetXml":optional_xml},
         "fingerprints":reports,
+        "contextualClassMethods":contextual_class_methods,
+        "classLocalChecks":class_local_checks,
+        "conversionContextToStringMatches":conversion_context_to_string,
         "featureFlagLiterals":flag_reports,
         "warning":"Read-only DEX/resource preflight. A fingerprint match is not proof that a patch applies; verify with the patcher and final APK."
     }
@@ -289,6 +386,28 @@ def main():
                 "Literals: "+str(method["literals"]),
                 "Invokes: "+json.dumps(method["invokes"],ensure_ascii=False),
                 "SMALI"]+method["body"]+["END SMALI"]
+    lines += ["","## Class-local fingerprint context"]
+    lines.append("Parent owner (pivot-bar visibility): {}".format(class_local_checks["setPivotBarVisibilityParentOwner"]))
+    lines.append("Child fingerprint matches inside parent owner: {}".format(len(class_local_checks["setPivotBarVisibilityChildFingerprintMatchesInParentOwner"])))
+    lines.append("Parent owner (modern bottom-nav render): {}".format(class_local_checks["modernRenderBottomNavigationBarParentOwner"]))
+    lines.append("Render-method fingerprint matches inside parent owner: {}".format(len(class_local_checks["renderBottomNavigationBarMethodMatchesInParentOwner"])))
+    lines.append("ConversionContext.toString fingerprint candidates: {}".format(len(conversion_context_to_string)))
+    for owner,owner_methods in contextual_class_methods.items():
+        lines += ["","### Owner {}".format(owner)]
+        for method in owner_methods:
+            lines.append("- {}{} [{}] {}".format(method["name"],method["descriptor"],",".join(method["flags"]),method["path"]))
+            lines.append("  invokes: "+json.dumps(method["invokes"],ensure_ascii=False))
+            lines.append("  strings: "+json.dumps(method["strings"],ensure_ascii=False))
+            if "body" in method:
+                lines.append("  SMALI:")
+                lines.extend("    "+line for line in method["body"])
+    for method in class_local_checks["setPivotBarVisibilityChildFingerprintMatchesInParentOwner"]:
+        lines += ["","#### Pivot-bar child match in parent class","SMALI"]+method["body"]+["END SMALI"]
+    for method in class_local_checks["renderBottomNavigationBarMethodMatchesInParentOwner"]:
+        lines += ["","#### Render-bottom-navigation method match in parent class","SMALI"]+method["body"]+["END SMALI"]
+    for method in conversion_context_to_string:
+        lines += ["","#### ConversionContext.toString candidate","SMALI"]+method["body"]+["END SMALI"]
+
     lines += ["","## Shorts feature flag literals"]
     for key,value in flag_reports.items():
         lines.append("- {} ({}): {} methods".format(key,value["literal"],value["method_count"]))
