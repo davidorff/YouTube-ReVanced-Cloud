@@ -1100,6 +1100,139 @@ fun userSelectedPlaybackSpeedHook(targetMethodClass: String, targetMethodName: S
         Write-Utf8NoBom $videoInformationPatchPath $videoInformationPatchText
     }
 
+    # Add explicit native pause bridges for the Break Reminder. The normal
+    # YouTube LocalDirector uses pause reason 2 (STOPPAGE_REASON_USER_INTENT).
+    # The MDX director's public aw(I)V method sends the native remote pause.
+    if (-not $videoInformationPatchText.Contains('private fun addPauseInterfaceMethod(')) {
+        $localSeekHook = @'
+            addSeekInterfaceMethods(
+                playerInitMethod.classDef,
+                classDef.getSeekMethod(),
+                classDef.getSeekRelativeMethod(),
+            )
+'@
+        $localSeekAndPauseHook = @'
+            addSeekInterfaceMethods(
+                playerInitMethod.classDef,
+                classDef.getSeekMethod(),
+                classDef.getSeekRelativeMethod(),
+            )
+            addPauseInterfaceMethod(
+                playerInitMethod.classDef,
+                activeMethodName = "aR",
+                pauseMethodName = "aw",
+                pauseReason = 2, // STOPPAGE_REASON_USER_INTENT
+            )
+'@
+        $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $localSeekHook $localSeekAndPauseHook 'Add normal-player Break Reminder pause bridge'
+
+        $mdxSeekHook = @'
+            addSeekInterfaceMethods(
+                classDef,
+                classDef.getMdxSeekMethod(),
+                classDef.getMdxSeekRelativeMethod(),
+            )
+'@
+        $mdxSeekAndPauseHook = @'
+            addSeekInterfaceMethods(
+                classDef,
+                classDef.getMdxSeekMethod(),
+                classDef.getMdxSeekRelativeMethod(),
+            )
+            addPauseInterfaceMethod(
+                classDef,
+                activeMethodName = "ai",
+                pauseMethodName = "aw",
+                pauseReason = 0, // Ignored by Lanfr.aw; that native API chooses the remote pause command.
+            )
+'@
+        $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $mdxSeekHook $mdxSeekAndPauseHook 'Add MDX Break Reminder pause bridge'
+
+        $pauseBridgeHelperAnchor = 'private fun addSeekInterfaceMethods('
+        $pauseBridgeHelper = @'
+/**
+ * Add an explicit, state-guarded pause bridge for the normal player or MDX director.
+ *
+ * YouTube 21.39.525 LocalDirector uses aR() followed by aw(reason), where reason 2
+ * maps to STOPPAGE_REASON_USER_INTENT. The MDX director exposes ai() and aw(int);
+ * its aw method performs the native remote pause and ignores the supplied int.
+ */
+private fun addPauseInterfaceMethod(
+    targetClass: MutableClassDef,
+    activeMethodName: String,
+    pauseMethodName: String,
+    pauseReason: Int,
+) {
+    val activeMethodCandidates = targetClass.methods.filter { method ->
+        method.name == activeMethodName &&
+            method.parameterTypes.isEmpty() &&
+            method.returnType == "Z" &&
+            (method.accessFlags and AccessFlags.PUBLIC.value) != 0
+    }
+    val pauseMethodCandidates = targetClass.methods.filter { method ->
+        method.name == pauseMethodName &&
+            method.parameterTypes.map { it.toString() } == listOf("I") &&
+            method.returnType == "V" &&
+            (method.accessFlags and AccessFlags.PUBLIC.value) != 0
+    }
+    if (activeMethodCandidates.size != 1 || pauseMethodCandidates.size != 1) {
+        throw PatchException(
+            "Expected unique $activeMethodName()Z and $pauseMethodName(I)V methods in " +
+                "${targetClass.type}; found active=${activeMethodCandidates.size}, " +
+                "pause=${pauseMethodCandidates.size}.",
+        )
+    }
+    if (targetClass.methods.any { it.name == "patch_pause" && it.parameterTypes.isEmpty() }) {
+        throw PatchException("Pause bridge already exists in ${targetClass.type}.")
+    }
+
+    val activeMethod = activeMethodCandidates.single()
+    val pauseMethod = pauseMethodCandidates.single()
+    val activeReference = "${activeMethod.definingClass}->${activeMethod.name}()Z"
+    val pauseReference = "${pauseMethod.definingClass}->${pauseMethod.name}(I)V"
+    val bridge = ImmutableMethod(
+        targetClass.type,
+        "patch_pause",
+        emptyList(),
+        "Z",
+        AccessFlags.PUBLIC.value or AccessFlags.FINAL.value,
+        null,
+        null,
+        MutableMethodImplementation(2),
+    ).toMutable()
+    bridge.addInstructions(
+        0,
+        """
+            invoke-virtual { p0 }, ${activeReference}
+            move-result v0
+            if-eqz v0, :inactive
+            const/16 v0, $pauseReason
+            invoke-virtual { p0, v0 }, ${pauseReference}
+            const/4 v0, 0x1
+            return v0
+            :inactive
+            const/4 v0, 0x0
+            return v0
+        """,
+    )
+    targetClass.methods.add(bridge)
+    println(
+        "VIDEO_INFORMATION_PAUSE_BRIDGE=${targetClass.type} " +
+            "active=${activeReference} pause=${pauseReference} reason=$pauseReason",
+    )
+}
+
+'@
+        $videoInformationPatchText = Apply-ExactOnce $videoInformationPatchText $pauseBridgeHelperAnchor ($pauseBridgeHelper + $pauseBridgeHelperAnchor) 'Add DEX-native pause bridge generator'
+    }
+    if (-not $videoInformationPatchText.Contains('addPauseInterfaceMethod(') -or
+        -not $videoInformationPatchText.Contains('pauseReason = 2, // STOPPAGE_REASON_USER_INTENT') -or
+        -not $videoInformationPatchText.Contains('pauseMethodName = "aw"')) {
+        throw 'Break Reminder local/MDX pause bridges were not applied to VideoInformationPatch.'
+    }
+    Write-Utf8NoBom $videoInformationPatchPath $videoInformationPatchText
+    Write-Log 'VIDEO_INFORMATION_21_39_525_PAUSE_BRIDGES=LOCAL_USER_INTENT_AND_MDX'
+
     if (-not $videoInformationPatchText.Contains($metadataHookMarker) -or
         -not $videoInformationPatchText.Contains('patch_setMinimalVideoMetadata') -or
         -not $videoInformationPatchText.Contains('import com.android.tools.smali.dexlib2.iface.reference.StringReference')) {
