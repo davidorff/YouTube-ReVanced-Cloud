@@ -100,6 +100,8 @@ public final class BreakReminderPatch {
                     "revanced_break_reminder_toast",
                     intervalMinutes
             ));
+            // Use the player's explicit pause API; never synthesize a button click or toggle.
+            VideoInformation.pausePlayback();
         }
     }
 }
