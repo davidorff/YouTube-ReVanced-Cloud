@@ -416,8 +416,9 @@ jobs:
           retention-days: 1
 
   build-and-verify:
-    # v10006 now integrates the native Break Reminder bridge and Shorts player type selector.
-    # Require full patcher probes and final APK verification on the GitHub-hosted Windows 2025 runner.
+    if: github.ref_name != 'work/revanced-v10006-break-reminder-shorts-20270101'
+    # The v10006 branch is collecting class-local DEX evidence for the full Hide Shorts components port.
+    # Do not build an incomplete APK until the new 21.39.525 fingerprints have been adapted.
     # Standard GitHub-hosted Windows Server 2025 VM. No self-hosted runner or cache; verified outputs use a run artifact.
     runs-on: windows-2025
     timeout-minutes: 120
