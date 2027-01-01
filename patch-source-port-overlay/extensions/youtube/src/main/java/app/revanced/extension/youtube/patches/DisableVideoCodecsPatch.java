@@ -23,11 +23,5 @@ public class DisableVideoCodecsPatch {
         return !Settings.FORCE_AVC_CODEC.get();
     }
 
-    /**
-     * Injection point for the OPUS audio codec selector.
-     */
-    public static boolean enableOpusCodec() {
-        return Settings.ENABLE_OPUS_CODEC.get();
-    }
 }
 
