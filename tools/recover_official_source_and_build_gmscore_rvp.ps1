@@ -409,47 +409,6 @@ Add-Report 'ACCOUNT_ERROR_TEXT_MISSING_TARGET_WILL_NOT_BLOCK_GMSCORE=True'
 Add-Report 'NATIVE_TIME_MANAGEMENT_FRAGMENT_OVERRIDE=NOT_APPLIED'
 Add-Report 'BREAK_REMINDER_SETTINGS_SCREEN=INDEPENDENT_REVANCED_MENU'
 
-# OPUS is a real codec-selection setting; its persisted value must exist in Settings.
-$opusSettingsPath = Join-Path $PortRoot 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'
-$opusSettingsText = [IO.File]::ReadAllText($opusSettingsPath)
-$forceAvcSetting = '    public static final BooleanSetting FORCE_AVC_CODEC = new BooleanSetting("revanced_force_avc_codec", FALSE, true, "revanced_force_avc_codec_user_dialog_message");'
-$opusSetting = '    public static final BooleanSetting ENABLE_OPUS_CODEC = new BooleanSetting("revanced_enable_opus_codec", FALSE);'
-if (-not $opusSettingsText.Contains('ENABLE_OPUS_CODEC')) {
-    $opusSettingsText = Replace-ExactlyOnce $opusSettingsText $forceAvcSetting ($forceAvcSetting + [Environment]::NewLine + $opusSetting) 'Add OPUS codec preference backing setting'
-}
-if (-not $opusSettingsText.Contains($opusSetting)) { throw 'ENABLE_OPUS_CODEC setting was not installed.' }
-Write-Utf8NoBom $opusSettingsPath $opusSettingsText
-Add-Report 'OPUS_CODEC_SETTINGS_FIELD=ADDED_DEFAULT_DISABLED'
-
-# Add OPUS strings to the existing video-codec resource group.
-$englishCodecStringsPath = Join-Path $PortRoot 'patches/src/main/resources/addresources/values/strings.xml'
-$englishCodecStrings = [IO.File]::ReadAllText($englishCodecStringsPath)
-$englishCodecAnchor = '            <string name="revanced_force_avc_codec_summary_off">Video codec is determined automatically</string>'
-$englishCodecAddition = @'
-            <string name="revanced_enable_opus_codec_title">Enable OPUS codec</string>
-            <string name="revanced_enable_opus_codec_summary_on">Select OPUS audio streams when YouTube provides them.</string>
-            <string name="revanced_enable_opus_codec_summary_off">Use the default audio codec selection.</string>
-'@
-if (-not $englishCodecStrings.Contains('revanced_enable_opus_codec_title')) {
-    $englishCodecStrings = Replace-ExactlyOnce $englishCodecStrings $englishCodecAnchor ($englishCodecAnchor + [Environment]::NewLine + $englishCodecAddition.TrimEnd()) 'Add English OPUS codec strings'
-}
-if (-not $englishCodecStrings.Contains('revanced_enable_opus_codec_summary_on')) { throw 'English OPUS summary strings missing.' }
-Write-Utf8NoBom $englishCodecStringsPath $englishCodecStrings
-
-$koreanCodecStringsPath = Join-Path $PortRoot 'patches/src/main/resources/addresources/values-ko-rKR/strings.xml'
-$koreanCodecStrings = [IO.File]::ReadAllText($koreanCodecStringsPath)
-$koreanCodecAnchor = '            <string name="revanced_force_avc_codec_summary_off">동영상 코덱이 자동으로 결정됩니다</string>'
-$koreanCodecAddition = @'
-            <string name="revanced_enable_opus_codec_title">OPUS 코덱 활성화하기</string>
-            <string name="revanced_enable_opus_codec_summary_on">YouTube에서 제공하는 경우 OPUS 오디오 스트림을 선택합니다.</string>
-            <string name="revanced_enable_opus_codec_summary_off">YouTube의 기본 오디오 코덱 선택을 사용합니다.</string>
-'@
-if (-not $koreanCodecStrings.Contains('revanced_enable_opus_codec_title')) {
-    $koreanCodecStrings = Replace-ExactlyOnce $koreanCodecStrings $koreanCodecAnchor ($koreanCodecAnchor + [Environment]::NewLine + $koreanCodecAddition.TrimEnd()) 'Add Korean OPUS codec strings'
-}
-if (-not $koreanCodecStrings.Contains('revanced_enable_opus_codec_summary_on')) { throw 'Korean OPUS summary strings missing.' }
-Write-Utf8NoBom $koreanCodecStringsPath $koreanCodecStrings
-Add-Report 'OPUS_CODEC_ENGLISH_AND_KOREAN_RESOURCES=ADDED'
 
 # Add the target version to the official Miniplayer patch. The full patch
 # application probe below remains authoritative: compatibility alone does not
