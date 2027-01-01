@@ -59,6 +59,7 @@ on:
       - work/revanced-v10003-playlist-autopen-flag-20261228
       - work/revanced-v10004-quic-file-backup-video-settings-20261230
       - work/revanced-v10005-av1-opus-quality-time-menu-20261231
+      - work/revanced-v10006-break-reminder-shorts-20270101
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -275,6 +276,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /tools/probe_opus_codec_targets.py
+            /tools/probe_break_reminder_pause_targets.py
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -315,6 +317,29 @@ jobs:
           & java -jar $apktool d -f $apk -o $decoded
           if ($LASTEXITCODE -ne 0) { throw "Stock APK decode failed." }
           if (-not (Get-ChildItem -LiteralPath $decoded -Directory -Filter "smali*" | Select-Object -First 1)) { throw "No decoded DEX smali directories found." }
+
+      - name: Discover native playback pause methods for Break Reminder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $scanner = Join-Path $env:GITHUB_WORKSPACE "tools/probe_break_reminder_pause_targets.py"
+          $decoded = Join-Path $env:RUNNER_TEMP "youtube-21.39.525-decoded"
+          $output = Join-Path $env:RUNNER_TEMP "break-reminder-pause-dex-evidence"
+          python -m py_compile $scanner
+          if ($LASTEXITCODE -ne 0) { throw "Break Reminder pause DEX scanner syntax check failed." }
+          python $scanner --decoded-root $decoded --output-dir $output
+          if ($LASTEXITCODE -ne 0) { throw "Break Reminder pause DEX discovery failed." }
+          Get-Content (Join-Path $output "break-reminder-pause-dex-evidence.md") | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "BREAK_REMINDER_PAUSE_DEX_DISCOVERY=PASS"
+
+      - name: Upload one-day Break Reminder pause DEX evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: youtube-21.39.525-break-reminder-pause-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/break-reminder-pause-dex-evidence/*
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 1
 
       - name: Inspect OPUS fingerprints and selector instruction sequences
         shell: pwsh
