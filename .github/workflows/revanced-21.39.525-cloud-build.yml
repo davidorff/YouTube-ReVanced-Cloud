@@ -555,7 +555,7 @@ jobs:
             },
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//DisableVideoCodecsPatch.java"
-              GitBlobSha1 = "a993b12234d1808e700038a2159b5b9deca7fd64"
+              GitBlobSha1 = "2e1a387d59d139f5b5a40e59448f8bb663d4e08b"
             },
             @{
               RelativePath = "patch-source-port-overlay//extensions//youtube//src//main//java//app//revanced//extension//youtube//patches//spoof//SpoofVideoStreamsPatch.java"
