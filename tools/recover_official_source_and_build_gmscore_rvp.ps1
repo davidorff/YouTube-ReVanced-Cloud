@@ -457,7 +457,7 @@ firstMethod(setPivotBarVisibilityParentMethod).apply {
             val pivotBarDescriptor = "Lcom/google/android/libraries/youtube/rendering/ui/pivotbar/PivotBar;"
             val pivotBarCastIndexes = implementation!!.instructions.mapIndexedNotNull { index, instruction ->
                 if (instruction.opcode.name == "CHECK_CAST" &&
-                    (instruction as? TypeReferenceInstruction)?.reference?.toString() == pivotBarDescriptor
+                    (instruction as? ReferenceInstruction)?.reference?.toString() == pivotBarDescriptor
                 ) index else null
             }
             if (pivotBarCastIndexes.size != 1) {
@@ -474,16 +474,16 @@ firstMethod(setPivotBarVisibilityParentMethod).apply {
             )
         }
 '@
-if (-not $hideShortsComponentsText.Contains('TypeReferenceInstruction')) {
+if (-not $hideShortsComponentsText.Contains('ReferenceInstruction')) {
     $oneRegisterImport = 'import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction'
-    $hideShortsComponentsText = Replace-ExactlyOnce $hideShortsComponentsText $oneRegisterImport ($oneRegisterImport + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.instruction.TypeReferenceInstruction') 'Add PivotBar CHECK_CAST instruction import'
+    $hideShortsComponentsText = Replace-ExactlyOnce $hideShortsComponentsText $oneRegisterImport ($oneRegisterImport + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction') 'Add PivotBar CHECK_CAST instruction import'
 }
 if (-not $hideShortsComponentsText.Contains($newPivotBarHook)) {
     $hideShortsComponentsText = Replace-ExactlyOnce $hideShortsComponentsText $oldPivotBarHook $newPivotBarHook 'Replace obsolete PivotBar child-method hook with 21.39.525 class-local hook'
 }
 Write-Utf8NoBom $hideShortsComponentsPath $hideShortsComponentsText
 if (-not $hideShortsComponentsText.Contains('"21.39.525"') -or
-    -not $hideShortsComponentsText.Contains('TypeReferenceInstruction') -or
+    -not $hideShortsComponentsText.Contains('ReferenceInstruction') -or
     -not $hideShortsComponentsText.Contains('firstMethod(setPivotBarVisibilityParentMethod)') -or
     $hideShortsComponentsText.Contains('setPivotBarVisibilityMethodMatch')) {
     throw 'Hide Shorts components 21.39.525 source adaptation failed post-write validation.'
