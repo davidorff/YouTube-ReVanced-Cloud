@@ -181,7 +181,7 @@ def main():
         {"public","final"}.issubset(set(m["flags"])) and
         "RPCAC" in m["strings"])
     collect("set_pivot_bar_visibility_parent_fingerprint",
-        lambda "FEnotifications_inbox" in m["strings"] and
+        lambda m:"FEnotifications_inbox" in m["strings"] and
         desc_parts(m["descriptor"])[0].endswith("Z"))
     collect("set_pivot_bar_visibility_child_fingerprint",
         lambda m:m["descriptor"]=="(Z)V" and
