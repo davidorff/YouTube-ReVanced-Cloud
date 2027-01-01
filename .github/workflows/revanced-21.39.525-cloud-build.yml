@@ -72,6 +72,7 @@ on:
       - patch-source-port-overlay/**
       - tools/probe_required_youtube_patch_targets.py
       - tools/probe_tap_to_seek_targets.py
+      - tools/probe_break_reminder_api_callers.py
       - tools/probe_three_player_ui_regressions.py
       - MORPHE-PORT-NOTICE.txt
   workflow_dispatch:
