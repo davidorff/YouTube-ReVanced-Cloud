@@ -200,7 +200,7 @@ def main():
     reports["shorts_paused_header_fingerprint"]={
         "count":len(paused_header),
         "matches":[{key:m[key] for key in
-            ("owner","name","descriptor","flags","path","strings","literals","opcodes","body")}
+            ("owner","name","descriptor","flags","path","strings","literals","invokes","opcodes","body")}
             for m in paused_header[:20]],
     }
     collect("modern_shorts_playback_start_intent",
