@@ -17,6 +17,23 @@ function Replace-ExactlyOnce {
 }
 
 $source = [IO.File]::ReadAllText($BuildScriptPath)
+
+# Repair the pre-existing missing array separator in the Minimal 1 DEX verifier.
+# This is required before PowerShell can parse the large build script.
+$missingCommaAnchor = @'
+    'Landroid/view/View;->addOnLayoutChangeListener(Landroid/view/View$OnLayoutChangeListener;)V'
+    'VideoInformation;->setChannelId(Ljava/lang/String;)V',
+'@
+$fixedCommaAnchor = @'
+    'Landroid/view/View;->addOnLayoutChangeListener(Landroid/view/View$OnLayoutChangeListener;)V',
+    'VideoInformation;->setChannelId(Ljava/lang/String;)V',
+'@
+if ($source.Contains($missingCommaAnchor)) {
+    $source = Replace-ExactlyOnce $source $missingCommaAnchor $fixedCommaAnchor 'Repair Minimal 1 verifier array separator'
+    Write-Host 'MINIMAL_1_VERIFIER_ARRAY_SEPARATOR=REPAIRED'
+} elseif (-not $source.Contains($fixedCommaAnchor)) {
+    throw 'Minimal 1 verifier source anchor was not found; refusing a broad build-script edit.'
+}
 $readyMarkers = @(
     "'Open Shorts in regular player',",
     "FINAL_DEX_SHORTS_PLAYER_TYPE_SELECTOR=VERIFIED",
