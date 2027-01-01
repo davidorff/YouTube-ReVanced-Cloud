@@ -426,6 +426,29 @@ if ($miniplayerText -notmatch '"21\.39\.525"') { throw 'Miniplayer compatibility
 Add-Report "MINIPLAYER_PATCH_SOURCE=$relativeMiniplayer"
 Add-Report 'MINIPLAYER_21_39_525_COMPATIBILITY=ADDED'
 
+# Enable the existing upstream Shorts player selector for the pinned 21.39.525 target.
+# Keep its native default (Shorts player); regular-player choices are user-controlled.
+# The independent patcher probe in build_independent_package_test.ps1 remains the
+# authority for whether this feature is included in the final APK.
+$relativeShortsPlayerType = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/shortsplayer/OpenShortsInRegularPlayerPatch.kt'
+$shortsPlayerTypePath = Join-Path $PortRoot $relativeShortsPlayerType
+$shortsPlayerTypeText = [IO.File]::ReadAllText($shortsPlayerTypePath)
+if (-not $shortsPlayerTypeText.Contains('"21.39.525"')) {
+    $shortsPlayerTypeText = Replace-ExactlyOnce $shortsPlayerTypeText '            "20.40.45"' (
+        '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+    ) 'Shorts player type 21.39.525 compatibility'
+}
+Write-Utf8NoBom $shortsPlayerTypePath $shortsPlayerTypeText
+if (-not $shortsPlayerTypeText.Contains('name = "Open Shorts in regular player"') -or
+    -not $shortsPlayerTypeText.Contains('"21.39.525"') -or
+    -not $shortsPlayerTypeText.Contains('ListPreference("revanced_shorts_player_type")')) {
+    throw 'Shorts player type compatibility or settings registration failed.'
+}
+Add-Report "SHORTS_PLAYER_TYPE_PATCH_SOURCE=$relativeShortsPlayerType"
+Add-Report 'SHORTS_PLAYER_TYPE_21_39_525_COMPATIBILITY=ADDED'
+Add-Report 'SHORTS_PLAYER_TYPE_DEFAULT=SHORTS_PLAYER'
+Add-Report 'SHORTS_PLAYER_TYPE_OPTIONS=SHORTS_PLAYER;REGULAR_PLAYER;REGULAR_PLAYER_FULLSCREEN'
+
 # Expose only ReVanced's dedicated tap-to-seek child patch. The broad
 # Seekbar parent also enables three unrelated features, which the user did
 # not request. This patch contributes the single "Tap to seek" setting.
@@ -458,7 +481,7 @@ if (-not $tapToSeekText.Contains('name = "Tap to seek"') -or -not $tapToSeekText
 }
 Add-Report "TAP_TO_SEEK_PATCH_SOURCE=$relativeTapToSeek"
 Add-Report 'TAP_TO_SEEK_21_39_525_COMPATIBILITY=ADDED'
-Add-Report 'PLAYER_FEATURES_SELECTED=MINIPLAYER_DEFAULT_OR_MINIMAL_1;TAP_TO_SEEK_ONLY'
+Add-Report 'PLAYER_FEATURES_SELECTED=MINIPLAYER_DEFAULT_OR_MINIMAL_1;TAP_TO_SEEK_ONLY;SHORTS_PLAYER_TYPE_SELECTOR'
 
 # Morphe's 2026-10-04 source explicitly supported YouTube 21.39.522
 # experimentally. Its 21.29+ strategy no longer requires the retired
