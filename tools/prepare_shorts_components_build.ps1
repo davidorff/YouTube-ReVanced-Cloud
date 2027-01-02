@@ -53,6 +53,8 @@ $selectorReadyMarkers = @(
     "    'Open videos fullscreen',",
     "FINAL_DEX_SHORTS_PLAYER_TYPE_SELECTOR=VERIFIED",
     "FINAL_DEX_SHORTS_REGULAR_PLAYER_FULLSCREEN_OVERRIDE=VERIFIED",
+    'vnd.youtube://',
+    'VideoInformation;->getVideoTime()J',
     'revanced_shorts_player_type'
 )
 $selectorReadyCount = @($selectorReadyMarkers | Where-Object { $source.Contains($_) }).Count
@@ -379,6 +381,8 @@ $verifiedSelectorMarkers = @(
     "    'Open videos fullscreen',",
     'FINAL_DEX_SHORTS_PLAYER_TYPE_SELECTOR=VERIFIED',
     'FINAL_DEX_SHORTS_REGULAR_PLAYER_FULLSCREEN_OVERRIDE=VERIFIED',
+    'vnd.youtube://',
+    'VideoInformation;->getVideoTime()J',
     'revanced_shorts_player_type_title',
     'revanced_shorts_player_type_regular_player_fullscreen'
 )
