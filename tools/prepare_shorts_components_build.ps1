@@ -78,21 +78,53 @@ if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disab
 '@
 $source = Replace-ExactlyOnce $source $oldFailFast $newFailFast 'Make Hide Shorts components probe fail-fast'
 
-$oldRequired = @'
+$legacyRequired = @'
 $requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels')
 '@
-$newRequired = @'
-$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels','Hide Shorts components')
+$selectorRequired = @'
+$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels','Open videos fullscreen','Open Shorts in regular player')
 '@
-$source = Replace-ExactlyOnce $source $oldRequired $newRequired 'Require full Hide Shorts components patch'
+$preparedRequired = @'
+$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels','Open videos fullscreen','Open Shorts in regular player','Hide Shorts components')
+'@
+$oldRequiredCount = ([regex]::Matches($source,[regex]::Escape($legacyRequired))).Count
+$selectorRequiredCount = ([regex]::Matches($source,[regex]::Escape($selectorRequired))).Count
+$preparedRequiredCount = ([regex]::Matches($source,[regex]::Escape($preparedRequired))).Count
+if ($oldRequiredCount -eq 1 -and $selectorRequiredCount -eq 0 -and $preparedRequiredCount -eq 0) {
+    $source = $source.Replace($legacyRequired,$newRequired)
+    Write-Host 'SHORTS_COMPONENTS_REQUIRED_PLAYER_PATCHES=LEGACY_EXTENDED'
+} elseif ($oldRequiredCount -eq 0 -and $selectorRequiredCount -eq 1 -and $preparedRequiredCount -eq 0) {
+    $source = $source.Replace($selectorRequired,$preparedRequired)
+    Write-Host 'SHORTS_COMPONENTS_REQUIRED_PLAYER_PATCHES=V10007_EXTENDED'
+} elseif ($oldRequiredCount -eq 0 -and $selectorRequiredCount -eq 0 -and $preparedRequiredCount -eq 1) {
+    Write-Host 'SHORTS_COMPONENTS_REQUIRED_PLAYER_PATCHES=ALREADY_PREPARED'
+} else {
+    throw "Required player patch list is ambiguous: legacy=$oldRequiredCount selector=$selectorRequiredCount prepared=$preparedRequiredCount"
+}
 
-$oldMessage = @'
+$legacyMessage = @'
 Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, and the required playlist panel suppression patch.
 '@
-$newMessage = @'
-Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, required playlist panel suppression, and full Hide Shorts components.
+$selectorMessage = @'
+Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, playlist panel suppression, Open videos fullscreen, and the Shorts regular-player selector.
 '@
-$source = Replace-ExactlyOnce $source $oldMessage $newMessage 'Update required patch failure message'
+$preparedMessage = @'
+Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, required playlist panel suppression, Open videos fullscreen, Shorts regular-player selector, and full Hide Shorts components.
+'@
+$legacyMessageCount = ([regex]::Matches($source,[regex]::Escape($legacyMessage))).Count
+$selectorMessageCount = ([regex]::Matches($source,[regex]::Escape($selectorMessage))).Count
+$preparedMessageCount = ([regex]::Matches($source,[regex]::Escape($preparedMessage))).Count
+if ($legacyMessageCount -eq 1 -and $selectorMessageCount -eq 0 -and $preparedMessageCount -eq 0) {
+    $source = $source.Replace($legacyMessage,$preparedMessage)
+    Write-Host 'SHORTS_COMPONENTS_FAILURE_MESSAGE=LEGACY_EXTENDED'
+} elseif ($legacyMessageCount -eq 0 -and $selectorMessageCount -eq 1 -and $preparedMessageCount -eq 0) {
+    $source = $source.Replace($selectorMessage,$preparedMessage)
+    Write-Host 'SHORTS_COMPONENTS_FAILURE_MESSAGE=V10007_EXTENDED'
+} elseif ($legacyMessageCount -eq 0 -and $selectorMessageCount -eq 0 -and $preparedMessageCount -eq 1) {
+    Write-Host 'SHORTS_COMPONENTS_FAILURE_MESSAGE=ALREADY_PREPARED'
+} else {
+    throw "Required player feature failure message is ambiguous: legacy=$legacyMessageCount selector=$selectorMessageCount prepared=$preparedMessageCount"
+}
 
 $resourceAnchor = @'
     'revanced_break_reminder_toast'
