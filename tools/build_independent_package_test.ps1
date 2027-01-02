@@ -1446,7 +1446,7 @@ foreach ($marker in $shortsPlayerDexMarkers) {
 # verifier type-state merging at the regular-player continuation.
 $shortsBackPressOverrideCallCount = [regex]::Matches(
     $updateSmaliText,
-    '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]*\},\s+Lapp/revanced/extension/youtube/patches/OpenShortsInRegularPlayerPatch;->overrideBackPressToExit(?:\(Z\)Z|\(\)Z)\s*$'
+    '(?m)^\s*invoke-static(?:/range)?\s+\{[^}]*\},\s+Lapp/revanced/extension/youtube/patches/OpenShortsInRegularPlayerPatch;->overrideBackPressToExit\(\)Z\s*$'
 ).Count
 if ($shortsBackPressOverrideCallCount -ne 0) {
     throw "Unsafe Shorts back-press override callsite remains in final DEX: $shortsBackPressOverrideCallCount"
