@@ -322,6 +322,7 @@ $playerPatchCandidates = @(
     'Disable player popup panels',
     'Exit fullscreen',
     'Open videos fullscreen',
+    'Open Shorts in regular player',
     'Custom player overlay opacity',
     'Hide player overlay buttons',
     'Hide player flyout menu items',
@@ -440,7 +441,7 @@ if (-not $playerPatchNames.Contains('Spoof app version')) {
 }
 Add-Report "PLAYER_PATCH_PROBE_PASSED=$($playerPatchNames -join ';')"
 Add-Report "PLAYER_PATCH_PROBE_BLOCKED=$(@($playerPatchCandidates | Where-Object { -not $playerPatchNames.Contains($_) }) -join ';')"
-$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels')
+$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels','Open videos fullscreen','Open Shorts in regular player')
 $chapterLabelSource = Get-Content -LiteralPath (Join-Path $PortRoot 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt') -Raw
 if ($chapterLabelSource -notmatch 'revanced_hide_seekbar_chapter_label' -or
     $chapterLabelSource -notmatch 'hideSeekbarChapterLabel\(Landroid/view/View;\)Z') {
@@ -451,7 +452,7 @@ $missingRequiredUserPlayerPatches = @($requiredUserPlayerPatches | Where-Object 
 Add-Report "USER_REQUESTED_PLAYER_PATCHES_REQUIRED=$($requiredUserPlayerPatches -join ';')"
 Add-Report "USER_REQUESTED_PLAYER_PATCHES_MISSING=$($missingRequiredUserPlayerPatches -join ';')"
 if ($missingRequiredUserPlayerPatches.Count -gt 0) {
-    throw "Requested player feature probe did not pass for: $($missingRequiredUserPlayerPatches -join ', '). Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, and the required playlist panel suppression patch."
+    throw "Requested player feature probe did not pass for: $($missingRequiredUserPlayerPatches -join ', '). Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, playlist panel suppression, Open videos fullscreen, and the Shorts regular-player selector."
 }
 
 $requestedUserSettingsPatches = @('Settings file backup','Disable QUIC protocol')
@@ -691,6 +692,49 @@ if ($decodeUpdate.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $dexDecodeRoot
 $updateSmaliFiles = @(Get-ChildItem -LiteralPath $dexDecodeRoot -Filter '*.smali' -File -Recurse)
 if ($updateSmaliFiles.Count -eq 0) { throw 'Final update DEX decode contains no Smali files.' }
 $updateSmaliText = ($updateSmaliFiles | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+
+# Require final-Dex evidence for all three Shorts player selector modes and the
+# per-video portrait-fullscreen override. The independent probe above is not
+# enough by itself: the installed update APK must contain the actual hook.
+if (-not $playerPatchNames.Contains('Open Shorts in regular player') -or
+    -not $playerPatchNames.Contains('Open videos fullscreen')) {
+    throw 'Final Shorts player selector verification cannot proceed without both independently passed patch probes.'
+}
+$openShortsPlayerExtensionFiles = @($updateSmaliFiles | Where-Object { $_.Name -eq 'OpenShortsInRegularPlayerPatch.smali' })
+if ($openShortsPlayerExtensionFiles.Count -ne 1) {
+    throw "Expected exactly one OpenShortsInRegularPlayerPatch DEX class; found $($openShortsPlayerExtensionFiles.Count)."
+}
+$openShortsPlayerExtensionText = [IO.File]::ReadAllText($openShortsPlayerExtensionFiles[0].FullName)
+foreach ($marker in @(
+    'Settings;->SHORTS_PLAYER_TYPE',
+    'REGULAR_PLAYER_FULLSCREEN',
+    'NavigationButton;->getSelectedNavigationButton()',
+    'OpenVideosFullscreenHookPatch;->setOpenNextVideoFullscreen(Ljava/lang/Boolean;)V',
+    '->openShort(Ljava/lang/String;)Z'
+)) {
+    if (-not ($openShortsPlayerExtensionText.Contains($marker) -or $updateSmaliText.Contains($marker))) {
+        throw "Final Shorts player selector DEX is missing required behavior marker: $marker"
+    }
+}
+$shortsEntryHookCount = [regex]::Matches(
+    $updateSmaliText,
+    'OpenShortsInRegularPlayerPatch;->openShort\(Ljava/lang/String;\)Z'
+).Count
+if ($shortsEntryHookCount -lt 1) {
+    throw 'Final YouTube DEX does not call OpenShortsInRegularPlayerPatch.openShort from the Shorts playback-start intent path.'
+}
+if (-not $updateSmaliText.Contains('revanced_shorts_player_type')) {
+    throw 'Final update DEX does not contain the persistent Shorts player type setting key.'
+}
+if (-not $updateSmaliText.Contains('OpenVideosFullscreenHookPatch;->doNotOpenVideoFullscreenPortrait(Z)Z')) {
+    throw 'Final update DEX does not contain the portrait-fullscreen gate required for the Regular player fullscreen mode.'
+}
+Add-Report 'FINAL_DEX_SHORTS_PLAYER_TYPE_SELECTOR=VERIFIED'
+Add-Report 'FINAL_DEX_SHORTS_MODES=SHORTS_PLAYER;REGULAR_PLAYER;REGULAR_PLAYER_FULLSCREEN'
+Add-Report 'FINAL_DEX_SHORTS_ENTRY_HOOK=VERIFIED'
+Add-Report "FINAL_DEX_SHORTS_ENTRY_HOOK_CALLS=$shortsEntryHookCount"
+Add-Report 'FINAL_DEX_SHORTS_PERSISTENT_SETTING_KEY=VERIFIED'
+Add-Report 'FINAL_DEX_SHORTS_REGULAR_PLAYER_FULLSCREEN_OVERRIDE=VERIFIED'
 
 # Verify optional feature implementations only when their independent patch probe passed.
 if ($playerPatchNames.Contains('Settings file backup')) {
