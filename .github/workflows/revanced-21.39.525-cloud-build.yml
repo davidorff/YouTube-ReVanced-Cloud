@@ -1,5 +1,5 @@
 name: YouTube ReVanced 21.39.525 - Cloud Windows 2025 build
-# v10005 candidate: AV1 and video settings plus an independent ReVanced break reminder menu.
+# v10007 candidate: selectable Shorts / regular / regular-fullscreen player routing with Extended 540 reference.
 
 on:
   push:
@@ -60,6 +60,7 @@ on:
       - work/revanced-v10004-quic-file-backup-video-settings-20261230
       - work/revanced-v10005-av1-opus-quality-time-menu-20261231
       - work/revanced-v10006-break-reminder-shorts-20270101
+      - work/revanced-v10007-shorts-player-mode-20270102
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -265,13 +266,13 @@ jobs:
           compression-level: 0
           retention-days: 1
   youtube-dex-evidence:
-    # Inspect exact pinned YouTube 21.39.525 DEX for v10006 feature compatibility.
+    # Inspect exact pinned YouTube 21.39.525 DEX for v10007 feature compatibility.
     runs-on: windows-2025
     timeout-minutes: 45
     permissions:
       contents: read
     steps:
-      - name: Checkout v10006 DEX scanners
+      - name: Checkout v10007 DEX scanners
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref_name }}
