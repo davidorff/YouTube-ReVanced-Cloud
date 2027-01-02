@@ -48,8 +48,20 @@ if ($readyCount -eq $readyMarkers.Count) {
     Write-Host 'HIDE_SHORTS_COMPONENTS_BUILD_SCRIPT=ALREADY_PREPARED'
     exit 0
 }
-if ($readyCount -ne 0 -or $source.Contains('Open Shorts in regular player')) {
-    throw 'Build verifier contains partial or stale Shorts player-selector edits; refusing ambiguous rewrite.'
+# The regular-player selector is now a real required upstream patch with
+# explicit final DEX checks. Accept it only when the patch, persistent setting,
+# and fullscreen path are all represented; reject incomplete/menu-only remnants.
+$selectorRequiredMarkers = @(
+    "'Open Shorts in regular player',",
+    "FINAL_DEX_SHORTS_PLAYER_SELECTOR_AND_FULLSCREEN=VERIFIED",
+    "'revanced_shorts_player_type'"
+)
+$selectorReadyCount = @($selectorRequiredMarkers | Where-Object { $source.Contains($_) }).Count
+if ($selectorReadyCount -ne $selectorRequiredMarkers.Count) {
+    throw "Required Shorts player selector verification is incomplete: $selectorReadyCount/$($selectorRequiredMarkers.Count) markers."
+}
+if ($readyCount -ne 0) {
+    throw 'Build verifier contains a partial Hide Shorts components preparation; refusing ambiguous rewrite.'
 }
 
 $oldCandidate = @'
@@ -329,7 +341,13 @@ $verified = [IO.File]::ReadAllText($BuildScriptPath)
 foreach ($marker in $readyMarkers) {
     if (-not $verified.Contains($marker)) { throw "Hide Shorts components preparation did not pass post-write validation: $marker" }
 }
-if ($verified.Contains('Open Shorts in regular player') -or $verified.Contains('revanced_shorts_player_type_title')) {
-    throw 'Stale regular-player selector requirements remain in the prepared package verifier.'
+foreach ($marker in $selectorRequiredMarkers) {
+    if (-not $verified.Contains($marker)) {
+        throw "Required Shorts player selector verification was lost during preparation: $marker"
+    }
+}
+if ($verified.Contains('SHORTS_PLAYER_TYPE_SELECTOR=') -or
+    $verified.Contains('revanced_shorts_player_type_title')) {
+    throw 'Legacy menu-only Shorts player selector remnants remain in the prepared package verifier.'
 }
 Write-Host 'HIDE_SHORTS_COMPONENTS_BUILD_SCRIPT=PREPARED'
