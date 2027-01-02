@@ -25,7 +25,7 @@ $ExpectedSigningKeyHash = 'e5bde87c35f22d6ae38e7a20febfc6025a02fad1c4be3afcb0aa5
 $ExpectedSignerCertificateSha256 = '3b76e8de1711a90fe0327724911079033b53e8ccbf35c37c9e9ebfd16085a595'
 $ExpectedPackage = 'app.revanced.android.youtube'
 $ExpectedVersionCode = '1561299928'
-$MinimumInstalledVersionCode = '1561300006'
+$MinimumInstalledVersionCode = '1561300007'
 $ExpectedVersionName = '21.39.525'
 $OriginalApk = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.apk'
 $OriginalKey = Join-Path $OriginalApkDirectory 'youtube-21.39.525-revanced-vertical-swipe.keystore'
@@ -322,6 +322,7 @@ $playerPatchCandidates = @(
     'Disable player popup panels',
     'Exit fullscreen',
     'Open videos fullscreen',
+    'Open Shorts in regular player',
     'Custom player overlay opacity',
     'Hide player overlay buttons',
     'Hide player flyout menu items',
@@ -430,7 +431,7 @@ foreach ($playerPatchName in $playerPatchCandidates) {
     }
     if (Test-Path -LiteralPath $probeApk) { Remove-Item -LiteralPath $probeApk -Force }
 
-    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Video quality','Disable video codecs') -and
+    if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Open Shorts in regular player','Video quality','Disable video codecs') -and
         -not $playerPatchNames.Contains($playerPatchName)) {
         throw "Required baseline player patch failed its independent probe: $playerPatchName. Stopping before optional feature probes."
     }
@@ -440,7 +441,7 @@ if (-not $playerPatchNames.Contains('Spoof app version')) {
 }
 Add-Report "PLAYER_PATCH_PROBE_PASSED=$($playerPatchNames -join ';')"
 Add-Report "PLAYER_PATCH_PROBE_BLOCKED=$(@($playerPatchCandidates | Where-Object { -not $playerPatchNames.Contains($_) }) -join ';')"
-$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels')
+$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels','Open Shorts in regular player')
 $chapterLabelSource = Get-Content -LiteralPath (Join-Path $PortRoot 'patches/src/main/kotlin/app/revanced/patches/youtube/interaction/seekbar/EnableTapToSeekPatch.kt') -Raw
 if ($chapterLabelSource -notmatch 'revanced_hide_seekbar_chapter_label' -or
     $chapterLabelSource -notmatch 'hideSeekbarChapterLabel\(Landroid/view/View;\)Z') {
@@ -451,7 +452,7 @@ $missingRequiredUserPlayerPatches = @($requiredUserPlayerPatches | Where-Object 
 Add-Report "USER_REQUESTED_PLAYER_PATCHES_REQUIRED=$($requiredUserPlayerPatches -join ';')"
 Add-Report "USER_REQUESTED_PLAYER_PATCHES_MISSING=$($missingRequiredUserPlayerPatches -join ';')"
 if ($missingRequiredUserPlayerPatches.Count -gt 0) {
-    throw "Requested player feature probe did not pass for: $($missingRequiredUserPlayerPatches -join ', '). Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, and the required playlist panel suppression patch."
+    throw "Requested player feature probe did not pass for: $($missingRequiredUserPlayerPatches -join ', '). Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, playlist panel suppression, and the Shorts player-type selector."
 }
 
 $requestedUserSettingsPatches = @('Settings file backup','Disable QUIC protocol')
@@ -1423,6 +1424,24 @@ foreach ($resourceMarker in @(
 }
 Add-Report 'FINAL_DEX_ENABLE_DEBUGGING_INSTANCE_HOOKS=VERIFIED'
 Add-Report 'FINAL_DEBUGGING_LOG_EXPORT_CONTROLS=VERIFIED'
+# Verify the Shorts player selector is present as executable DEX, not only
+# as a catalog entry or menu resource. The target hook must call the runtime
+# selector, the Activity reference must be initialized, and fullscreen mode
+# must reach the same portrait/fullscreen controller used by Extended 540.
+$shortsPlayerDexMarkers = @(
+    'OpenShortsInRegularPlayerPatch;->openShort(Ljava/lang/String;)Z',
+    'OpenShortsInRegularPlayerPatch;->setMainActivity(Landroid/app/Activity;)V',
+    'OpenVideosFullscreenHookPatch;->setOpenNextVideoFullscreen(Ljava/lang/Boolean;)V',
+    'OpenVideosFullscreenHookPatch;->doNotOpenVideoFullscreenPortrait(Z)Z',
+    'revanced_shorts_player_type'
+)
+foreach ($marker in $shortsPlayerDexMarkers) {
+    if (-not $updateSmaliText.Contains($marker)) {
+        throw "Final Shorts player selector DEX is missing required runtime marker: $marker"
+    }
+    Add-Report "FINAL_DEX_SHORTS_PLAYER_SELECTOR_MARKER=VERIFIED:$marker"
+}
+Add-Report 'FINAL_DEX_SHORTS_PLAYER_SELECTOR_AND_FULLSCREEN=VERIFIED'
 Add-Report 'FINAL_DEX_VERTICAL_SWIPE_ANIMATION_AND_NAVIGATION=VERIFIED'
 Add-Report "FINAL_DEX_SMALI_FILE_COUNT=$($updateSmaliFiles.Count)"
 
