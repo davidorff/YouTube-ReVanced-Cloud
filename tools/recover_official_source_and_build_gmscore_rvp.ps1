@@ -456,16 +456,17 @@ $newPivotBarHook = @'
 firstMethod(setPivotBarVisibilityParentMethod).apply {
             val pivotBarDescriptor = "Lcom/google/android/libraries/youtube/rendering/ui/pivotbar/PivotBar;"
             val pivotBarCastIndexes = implementation!!.instructions.mapIndexedNotNull { index, instruction ->
-                if (instruction.opcode.name == "CHECK_CAST" &&
-                    (instruction as? ReferenceInstruction)?.reference?.toString() == pivotBarDescriptor
-                ) index else null
+                if (instruction.opcode.name == "CHECK_CAST") index else null
             }
-            if (pivotBarCastIndexes.size != 1) {
+            // Stock 21.39.525 Lrmo.o(Z)V has three casts. The first is the
+            // Optional.get() result cast to PivotBar; the remaining two are
+            // unrelated tab-model and String casts.
+            if (pivotBarCastIndexes.size != 3) {
                 throw IllegalStateException(
-                    "Expected exactly one PivotBar CHECK_CAST in the 21.39.525 visibility method.",
+                    "Expected the three verified CHECK_CAST instructions in the 21.39.525 visibility method; found \${pivotBarCastIndexes.size}.",
                 )
             }
-            val insertIndex = pivotBarCastIndexes.single() + 1
+            val insertIndex = pivotBarCastIndexes.first() + 1
             val viewRegister = getInstruction<OneRegisterInstruction>(insertIndex - 1).registerA
             addInstruction(
                 insertIndex,
@@ -474,10 +475,6 @@ firstMethod(setPivotBarVisibilityParentMethod).apply {
             )
         }
 '@
-if (-not $hideShortsComponentsText.Contains('ReferenceInstruction')) {
-    $oneRegisterImport = 'import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction'
-    $hideShortsComponentsText = Replace-ExactlyOnce $hideShortsComponentsText $oneRegisterImport ($oneRegisterImport + [Environment]::NewLine + 'import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction') 'Add PivotBar CHECK_CAST instruction import'
-}
 if (-not $hideShortsComponentsText.Contains($newPivotBarHook)) {
     $hideShortsComponentsText = Replace-ExactlyOnce $hideShortsComponentsText $oldPivotBarHook $newPivotBarHook 'Replace obsolete PivotBar child-method hook with 21.39.525 class-local hook'
 }
