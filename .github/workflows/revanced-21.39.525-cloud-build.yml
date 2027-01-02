@@ -61,6 +61,7 @@ on:
       - work/revanced-v10005-av1-opus-quality-time-menu-20261231
       - work/revanced-v10006-break-reminder-shorts-20270101
       - work/revanced-v10007-shorts-player-mode-20270102
+      - work/revanced-v10007-startup-verify-fix-20270102
     paths:
       - .github/workflows/revanced-21.39.525-cloud-build.yml
       - tools/recover_official_source_and_build_gmscore_rvp.ps1
@@ -88,7 +89,7 @@ permissions:
 concurrency:
   # Keep the v10007 Shorts-player experiment isolated from other preserved
   # ReVanced build branches so a stale runner cannot hold its DEX evidence run.
-  group: ${{ github.ref_name == 'work/revanced-v10007-shorts-player-mode-20270102' && 'revanced-v10007-shorts-player-mode' || 'revanced-21-39-525-spoof-stream-diagnostics-20261213' }}
+  group: ${{ (github.ref_name == 'work/revanced-v10007-shorts-player-mode-20270102' || github.ref_name == 'work/revanced-v10007-startup-verify-fix-20270102') && 'revanced-v10007-shorts-player-mode' || 'revanced-21-39-525-spoof-stream-diagnostics-20261213' }}
   cancel-in-progress: true
 
 jobs:
