@@ -91,7 +91,7 @@ $oldRequiredCount = ([regex]::Matches($source,[regex]::Escape($legacyRequired)))
 $selectorRequiredCount = ([regex]::Matches($source,[regex]::Escape($selectorRequired))).Count
 $preparedRequiredCount = ([regex]::Matches($source,[regex]::Escape($preparedRequired))).Count
 if ($oldRequiredCount -eq 1 -and $selectorRequiredCount -eq 0 -and $preparedRequiredCount -eq 0) {
-    $source = $source.Replace($legacyRequired,$newRequired)
+    $source = $source.Replace($legacyRequired,$preparedRequired)
     Write-Host 'SHORTS_COMPONENTS_REQUIRED_PLAYER_PATCHES=LEGACY_EXTENDED'
 } elseif ($oldRequiredCount -eq 0 -and $selectorRequiredCount -eq 1 -and $preparedRequiredCount -eq 0) {
     $source = $source.Replace($selectorRequired,$preparedRequired)
