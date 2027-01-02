@@ -400,7 +400,7 @@ def main():
     for owner in ("Larkf;", "Lbcxo;"):
         declaration_files = [
             path for path in args.decoded_root.glob("smali*/**/*.smali")
-            if re.search(r"(?m)^\\.class\\s+.*?\\s+" + re.escape(owner) + r"$", 
+            if re.search(r"(?m)^\.class\s+.*?\s+" + re.escape(owner) + r"$", 
                          path.read_text(encoding="utf-8", errors="replace"))
         ]
         field_lines = []
