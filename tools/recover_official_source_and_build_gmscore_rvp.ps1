@@ -558,7 +558,8 @@ $openShortsRequiredSource = @(
     'openVideosFullscreenHookPatch,',
     'navigationBarHookPatch,',
     'playbackStartDescriptorToStringMethodMatch',
-    'OpenShortsInRegularPlayerPatch;->openShort(Ljava/lang/String;)Z'
+    'Lapp/revanced/extension/youtube/patches/OpenShortsInRegularPlayerPatch;',
+    '${EXTENSION_CLASS_DESCRIPTOR}->openShort(Ljava/lang/String;)Z'
 )
 foreach ($requiredSourceMarker in $openShortsRequiredSource) {
     if (-not $openShortsPlayerText.Contains($requiredSourceMarker)) {
