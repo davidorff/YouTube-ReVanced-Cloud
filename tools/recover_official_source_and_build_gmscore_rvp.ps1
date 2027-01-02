@@ -545,8 +545,8 @@ if (-not $openShortsPlayerPatchText.Contains('"21.39.525"') -or
     throw 'Open Shorts selector 21.39.525 / Extended 540 source adaptation did not pass post-write validation.'
 }
 if (-not $openShortsPlayerPatchText.Contains('import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction')) {
-    $openShortsPlayerPatchText = Replace-ExactlyOnce $openShortsPlayerPatchText 'import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction' (
-        'import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction' + [Environment]::NewLine +
+    $openShortsPlayerPatchText = Replace-ExactlyOnce $openShortsPlayerPatchText 'import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction' (
+        'import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction' + [Environment]::NewLine +
         'import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction'
     ) 'Import Extended 540 PlaybackStartDescriptor reference instruction'
 }
