@@ -86,8 +86,9 @@ permissions:
   packages: read
 
 concurrency:
-  group: revanced-21-39-525-spoof-stream-diagnostics-20261213
-  # New commits replace stale in-flight builds on this working branch.
+  # Keep the v10007 Shorts-player experiment isolated from other preserved
+  # ReVanced build branches so a stale runner cannot hold its DEX evidence run.
+  group: ${{ github.ref_name == 'work/revanced-v10007-shorts-player-mode-20270102' && 'revanced-v10007-shorts-player-mode' || 'revanced-21-39-525-spoof-stream-diagnostics-20261213' }}
   cancel-in-progress: true
 
 jobs:
