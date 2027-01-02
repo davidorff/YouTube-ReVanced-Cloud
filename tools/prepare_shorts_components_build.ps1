@@ -48,8 +48,17 @@ if ($readyCount -eq $readyMarkers.Count) {
     Write-Host 'HIDE_SHORTS_COMPONENTS_BUILD_SCRIPT=ALREADY_PREPARED'
     exit 0
 }
-if ($readyCount -ne 0 -or $source.Contains('Open Shorts in regular player')) {
-    throw 'Build verifier contains partial or stale Shorts player-selector edits; refusing ambiguous rewrite.'
+$selectorReadyMarkers = @(
+    "    'Open Shorts in regular player',",
+    "    'Open videos fullscreen',",
+    "FINAL_DEX_SHORTS_PLAYER_TYPE_SELECTOR=VERIFIED",
+    "FINAL_DEX_SHORTS_REGULAR_PLAYER_FULLSCREEN_OVERRIDE=VERIFIED",
+    'revanced_shorts_player_type'
+)
+$selectorReadyCount = @($selectorReadyMarkers | Where-Object { $source.Contains($_) }).Count
+if ($readyCount -ne 0 -or
+    ($source.Contains('Open Shorts in regular player') -and $selectorReadyCount -ne $selectorReadyMarkers.Count)) {
+    throw 'Build verifier contains partial Shorts component or Shorts player-selector edits; refusing ambiguous rewrite.'
 }
 
 $oldCandidate = @'
@@ -223,6 +232,20 @@ if ($playerPatchNames.Contains('Settings file backup')) {
 '@
 $source = Replace-ExactlyOnce $source $resourceAnchor $resourceReplacement 'Add all Hide Shorts component setting strings to final APK requirements'
 
+$shortsSelectorResourceAnchor = @'
+if ($playerPatchNames.Contains('Settings file backup')) {
+'@
+$shortsSelectorResourceReplacement = @'
+$expectedFeatureResourceKeys += @(
+    'revanced_shorts_player_type_title',
+    'revanced_shorts_player_type_shorts',
+    'revanced_shorts_player_type_regular_player',
+    'revanced_shorts_player_type_regular_player_fullscreen'
+)
+if ($playerPatchNames.Contains('Settings file backup')) {
+'@
+$source = Replace-ExactlyOnce $source $shortsSelectorResourceAnchor $shortsSelectorResourceReplacement 'Require all three Shorts player selector setting labels'
+
 $verification = @'
 # Verify the full Hide Shorts components implementation in the final APK.
 if ($playerPatchNames.Contains('Hide Shorts components')) {
@@ -329,7 +352,16 @@ $verified = [IO.File]::ReadAllText($BuildScriptPath)
 foreach ($marker in $readyMarkers) {
     if (-not $verified.Contains($marker)) { throw "Hide Shorts components preparation did not pass post-write validation: $marker" }
 }
-if ($verified.Contains('Open Shorts in regular player') -or $verified.Contains('revanced_shorts_player_type_title')) {
-    throw 'Stale regular-player selector requirements remain in the prepared package verifier.'
+$verifiedSelectorMarkers = @(
+    "    'Open Shorts in regular player',",
+    "    'Open videos fullscreen',",
+    'FINAL_DEX_SHORTS_PLAYER_TYPE_SELECTOR=VERIFIED',
+    'FINAL_DEX_SHORTS_REGULAR_PLAYER_FULLSCREEN_OVERRIDE=VERIFIED',
+    'revanced_shorts_player_type_title',
+    'revanced_shorts_player_type_regular_player_fullscreen'
+)
+$verifiedSelectorCount = @($verifiedSelectorMarkers | Where-Object { $verified.Contains($_) }).Count
+if ($verifiedSelectorCount -ne $verifiedSelectorMarkers.Count) {
+    throw 'Shorts player selector DEX/resource verification requirements are incomplete after preparation.'
 }
 Write-Host 'HIDE_SHORTS_COMPONENTS_BUILD_SCRIPT=PREPARED'
