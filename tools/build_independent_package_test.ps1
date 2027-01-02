@@ -710,7 +710,9 @@ foreach ($marker in @(
     'REGULAR_PLAYER_FULLSCREEN',
     'NavigationButton;->getSelectedNavigationButton()',
     'OpenVideosFullscreenHookPatch;->setOpenNextVideoFullscreen(Ljava/lang/Boolean;)V',
-    '->openShort(Ljava/lang/String;)Z'
+    '->openShort(Ljava/lang/String;)Z',
+    'vnd.youtube://',
+    'VideoInformation;->getVideoTime()J'
 )) {
     if (-not ($openShortsPlayerExtensionText.Contains($marker) -or $updateSmaliText.Contains($marker))) {
         throw "Final Shorts player selector DEX is missing required behavior marker: $marker"
@@ -735,6 +737,8 @@ Add-Report 'FINAL_DEX_SHORTS_ENTRY_HOOK=VERIFIED'
 Add-Report "FINAL_DEX_SHORTS_ENTRY_HOOK_CALLS=$shortsEntryHookCount"
 Add-Report 'FINAL_DEX_SHORTS_PERSISTENT_SETTING_KEY=VERIFIED'
 Add-Report 'FINAL_DEX_SHORTS_REGULAR_PLAYER_FULLSCREEN_OVERRIDE=VERIFIED'
+Add-Report 'FINAL_DEX_SHORTS_EXTENDED_540_DEEPLINK=VERIFIED'
+Add-Report 'FINAL_DEX_SHORTS_EXTENDED_540_PLAYBACK_POSITION=VERIFIED'
 
 # Verify optional feature implementations only when their independent patch probe passed.
 if ($playerPatchNames.Contains('Settings file backup')) {
