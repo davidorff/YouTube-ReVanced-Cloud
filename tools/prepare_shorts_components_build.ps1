@@ -74,26 +74,26 @@ $newCandidate = @'
 $source = Replace-ExactlyOnce $source $oldCandidate $newCandidate 'Add Hide Shorts components to independent patcher candidates'
 
 $oldFailFast = @'
-if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Video quality','Disable video codecs') -and
+if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Open Shorts in regular player','Video quality','Disable video codecs') -and
 '@
 $newFailFast = @'
-if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Hide Shorts components','Video quality','Disable video codecs') -and
+if ($playerPatchName -in @('Spoof app version','Miniplayer','Tap to seek','Disable player popup panels','Open Shorts in regular player','Hide Shorts components','Video quality','Disable video codecs') -and
 '@
 $source = Replace-ExactlyOnce $source $oldFailFast $newFailFast 'Make Hide Shorts components probe fail-fast'
 
 $oldRequired = @'
-$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels')
+$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels','Open Shorts in regular player')
 '@
 $newRequired = @'
-$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels','Hide Shorts components')
+$requiredUserPlayerPatches = @('Miniplayer','Tap to seek','Disable player popup panels','Open Shorts in regular player','Hide Shorts components')
 '@
 $source = Replace-ExactlyOnce $source $oldRequired $newRequired 'Require full Hide Shorts components patch'
 
 $oldMessage = @'
-Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, and the required playlist panel suppression patch.
+Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, playlist panel suppression, and the Shorts player-type selector.
 '@
 $newMessage = @'
-Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, required playlist panel suppression, and full Hide Shorts components.
+Refusing to build or release an APK without Miniplayer (Default/Minimal 1), standalone Tap to seek, playlist panel suppression, the Shorts player-type selector, and full Hide Shorts components.
 '@
 $source = Replace-ExactlyOnce $source $oldMessage $newMessage 'Update required patch failure message'
 
