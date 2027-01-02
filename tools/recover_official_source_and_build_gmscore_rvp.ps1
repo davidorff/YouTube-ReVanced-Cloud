@@ -554,6 +554,15 @@ Write-Utf8NoBom $openShortsPlayerPatchPath $openShortsPlayerPatchText
 $relativeOpenShortsPlayerExtension = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/OpenShortsInRegularPlayerPatch.java'
 $openShortsPlayerExtensionPath = Join-Path $PortRoot $relativeOpenShortsPlayerExtension
 $openShortsPlayerExtensionText = [IO.File]::ReadAllText($openShortsPlayerExtensionPath)
+$oldShortsPlayerUri = 'Uri.parse("https://youtube.com/watch?v=" + videoId)'
+$extended540ShortsPlayerUri = 'Uri.parse("vnd.youtube://" + videoId + "?start=" + Math.max(0L, VideoInformation.getVideoTime() / 1000L))'
+if (-not $openShortsPlayerExtensionText.Contains('vnd.youtube://')) {
+    $openShortsPlayerExtensionText = Replace-ExactlyOnce $openShortsPlayerExtensionText $oldShortsPlayerUri $extended540ShortsPlayerUri 'Use Extended 540 in-app Shorts deep link and playback position'
+}
+if (-not $openShortsPlayerExtensionText.Contains('vnd.youtube://') -or
+    -not $openShortsPlayerExtensionText.Contains('VideoInformation.getVideoTime() / 1000L')) {
+    throw 'Extended 540 Shorts deep-link / playback-time source adaptation failed.'
+}
 foreach ($mode in @('SHORTS_PLAYER','REGULAR_PLAYER','REGULAR_PLAYER_FULLSCREEN')) {
     if (-not $openShortsPlayerExtensionText.Contains($mode)) {
         throw "Open Shorts player selector mode is missing from extension source: $mode"
@@ -563,6 +572,8 @@ foreach ($marker in @(
     'Settings.SHORTS_PLAYER_TYPE.get()',
     'NavigationButton.getSelectedNavigationButton() == NavigationButton.SHORTS',
     'OpenVideosFullscreenHookPatch.setOpenNextVideoFullscreen(forceFullScreen)',
+    'vnd.youtube://',
+    'VideoInformation.getVideoTime() / 1000L',
     'context.startActivity(videoPlayerIntent)'
 )) {
     if (-not $openShortsPlayerExtensionText.Contains($marker)) {
@@ -605,6 +616,8 @@ Add-Report 'OPEN_SHORTS_SELECTOR_MODES=SHORTS_PLAYER;REGULAR_PLAYER;REGULAR_PLAY
 Add-Report 'OPEN_SHORTS_PERSISTENT_ENUM_SETTING=VERIFIED'
 Add-Report 'OPEN_SHORTS_SELECTOR_RESOURCES=VERIFIED'
 Add-Report 'OPEN_SHORTS_PLAYBACKSTART_EXTRACTION=EXTENDED_540_MODERN_REFERENCE_PATTERN'
+Add-Report 'OPEN_SHORTS_LAUNCH_URI=EXTENDED_540_VND_YOUTUBE_DEEPLINK'
+Add-Report 'OPEN_SHORTS_PLAYBACK_POSITION=EXTENDED_540_VIDEO_TIME_SECONDS'
 Add-Report 'OPEN_SHORTS_FULLSCREEN_OVERRIDE=OPEN_VIDEOS_FULLSCREEN_HOOK'
 Add-Report 'OPEN_SHORTS_SELECTOR_SOURCE_PORT=VERIFIED'
 
