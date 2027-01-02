@@ -434,6 +434,12 @@ Add-Report 'MINIPLAYER_21_39_525_COMPATIBILITY=ADDED'
 $relativeHideShortsComponents = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/shorts/HideShortsComponentsPatch.kt'
 $hideShortsComponentsPath = Join-Path $PortRoot $relativeHideShortsComponents
 $hideShortsComponentsText = [IO.File]::ReadAllText($hideShortsComponentsPath)
+$hideShortsComponentsText = Replace-ExactlyOnce $hideShortsComponentsText 'import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction' @'
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
+'@ 'Add typed CHECK_CAST imports for the 21.39.525 PivotBar hook'
 if (-not $hideShortsComponentsText.Contains('"21.39.525"')) {
     $hideShortsComponentsText = Replace-ExactlyOnce $hideShortsComponentsText '            "20.40.45"' (
         '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
@@ -455,18 +461,25 @@ setPivotBarVisibilityParentMethod.immutableClassDef.setPivotBarVisibilityMethodM
 $newPivotBarHook = @'
 firstMethod(setPivotBarVisibilityParentMethod).apply {
             val pivotBarDescriptor = "Lcom/google/android/libraries/youtube/rendering/ui/pivotbar/PivotBar;"
-            val pivotBarCastIndexes = implementation!!.instructions.mapIndexedNotNull { index, instruction ->
-                if (instruction.opcode.name == "CHECK_CAST") index else null
+            val pivotBarCastTargets = implementation!!.instructions.mapIndexedNotNull { index, instruction ->
+                if (instruction.opcode == Opcode.CHECK_CAST) {
+                    val typeReference = (instruction as? ReferenceInstruction)?.reference as? TypeReference
+                    index to typeReference?.type
+                } else {
+                    null
+                }
             }
-            // Stock 21.39.525 Lrmo.o(Z)V has three casts. The first is the
-            // Optional.get() result cast to PivotBar; the remaining two are
-            // unrelated tab-model and String casts.
-            if (pivotBarCastIndexes.size != 3) {
+            // The first CHECK_CAST in stock 21.39.525 Lrmo.o(Z)V is the
+            // Optional.get() result cast to PivotBar. Verify its target type
+            // instead of relying on the total number of casts in the method.
+            val firstPivotBarCast = pivotBarCastTargets.firstOrNull()
+            if (firstPivotBarCast == null || firstPivotBarCast.second != pivotBarDescriptor) {
                 throw IllegalStateException(
-                    "Expected the three verified CHECK_CAST instructions in the 21.39.525 visibility method; found \${pivotBarCastIndexes.size}.",
+                    "Expected the first CHECK_CAST to target PivotBar in Lrmo.o(Z)V; found " +
+                        pivotBarCastTargets.toString(),
                 )
             }
-            val insertIndex = pivotBarCastIndexes.first() + 1
+            val insertIndex = firstPivotBarCast.first + 1
             val viewRegister = getInstruction<OneRegisterInstruction>(insertIndex - 1).registerA
             addInstruction(
                 insertIndex,
@@ -480,17 +493,17 @@ if (-not $hideShortsComponentsText.Contains($newPivotBarHook)) {
 }
 Write-Utf8NoBom $hideShortsComponentsPath $hideShortsComponentsText
 if (-not $hideShortsComponentsText.Contains('"21.39.525"') -or
-    -not $hideShortsComponentsText.Contains('pivotBarCastIndexes.size != 3') -or
-    -not $hideShortsComponentsText.Contains('pivotBarCastIndexes.first() + 1') -or
+    -not $hideShortsComponentsText.Contains('instruction.opcode == Opcode.CHECK_CAST') -or
+    -not $hideShortsComponentsText.Contains('reference as? TypeReference') -or
+    -not $hideShortsComponentsText.Contains('firstPivotBarCast.first + 1') -or
     -not $hideShortsComponentsText.Contains('firstMethod(setPivotBarVisibilityParentMethod)') -or
-    $hideShortsComponentsText.Contains('setPivotBarVisibilityMethodMatch') -or
-    $hideShortsComponentsText.Contains('ReferenceInstruction')) {
+    $hideShortsComponentsText.Contains('setPivotBarVisibilityMethodMatch')) {
     throw 'Hide Shorts components 21.39.525 source adaptation failed post-write validation.'
 }
 Add-Report "HIDE_SHORTS_COMPONENTS_PATCH_SOURCE=$relativeHideShortsComponents"
 Add-Report 'HIDE_SHORTS_COMPONENTS_21_39_525_COMPATIBILITY=ADDED'
 Add-Report 'HIDE_SHORTS_COMPONENTS_ACTION_BUTTONS_FILTER=UPSTREAM_LITHO_PATH'
-Add-Report 'HIDE_SHORTS_COMPONENTS_NAVIGATION_BAR=CLASS_LOCAL_PIVOTBAR_CHECK_CAST'
+Add-Report 'HIDE_SHORTS_COMPONENTS_NAVIGATION_BAR=FIRST_TYPED_PIVOTBAR_CHECK_CAST'
 Add-Report 'HIDE_SHORTS_COMPONENTS_RENDER_HOOK=UPSTREAM_LASSX_METHOD_FINGERPRINT'
 Add-Report 'HIDE_SHORTS_COMPONENTS_BOTTOM_BAR=UPSTREAM_LMJM_METHOD_FINGERPRINT'
 
