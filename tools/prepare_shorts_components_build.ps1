@@ -257,26 +257,16 @@ if ($playerPatchNames.Contains('Hide Shorts components')) {
         'revanced_hide_shorts_full_video_link_label_summary_off',
         'revanced_hide_shorts_navigation_bar_title',
         'revanced_hide_shorts_navigation_bar_summary_on',
-        'revanced_hide_shorts_navigation_bar_summary_off'
+        'revanced_hide_shorts_navigation_bar_summary_off',
+        'revanced_shorts_player_type_title',
+        'revanced_shorts_player_type_shorts',
+        'revanced_shorts_player_type_regular_player',
+        'revanced_shorts_player_type_regular_player_fullscreen'
     )
 }
 if ($playerPatchNames.Contains('Settings file backup')) {
 '@
 $source = Replace-ExactlyOnce $source $resourceAnchor $resourceReplacement 'Add all Hide Shorts component setting strings to final APK requirements'
-
-$shortsSelectorResourceAnchor = @'
-if ($playerPatchNames.Contains('Settings file backup')) {
-'@
-$shortsSelectorResourceReplacement = @'
-$expectedFeatureResourceKeys += @(
-    'revanced_shorts_player_type_title',
-    'revanced_shorts_player_type_shorts',
-    'revanced_shorts_player_type_regular_player',
-    'revanced_shorts_player_type_regular_player_fullscreen'
-)
-if ($playerPatchNames.Contains('Settings file backup')) {
-'@
-$source = Replace-ExactlyOnce $source $shortsSelectorResourceAnchor $shortsSelectorResourceReplacement 'Require all three Shorts player selector setting labels'
 
 $verification = @'
 # Verify the full Hide Shorts components implementation in the final APK.
