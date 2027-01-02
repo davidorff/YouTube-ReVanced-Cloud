@@ -363,6 +363,55 @@ def main():
         and conversion_context_markers.issubset(set(method["strings"]))
     ]
 
+    # Inspect the concrete 21.39.525 PlaybackStartDescriptor wrapper used by
+    # kuk.f(Larkf;Map;JString)V. The upstream 20.x toString fingerprint is
+    # absent in 21.39.525, so record the full wrapper/payload method context
+    # and all call sites before deriving an exact video-ID accessor.
+    descriptor_owner_methods = {}
+    for owner in ("Larkf;", "Lbcxo;"):
+        descriptor_owner_methods[owner] = [
+            method_summary(method, include_body=True)
+            for method in methods if method["owner"] == owner
+        ]
+
+    descriptor_reference_call_sites = [
+        method_summary(method, include_body=True)
+        for method in methods
+        if any(
+            "Larkf;" in reference or "Lbcxo;" in reference
+            for reference in method["invokes"]
+        )
+    ]
+
+    descriptor_related_methods = [
+        method_summary(method, include_body=True)
+        for method in methods
+        if any(
+            needle.lower() in value.lower()
+            for needle in (
+                "PlaybackStartDescriptor", "videoId", "video_id",
+                "watchEndpoint", "video_id"
+            )
+            for value in method["strings"]
+        )
+    ]
+
+    descriptor_owner_field_declarations = {}
+    for owner in ("Larkf;", "Lbcxo;"):
+        declaration_files = [
+            path for path in args.decoded_root.glob("smali*/**/*.smali")
+            if re.search(r"(?m)^\\.class\\s+.*?\\s+" + re.escape(owner) + r"$", 
+                         path.read_text(encoding="utf-8", errors="replace"))
+        ]
+        field_lines = []
+        for declaration_file in declaration_files:
+            contents = declaration_file.read_text(encoding="utf-8", errors="replace")
+            field_lines.extend(
+                line.strip() for line in contents.splitlines()
+                if line.strip().startswith(".field ")
+            )
+        descriptor_owner_field_declarations[owner] = field_lines
+
     optional_xml={}
     for folder,needle in (("xml","shorts-shortcut"),("layout","button_shorts_container")):
         for path in (args.decoded_root/"res"/folder).glob("*.xml"):
@@ -379,6 +428,10 @@ def main():
         "contextualClassMethods":contextual_class_methods,
         "classLocalChecks":class_local_checks,
         "conversionContextToStringMatches":conversion_context_to_string,
+        "shortsPlaybackDescriptorOwnerMethods":descriptor_owner_methods,
+        "shortsPlaybackDescriptorOwnerFields":descriptor_owner_field_declarations,
+        "shortsPlaybackDescriptorReferenceCallSites":descriptor_reference_call_sites,
+        "shortsPlaybackDescriptorRelatedMethods":descriptor_related_methods,
         "featureFlagLiterals":flag_reports,
         "warning":"Read-only DEX/resource preflight. A fingerprint match is not proof that a patch applies; verify with the patcher and final APK."
     }
@@ -432,6 +485,23 @@ def main():
     for method in conversion_context_to_string:
         lines += ["","#### ConversionContext.toString candidate","SMALI"]+method["body"]+["END SMALI"]
 
+    lines += ["","## Shorts playback descriptor owner fields and methods"]
+    for owner,field_lines in descriptor_owner_field_declarations.items():
+        lines += ["","### "+owner+" fields"]
+        lines.extend("    "+line for line in field_lines)
+        lines += ["","### "+owner+" methods"]
+        for method in descriptor_owner_methods[owner]:
+            lines.append("#### {}{} [{}]".format(method["owner"],method["name"]+method["descriptor"],",".join(method["flags"])))
+            lines.extend(method["body"])
+    lines += ["","## Shorts playback descriptor call sites"]
+    for method in descriptor_reference_call_sites:
+        lines += ["","### {}->{}{}".format(method["owner"],method["name"],method["descriptor"])]
+        lines.extend(method["body"])
+    lines += ["","## Shorts playback descriptor related strings"]
+    for method in descriptor_related_methods:
+        lines += ["","### {}->{}{}".format(method["owner"],method["name"],method["descriptor"])]
+        lines.append("Strings: "+json.dumps(method["strings"],ensure_ascii=False))
+        lines.extend(method["body"])
     lines += ["","## Shorts feature flag literals"]
     for key,value in flag_reports.items():
         lines.append("- {} ({}): {} methods".format(key,value["literal"],value["method_count"]))
@@ -445,6 +515,10 @@ def main():
     print("OPEN_SHORTS_PLAYBACK_ENTRY_CANDIDATES={}".format(reports["modern_shorts_playback_start_intent"]["count"]))
     print("OPEN_SHORTS_PLAYBACK_DESCRIPTOR_TO_STRING_CANDIDATES={}".format(reports["playback_start_descriptor_to_string"]["count"]))
     print("OPEN_SHORTS_FULLSCREEN_HOOK_CANDIDATES={}".format(reports["open_videos_fullscreen_portrait_hook"]["count"]))
+    print("SHORTS_PLAYBACK_DESCRIPTOR_OWNER_LARKF_METHODS={}".format(len(descriptor_owner_methods["Larkf;"])))
+    print("SHORTS_PLAYBACK_DESCRIPTOR_OWNER_BCXO_METHODS={}".format(len(descriptor_owner_methods["Lbcxo;"])))
+    print("SHORTS_PLAYBACK_DESCRIPTOR_CALL_SITES={}".format(len(descriptor_reference_call_sites)))
+    print("SHORTS_PLAYBACK_DESCRIPTOR_RELATED_METHODS={}".format(len(descriptor_related_methods)))
     for key,value in reports.items():
         print("SHORTS_FINGERPRINT_{}_COUNT={}".format(key.upper(),value["count"]))
     return 0
