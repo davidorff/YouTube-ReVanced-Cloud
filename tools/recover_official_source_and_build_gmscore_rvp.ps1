@@ -480,9 +480,11 @@ if (-not $hideShortsComponentsText.Contains($newPivotBarHook)) {
 }
 Write-Utf8NoBom $hideShortsComponentsPath $hideShortsComponentsText
 if (-not $hideShortsComponentsText.Contains('"21.39.525"') -or
-    -not $hideShortsComponentsText.Contains('ReferenceInstruction') -or
+    -not $hideShortsComponentsText.Contains('pivotBarCastIndexes.size != 3') -or
+    -not $hideShortsComponentsText.Contains('pivotBarCastIndexes.first() + 1') -or
     -not $hideShortsComponentsText.Contains('firstMethod(setPivotBarVisibilityParentMethod)') -or
-    $hideShortsComponentsText.Contains('setPivotBarVisibilityMethodMatch')) {
+    $hideShortsComponentsText.Contains('setPivotBarVisibilityMethodMatch') -or
+    $hideShortsComponentsText.Contains('ReferenceInstruction')) {
     throw 'Hide Shorts components 21.39.525 source adaptation failed post-write validation.'
 }
 Add-Report "HIDE_SHORTS_COMPONENTS_PATCH_SOURCE=$relativeHideShortsComponents"
