@@ -378,8 +378,8 @@ def main():
         method_summary(method, include_body=True)
         for method in methods
         if any(
-            "Larkf;" in reference or "Lbcxo;" in reference
-            for reference in method["invokes"]
+            re.search(r"Larkf;->|Lbcxo;->", line)
+            for line in method["body"]
         )
     ]
 
