@@ -552,6 +552,31 @@ if (-not $openShortsPlayerText.Contains('"21.39.525"')) {
         '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
     ) 'Open Shorts in regular player 21.39.525 compatibility'
 }
+# The upstream back-press splice is unsafe on the pinned 21.39.525 bytecode:
+# it creates a new edge into a block whose live v2 register has incompatible types.
+# That can make ART reject MainActivity's rkd.a() during process startup.
+# Keep the Shorts player selector, navigation-tab guard, and fullscreen routing;
+# omit only this optional back-press override for this target.
+if (-not $openShortsPlayerText.Contains('SHORTS_2139525_BACKPRESS_OVERRIDE_OMITTED')) {
+    $backPressHookPattern = '(?s)\r?\n        exitVideoPlayerMethod\.apply \{.*?\r?\n        \}\r?\n    \}\r?\n\}'
+    $backPressHookMatches = [regex]::Matches($openShortsPlayerText,$backPressHookPattern)
+    if ($backPressHookMatches.Count -ne 1) {
+        throw "Expected exactly one upstream back-press hook block before target-specific removal; found $($backPressHookMatches.Count)."
+    }
+    $backPressReplacement = [Environment]::NewLine +
+        '        // SHORTS_2139525_BACKPRESS_OVERRIDE_OMITTED: target-specific ART verifier safety.' + [Environment]::NewLine +
+        '        // Keep stock 21.39.525 back handling; the upstream splice caused VerifyError in rkd.a().' + [Environment]::NewLine +
+        '    }' + [Environment]::NewLine + '}'
+    $openShortsPlayerText = [regex]::Replace($openShortsPlayerText,$backPressHookPattern,$backPressReplacement,1)
+}
+if ($openShortsPlayerText.Contains('overrideBackPressToExit') -or
+    $openShortsPlayerText.Contains('exitVideoPlayerMethod.apply') -or
+    -not $openShortsPlayerText.Contains('SHORTS_2139525_BACKPRESS_OVERRIDE_OMITTED')) {
+    throw 'Target-specific Shorts back-press hook removal failed post-transform verification.'
+}
+Add-Report 'OPEN_SHORTS_PLAYER_BACKPRESS_OVERRIDE=OMITTED_TARGET_21_39_525'
+Add-Report 'OPEN_SHORTS_PLAYER_BACKPRESS_BEHAVIOR=STOCK_21_39_525'
+
 $openShortsRequiredSource = @(
     'name = "Open Shorts in regular player"',
     'ListPreference("revanced_shorts_player_type")',
@@ -560,6 +585,7 @@ $openShortsRequiredSource = @(
     'playbackStartDescriptorToStringMethodMatch',
     'Lapp/revanced/extension/youtube/patches/OpenShortsInRegularPlayerPatch;',
     '${EXTENSION_CLASS_DESCRIPTOR}->openShort(Ljava/lang/String;)Z'
+    'SHORTS_2139525_BACKPRESS_OVERRIDE_OMITTED'
 )
 foreach ($requiredSourceMarker in $openShortsRequiredSource) {
     if (-not $openShortsPlayerText.Contains($requiredSourceMarker)) {
