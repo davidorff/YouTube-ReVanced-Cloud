@@ -213,6 +213,30 @@ def main():
     collect("reel_enum_constructor",
         lambda m:{"static","constructor"}.issubset(set(m["flags"])) and
         REEL_ENUM_STRINGS.issubset(set(m["strings"])))
+
+    # Extended 540 / Morphe Shorts selector reference uses the same three-mode
+    # enum and a playback-start descriptor string conversion before opening
+    # the regular player. Record that exact dependency for target validation.
+    collect("playback_start_descriptor_to_string",
+        lambda m:m["name"]=="toString" and
+        m["descriptor"]=="()Ljava/lang/String;" and
+        {"public","final"}.issubset(set(m["flags"])) and
+        "PlaybackStartDescriptor:" in m["strings"] and
+        "Ljava/util/Locale;->getDefault()Ljava/util/Locale;" in m["invokes"] and
+        any(ref.endswith("()Ljava/lang/String;") for ref in m["invokes"]))
+
+    # Upstream openShortsInRegularPlayerPatch depends on this target's
+    # 19.46+ fullscreen feature-flag method. It must be a unique method that
+    # accepts a controller instance and Optional, returns void, and retains
+    # the full-screen flag literal with the surrounding move-result pair.
+    def fullscreen_portrait_candidate(m):
+        params,ret=desc_parts(m["descriptor"])
+        if ret!="V" or not params.endswith("Lj$/util/Optional;"):
+            return False
+        if "45666112" not in [str(x) for x in m["literals"]]:
+            return False
+        return m["opcodes"].count("move-result")>=2
+    collect("open_videos_fullscreen_portrait_hook",fullscreen_portrait_candidate)
     collect("shorts_toolbar_fingerprint",
         lambda m:m["descriptor"].endswith(")V") and
         "Null topBarButtons" in m["strings"] and "iput-boolean" in m["opcodes"])
@@ -418,6 +442,9 @@ def main():
     print("SHORTS_COMPONENTS_DEX_PREFLIGHT=PASS")
     print("SHORTS_COMPONENTS_METHODS={}".format(len(methods)))
     print("SHORTS_COMPONENTS_MISSING_RESOURCES={}".format(len(missing)))
+    print("OPEN_SHORTS_PLAYBACK_ENTRY_CANDIDATES={}".format(reports["modern_shorts_playback_start_intent"]["count"]))
+    print("OPEN_SHORTS_PLAYBACK_DESCRIPTOR_TO_STRING_CANDIDATES={}".format(reports["playback_start_descriptor_to_string"]["count"]))
+    print("OPEN_SHORTS_FULLSCREEN_HOOK_CANDIDATES={}".format(reports["open_videos_fullscreen_portrait_hook"]["count"]))
     for key,value in reports.items():
         print("SHORTS_FINGERPRINT_{}_COUNT={}".format(key.upper(),value["count"]))
     return 0
