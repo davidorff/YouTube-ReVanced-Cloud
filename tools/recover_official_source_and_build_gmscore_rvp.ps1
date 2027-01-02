@@ -539,7 +539,73 @@ if (-not $tapToSeekText.Contains('name = "Tap to seek"') -or -not $tapToSeekText
 }
 Add-Report "TAP_TO_SEEK_PATCH_SOURCE=$relativeTapToSeek"
 Add-Report 'TAP_TO_SEEK_21_39_525_COMPATIBILITY=ADDED'
-Add-Report 'PLAYER_FEATURES_SELECTED=MINIPLAYER_DEFAULT_OR_MINIMAL_1;TAP_TO_SEEK_ONLY;SHORTS_PLAYER_TYPE_SELECTOR'
+
+# Port the upstream "Open Shorts in regular player" implementation to the
+# exact 21.39.525 target. Extended 540's ShortsPatch reference uses the same
+# three-mode contract: Shorts player, regular player, and regular player
+# fullscreen; it also preserves the Shorts navigation-tab player.
+$relativeOpenShortsPlayer = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/shortsplayer/OpenShortsInRegularPlayerPatch.kt'
+$openShortsPlayerPath = Join-Path $PortRoot $relativeOpenShortsPlayer
+$openShortsPlayerText = [IO.File]::ReadAllText($openShortsPlayerPath)
+if (-not $openShortsPlayerText.Contains('"21.39.525"')) {
+    $openShortsPlayerText = Replace-ExactlyOnce $openShortsPlayerText '            "20.40.45"' (
+        '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+    ) 'Open Shorts in regular player 21.39.525 compatibility'
+}
+$openShortsRequiredSource = @(
+    'name = "Open Shorts in regular player"',
+    'ListPreference("revanced_shorts_player_type")',
+    'openVideosFullscreenHookPatch,',
+    'navigationBarHookPatch,',
+    'playbackStartDescriptorToStringMethodMatch',
+    'OpenShortsInRegularPlayerPatch;->openShort(Ljava/lang/String;)Z'
+)
+foreach ($requiredSourceMarker in $openShortsRequiredSource) {
+    if (-not $openShortsPlayerText.Contains($requiredSourceMarker)) {
+        throw "Open Shorts in regular player source is missing required setting/entry/fullscreen behavior: $requiredSourceMarker"
+    }
+}
+Write-Utf8NoBom $openShortsPlayerPath $openShortsPlayerText
+
+$shortsTypeArraysPath = Join-Path $PortRoot 'patches/src/main/resources/addresources/values/arrays.xml'
+$shortsTypeStringsPath = Join-Path $PortRoot 'patches/src/main/resources/addresources/values/strings.xml'
+$shortsTypeArrays = [IO.File]::ReadAllText($shortsTypeArraysPath)
+$shortsTypeStrings = [IO.File]::ReadAllText($shortsTypeStringsPath)
+foreach ($resourceMarker in @(
+    'revanced_shorts_player_type_entries',
+    'revanced_shorts_player_type_entry_values',
+    '<item>SHORTS_PLAYER</item>',
+    '<item>REGULAR_PLAYER</item>',
+    '<item>REGULAR_PLAYER_FULLSCREEN</item>'
+)) {
+    if (-not $shortsTypeArrays.Contains($resourceMarker)) {
+        throw "Open Shorts in regular player selector array is incomplete: $resourceMarker"
+    }
+}
+foreach ($resourceMarker in @(
+    'revanced_shorts_player_type_title',
+    'revanced_shorts_player_type_shorts',
+    'revanced_shorts_player_type_regular_player',
+    'revanced_shorts_player_type_regular_player_fullscreen'
+)) {
+    if (-not $shortsTypeStrings.Contains($resourceMarker)) {
+        throw "Open Shorts in regular player selector labels are incomplete: $resourceMarker"
+    }
+}
+$settingsSourcePath = Join-Path $PortRoot 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'
+$settingsSourceText = [IO.File]::ReadAllText($settingsSourcePath)
+if (-not $settingsSourceText.Contains('SHORTS_PLAYER_TYPE = new EnumSetting<>("revanced_shorts_player_type", ShortsPlayerType.SHORTS_PLAYER)')) {
+    throw 'Persistent Shorts player-type preference is missing from Settings.java.'
+}
+Add-Report "OPEN_SHORTS_PLAYER_PATCH_SOURCE=$relativeOpenShortsPlayer"
+Add-Report "OPEN_SHORTS_PLAYER_PATCH_SHA256=$(Get-Hash $openShortsPlayerPath)"
+Add-Report 'OPEN_SHORTS_PLAYER_21_39_525_COMPATIBILITY=ADDED'
+Add-Report 'OPEN_SHORTS_PLAYER_MODES=SHORTS_PLAYER;REGULAR_PLAYER;REGULAR_PLAYER_FULLSCREEN'
+Add-Report 'OPEN_SHORTS_PLAYER_TAB_GUARD=UPSTREAM_NAVIGATION_BUTTON'
+Add-Report 'OPEN_SHORTS_PLAYER_FULLSCREEN_HOOK=OPEN_VIDEOS_FULLSCREEN_HOOK_PATCH'
+Add-Report 'OPEN_SHORTS_PLAYER_PREFERENCE_AND_RESOURCE_LABELS=VERIFIED'
+Add-Report 'OPEN_SHORTS_PLAYER_PERSISTED_ENUM_SETTING=VERIFIED'
+Add-Report 'PLAYER_FEATURES_SELECTED=MINIPLAYER_DEFAULT_OR_MINIMAL_1;TAP_TO_SEEK_ONLY;OPEN_SHORTS_IN_REGULAR_PLAYER_WITH_FULLSCREEN'
 
 # Morphe's 2026-10-04 source explicitly supported YouTube 21.39.522
 # experimentally. Its 21.29+ strategy no longer requires the retired
