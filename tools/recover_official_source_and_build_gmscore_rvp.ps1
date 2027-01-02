@@ -212,6 +212,8 @@ $portManagedTargets = @(
     'extensions/shared/library/src/main/java/app/revanced/extension/shared/spoof/requests/StreamingDataRequest.java',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/MiniplayerPatch.kt',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/hide/shorts/HideShortsComponentsPatch.kt',
+    'patches/src/main/kotlin/app/revanced/patches/youtube/layout/shortsplayer/OpenShortsInRegularPlayerPatch.kt',
+    'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/OpenShortsInRegularPlayerPatch.java',
     'patches/src/main/kotlin/app/revanced/patches/youtube/layout/miniplayer/Fingerprints.kt',
     'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/MiniplayerPatch.java',
     'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/PlayerControlsPatch.java',
@@ -507,6 +509,105 @@ Add-Report 'HIDE_SHORTS_COMPONENTS_NAVIGATION_BAR=FIRST_TYPED_PIVOTBAR_CHECK_CAS
 Add-Report 'HIDE_SHORTS_COMPONENTS_RENDER_HOOK=UPSTREAM_LASSX_METHOD_FINGERPRINT'
 Add-Report 'HIDE_SHORTS_COMPONENTS_BOTTOM_BAR=UPSTREAM_LMJM_METHOD_FINGERPRINT'
 
+# Port the upstream Shorts player selector using the Extended 540 modern
+# PlaybackStartDescriptor extraction pattern. The exact stock 21.39.525 DEX
+# preflight found one modern ReelWatch start-intent method matching the
+# descriptor/map/long/string signature and its three identifying strings.
+$relativeOpenShortsPlayerPatch = 'patches/src/main/kotlin/app/revanced/patches/youtube/layout/shortsplayer/OpenShortsInRegularPlayerPatch.kt'
+$openShortsPlayerPatchPath = Join-Path $PortRoot $relativeOpenShortsPlayerPatch
+$openShortsPlayerPatchText = [IO.File]::ReadAllText($openShortsPlayerPatchPath)
+$openShortsPlayerCompatAnchor = '            "20.40.45"'
+$openShortsPlayerCompatReplacement = '            "20.40.45",' + [Environment]::NewLine + '            "21.39.525"'
+if (-not $openShortsPlayerPatchText.Contains('"21.39.525"')) {
+    $openShortsPlayerPatchText = Replace-ExactlyOnce $openShortsPlayerPatchText $openShortsPlayerCompatAnchor $openShortsPlayerCompatReplacement 'Open Shorts in regular player 21.39.525 compatibility'
+}
+
+# Extended 540 resolves the PlaybackStartDescriptor.videoId() reference from
+# the second matched method call in its toString fingerprint. Use the same
+# direct reference extraction here instead of a navigation wrapper.
+$oldPlaybackStartVideoIdExtraction = @'
+val playbackStartVideoIdMethod = playbackStartDescriptorToStringMethodMatch.let {
+            navigate(it.method).to(it[1]).original()
+        }
+'@
+$newPlaybackStartVideoIdExtraction = @'
+val playbackStartVideoIdMethod = playbackStartDescriptorToStringMethodMatch.let {
+            it.method.getInstruction<ReferenceInstruction>(it[1]).reference
+        }
+'@
+if (-not $openShortsPlayerPatchText.Contains('getInstruction<ReferenceInstruction>(it[1]).reference')) {
+    $openShortsPlayerPatchText = Replace-ExactlyOnce $openShortsPlayerPatchText $oldPlaybackStartVideoIdExtraction $newPlaybackStartVideoIdExtraction 'Use Extended 540 PlaybackStartDescriptor method-reference extraction'
+}
+if (-not $openShortsPlayerPatchText.Contains('"21.39.525"') -or
+    -not $openShortsPlayerPatchText.Contains('shortsPlaybackIntentMethod.addInstructionsWithLabels') -or
+    -not $openShortsPlayerPatchText.Contains('getInstruction<ReferenceInstruction>(it[1]).reference') -or
+    -not $openShortsPlayerPatchText.Contains('ListPreference("revanced_shorts_player_type")')) {
+    throw 'Open Shorts selector 21.39.525 / Extended 540 source adaptation did not pass post-write validation.'
+}
+if (-not $openShortsPlayerPatchText.Contains('import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction')) {
+    $openShortsPlayerPatchText = Replace-ExactlyOnce $openShortsPlayerPatchText 'import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction' (
+        'import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction' + [Environment]::NewLine +
+        'import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction'
+    ) 'Import Extended 540 PlaybackStartDescriptor reference instruction'
+}
+Write-Utf8NoBom $openShortsPlayerPatchPath $openShortsPlayerPatchText
+$relativeOpenShortsPlayerExtension = 'extensions/youtube/src/main/java/app/revanced/extension/youtube/patches/OpenShortsInRegularPlayerPatch.java'
+$openShortsPlayerExtensionPath = Join-Path $PortRoot $relativeOpenShortsPlayerExtension
+$openShortsPlayerExtensionText = [IO.File]::ReadAllText($openShortsPlayerExtensionPath)
+foreach ($mode in @('SHORTS_PLAYER','REGULAR_PLAYER','REGULAR_PLAYER_FULLSCREEN')) {
+    if (-not $openShortsPlayerExtensionText.Contains($mode)) {
+        throw "Open Shorts player selector mode is missing from extension source: $mode"
+    }
+}
+foreach ($marker in @(
+    'Settings.SHORTS_PLAYER_TYPE.get()',
+    'NavigationButton.getSelectedNavigationButton() == NavigationButton.SHORTS',
+    'OpenVideosFullscreenHookPatch.setOpenNextVideoFullscreen(forceFullScreen)',
+    'context.startActivity(videoPlayerIntent)'
+)) {
+    if (-not $openShortsPlayerExtensionText.Contains($marker)) {
+        throw "Open Shorts player selector source is missing a required runtime behavior: $marker"
+    }
+}
+$settingsPath = Join-Path $PortRoot 'extensions/youtube/src/main/java/app/revanced/extension/youtube/settings/Settings.java'
+$settingsText = [IO.File]::ReadAllText($settingsPath)
+if (-not $settingsText.Contains('EnumSetting<ShortsPlayerType> SHORTS_PLAYER_TYPE') -or
+    -not $settingsText.Contains('"revanced_shorts_player_type"')) {
+    throw 'Persistent Shorts player type EnumSetting is missing from the restored Settings.java source.'
+}
+$shortsArraysPath = Join-Path $PortRoot 'patches/src/main/resources/addresources/values/arrays.xml'
+$shortsArraysText = [IO.File]::ReadAllText($shortsArraysPath)
+$shortsStringsPath = Join-Path $PortRoot 'patches/src/main/resources/addresources/values/strings.xml'
+$shortsStringsText = [IO.File]::ReadAllText($shortsStringsPath)
+foreach ($marker in @(
+    'revanced_shorts_player_type_entries',
+    'revanced_shorts_player_type_entry_values',
+    'REGULAR_PLAYER_FULLSCREEN'
+)) {
+    if (-not $shortsArraysText.Contains($marker)) {
+        throw "Shorts player selector resource array is missing: $marker"
+    }
+}
+foreach ($marker in @(
+    'revanced_shorts_player_type_title',
+    'revanced_shorts_player_type_regular_player',
+    'revanced_shorts_player_type_regular_player_fullscreen'
+)) {
+    if (-not $shortsStringsText.Contains($marker)) {
+        throw "Shorts player selector setting string is missing: $marker"
+    }
+}
+Add-Report "OPEN_SHORTS_PLAYER_PATCH_SOURCE=$relativeOpenShortsPlayerPatch"
+Add-Report "OPEN_SHORTS_PLAYER_PATCH_SHA256=$(Get-Hash $openShortsPlayerPatchPath)"
+Add-Report "OPEN_SHORTS_PLAYER_EXTENSION_SOURCE=$relativeOpenShortsPlayerExtension"
+Add-Report "OPEN_SHORTS_PLAYER_EXTENSION_SHA256=$(Get-Hash $openShortsPlayerExtensionPath)"
+Add-Report 'OPEN_SHORTS_SELECTOR_MODES=SHORTS_PLAYER;REGULAR_PLAYER;REGULAR_PLAYER_FULLSCREEN'
+Add-Report 'OPEN_SHORTS_PERSISTENT_ENUM_SETTING=VERIFIED'
+Add-Report 'OPEN_SHORTS_SELECTOR_RESOURCES=VERIFIED'
+Add-Report 'OPEN_SHORTS_PLAYBACKSTART_EXTRACTION=EXTENDED_540_MODERN_REFERENCE_PATTERN'
+Add-Report 'OPEN_SHORTS_FULLSCREEN_OVERRIDE=OPEN_VIDEOS_FULLSCREEN_HOOK'
+Add-Report 'OPEN_SHORTS_SELECTOR_SOURCE_PORT=VERIFIED'
+
 # Expose only ReVanced's dedicated tap-to-seek child patch. The broad
 # Seekbar parent also enables three unrelated features, which the user did
 # not request. This patch contributes the single "Tap to seek" setting.
@@ -539,7 +640,7 @@ if (-not $tapToSeekText.Contains('name = "Tap to seek"') -or -not $tapToSeekText
 }
 Add-Report "TAP_TO_SEEK_PATCH_SOURCE=$relativeTapToSeek"
 Add-Report 'TAP_TO_SEEK_21_39_525_COMPATIBILITY=ADDED'
-Add-Report 'PLAYER_FEATURES_SELECTED=MINIPLAYER_DEFAULT_OR_MINIMAL_1;TAP_TO_SEEK_ONLY;SHORTS_PLAYER_TYPE_SELECTOR'
+Add-Report 'PLAYER_FEATURES_REQUESTED=MINIPLAYER_DEFAULT_OR_MINIMAL_1;TAP_TO_SEEK_ONLY;SHORTS_PLAYER_TYPE_SELECTOR'
 
 # Morphe's 2026-10-04 source explicitly supported YouTube 21.39.522
 # experimentally. Its 21.29+ strategy no longer requires the retired
